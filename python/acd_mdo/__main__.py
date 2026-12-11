@@ -41,7 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--units", choices=["si", "imperial"], help="display units (default: the project's)")
     ap.add_argument("--json", action="store_true", help="print the full result JSON instead of the summary")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override an [mdo] option, e.g. --set multistart=8 --set optimizer=COBYLA")
-    ap.add_argument("--live", action="store_true", help="with --stdin: first line is the request, then stream ACD-PROGRESS events on stderr; 'cancel' on stdin stops the run")
+    ap.add_argument(
+        "--live",
+        action="store_true",
+        help="with --stdin: first line is the request, then stream ACD-PROGRESS events on stderr; 'cancel' on stdin stops the run",
+    )
     ap.add_argument("--version", action="store_true", help="print engine and library versions as JSON")
     a = ap.parse_args(argv)
     warnings.simplefilter("ignore")
@@ -94,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         except (ProjectError, MdoError, ValueError, KeyError) as e:
             json.dump({"error": str(e)}, sys.stdout)
             return 2
-        except Exception as e:
+        except Exception:
             if progress.cancelled():  # OpenMDAO may wrap the Cancelled raised inside a component
                 json.dump({"error": "cancelled", "cancelled": True}, sys.stdout)
                 return 3
