@@ -96,8 +96,7 @@
  "constraint_names": [
   "Cruise 180 kt at 10k",
   "Climb 1500 ft/min at 5k",
-  "STOL takeoff roll 250 m (layout)",
-  "STOL landing roll 250 m (layout)"
+  "STOL takeoff roll 250 m (layout)"
  ],
  "wing_loading_limits": [
   [

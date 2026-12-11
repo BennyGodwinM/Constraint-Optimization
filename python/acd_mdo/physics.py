@@ -189,7 +189,8 @@ def _mattingly(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
     w = beta * ws
     if t == "stall":
         rho = isa(c["altitude"]).density
-        return ConstraintEval("max_ws", 0.5 * rho * c["speed"] ** 2 * aero["cl_max_clean"] / beta)
+        cl_max = aero[{"clean": "cl_max_clean", "takeoff": "cl_max_takeoff", "landing": "cl_max_landing"}[c.get("configuration", "clean")]]
+        return ConstraintEval("max_ws", 0.5 * rho * c["speed"] ** 2 * cl_max / beta)
     if t == "landing_roll":
         rho = isa(c["altitude"]).density
         v_td = np.sqrt(2.0 * c["decel_g"] * G0 * c["distance"])
