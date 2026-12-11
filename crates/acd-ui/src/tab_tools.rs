@@ -1,11 +1,590 @@
-//! Tools tab. Owned by its own developer; keep the `State` + `show` interface used by main.rs.
+//! Analysis tools tab: detect, configure and run external solvers (ASWING, DUST, MBDyn,
+//! MYSTRAN, CalculiX) on the sizing result without ever blocking the UI.
+//!
+//! Detection and every run use their own threads (`acd_tools::JobManager` for runs, so several
+//! tools can run at once). The receivers are drained with `try_recv` each frame and a repaint
+//! is requested while anything is in flight. "Write deck only" is the safe default: it writes
+//! the generated input files without running anything.
 
 use crate::Ctx;
-use eframe::egui;
+use acd_core::units::{Dim, UnitSystem};
+use acd_tools::jobs::JobEventKind;
+use acd_tools::tool::Detection;
+use acd_tools::{
+    detect_all, tool_for, AircraftModel, JobEvent, JobHandle, JobManager, ToolId, ToolResult, ToolSettings, Verification,
+};
+use eframe::egui::{self, Color32, RichText};
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+const GREEN: Color32 = Color32::from_rgb(70, 170, 90);
+const RED: Color32 = Color32::from_rgb(225, 87, 89);
+const AMBER: Color32 = Color32::from_rgb(230, 170, 60);
+const GRAY: Color32 = Color32::from_rgb(120, 120, 120);
+const MAX_LOG_LINES: usize = 3000;
+
+/// (name, Young's modulus Pa, Poisson, density kg/m3)
+const MATERIALS: [(&str, f64, f64, f64); 5] = [
+    ("Aluminium 7075-T6", 71.7e9, 0.33, 2810.0),
+    ("Aluminium 2024-T3", 73.1e9, 0.33, 2780.0),
+    ("Titanium Ti-6Al-4V", 113.8e9, 0.342, 4430.0),
+    ("Steel 4340", 205.0e9, 0.29, 7850.0),
+    ("CFRP quasi-isotropic", 70.0e9, 0.30, 1600.0),
+];
 
 #[derive(Default)]
-pub struct State {}
+struct Job {
+    handle: Option<JobHandle>,
+    job_id: u64,
+    step: String,
+    workdir: Option<PathBuf>,
+    log: Vec<String>,
+    result: Option<Result<ToolResult, String>>,
+    started: Option<Instant>,
+    message: String,
+}
 
-pub fn show(_state: &mut State, ui: &mut egui::Ui, _ctx: &Ctx) {
-    ui.label("Tools: not implemented yet");
+impl Job {
+    fn running(&self) -> bool {
+        self.handle.is_some()
+    }
+}
+
+pub struct State {
+    settings: ToolSettings,
+    material: usize,
+    /// Path override text per tool (same order as `ToolId::ALL`).
+    paths: Vec<String>,
+    detections: Vec<Detection>,
+    detecting: bool,
+    detect_tx: mpsc::Sender<Vec<Detection>>,
+    detect_rx: mpsc::Receiver<Vec<Detection>>,
+    manager: JobManager,
+    jobs: Vec<Job>,
+    job_tx: mpsc::Sender<JobEvent>,
+    job_rx: mpsc::Receiver<JobEvent>,
+    deck_dir: String,
+    selected: usize,
+    autorun_pending: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let (detect_tx, detect_rx) = mpsc::channel();
+        let (job_tx, job_rx) = mpsc::channel();
+        State {
+            settings: ToolSettings::default(),
+            material: 0,
+            paths: vec![String::new(); ToolId::ALL.len()],
+            detections: Vec::new(),
+            detecting: false,
+            detect_tx,
+            detect_rx,
+            manager: JobManager::new(),
+            jobs: ToolId::ALL.iter().map(|_| Job::default()).collect(),
+            job_tx,
+            job_rx,
+            deck_dir: std::env::temp_dir().join("acd-decks").display().to_string(),
+            selected: 0,
+            autorun_pending: std::env::var_os("ACD_UI_AUTORUN").is_some(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Pure logic
+
+fn index(id: ToolId) -> usize {
+    ToolId::ALL.iter().position(|&t| t == id).unwrap_or(0)
+}
+
+fn title(id: ToolId) -> &'static str {
+    match id {
+        ToolId::Aswing => "ASWING (aeroelastic beam)",
+        ToolId::Dust => "DUST (vortex-particle CFD)",
+        ToolId::Mbdyn => "MBDyn (multibody dynamics)",
+        ToolId::Mystran => "MYSTRAN (NASTRAN-style FE)",
+        ToolId::Calculix => "CalculiX (FE)",
+    }
+}
+
+/// Badge text and colour for a verification level.
+fn verification_badge(v: Verification) -> (&'static str, Color32) {
+    match v {
+        Verification::Documented => ("verified", GREEN),
+        Verification::Partial => ("partly verified", AMBER),
+        Verification::TemplateOnly => ("template only", RED),
+    }
+}
+
+fn push_log(log: &mut Vec<String>, line: String) {
+    log.push(line);
+    if log.len() > MAX_LOG_LINES {
+        let drop = log.len() - MAX_LOG_LINES;
+        log.drain(..drop);
+    }
+}
+
+fn apply_material(s: &mut ToolSettings, i: usize) {
+    let (_, e, nu, rho) = MATERIALS[i.min(MATERIALS.len() - 1)];
+    s.inputs.youngs_modulus_pa = e;
+    s.inputs.poisson = nu;
+    s.inputs.material_density = rho;
+}
+
+/// Label/value rows for the results table: only fields the tool really provided.
+fn result_rows(r: &ToolResult, units: UnitSystem) -> Vec<(String, String)> {
+    let mut v = Vec::new();
+    let mut add = |k: &str, s: Option<String>| {
+        if let Some(s) = s {
+            v.push((k.to_string(), s));
+        }
+    };
+    add("Tip deflection", r.tip_deflection_m.map(|x| units.fmt(Dim::Length, x)));
+    add("Peak von Mises", r.max_von_mises_pa.map(|p| format!("{:.2} MPa", p / 1e6)));
+    add("Flutter speed", r.flutter_speed_ms.map(|x| units.fmt(Dim::Speed, x)));
+    add("Divergence speed", r.divergence_speed_ms.map(|x| units.fmt(Dim::Speed, x)));
+    add("CL", r.cl.map(|x| format!("{x:.4}")));
+    add("CD", r.cd.map(|x| format!("{x:.5}")));
+    add("Trim alpha", r.trim_alpha_deg.map(|x| format!("{x:.3} deg")));
+    add("Mass", r.mass_properties.as_ref().map(|m| units.fmt(Dim::Mass, m.mass_kg)));
+    add("CG (x, y, z)", r.mass_properties.as_ref().map(|m| format!("{:.3}, {:.3}, {:.3} m", m.cg_m[0], m.cg_m[1], m.cg_m[2])));
+    for (k, x) in &r.extra {
+        add(k, Some(format!("{x:.6}")));
+    }
+    for (i, f) in r.frequencies_hz.iter().take(10).enumerate() {
+        add(&format!("Frequency {}", i + 1), Some(format!("{f:.4} Hz")));
+    }
+    add("Run time", Some(format!("{:.1} s", r.elapsed_s)));
+    v
+}
+
+impl State {
+    fn settings_with_paths(&self) -> ToolSettings {
+        let mut s = self.settings.clone();
+        for (i, id) in ToolId::ALL.iter().enumerate() {
+            let t = self.paths[i].trim();
+            s.config_mut(*id).path = (!t.is_empty()).then(|| PathBuf::from(t));
+        }
+        s
+    }
+
+    fn detection(&self, id: ToolId) -> Option<&Detection> {
+        self.detections.iter().find(|d| d.tool == id)
+    }
+
+    fn start_detect(&mut self, ctx: &egui::Context) {
+        if self.detecting {
+            return;
+        }
+        self.detecting = true;
+        let (settings, tx, ctx) = (self.settings_with_paths(), self.detect_tx.clone(), ctx.clone());
+        std::thread::Builder::new()
+            .name("tools-detect".into())
+            .spawn(move || {
+                let _ = tx.send(detect_all(&settings, true));
+                ctx.request_repaint();
+            })
+            .expect("spawn detect thread");
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        while let Ok(d) = self.detect_rx.try_recv() {
+            self.detections = d;
+            self.detecting = false;
+        }
+        while let Ok(e) = self.job_rx.try_recv() {
+            let j = &mut self.jobs[index(e.tool)];
+            if e.job != j.job_id {
+                continue; // an older run of the same tool
+            }
+            match e.kind {
+                JobEventKind::Started { workdir } => {
+                    push_log(&mut j.log, format!("[work dir] {}", workdir.display()));
+                    j.workdir = Some(workdir);
+                }
+                JobEventKind::Step(s) => {
+                    push_log(&mut j.log, format!("[step] {s}"));
+                    j.step = s;
+                }
+                JobEventKind::Log(_, l) => push_log(&mut j.log, l),
+                JobEventKind::Finished(r) => {
+                    j.handle = None;
+                    j.step.clear();
+                    match *r {
+                        Ok(res) => {
+                            push_log(&mut j.log, format!("[done] finished in {:.1} s", res.elapsed_s));
+                            j.result = Some(Ok(res));
+                        }
+                        Err(err) => {
+                            push_log(&mut j.log, format!("[failed] {err}"));
+                            j.result = Some(Err(err.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+        if self.detecting || self.jobs.iter().any(Job::running) {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
+    fn build_model(&self, ctx: &Ctx) -> Result<AircraftModel, String> {
+        let sol = ctx.solution.ok_or("The sizing solution is not ready yet.")?;
+        AircraftModel::from_solution(&ctx.project.name, sol, &self.settings.inputs).map_err(|e| e.to_string())
+    }
+
+    fn run(&mut self, id: ToolId, ctx: &Ctx) {
+        let i = index(id);
+        let model = match self.build_model(ctx) {
+            Ok(m) => m,
+            Err(e) => {
+                self.jobs[i].message = e;
+                return;
+            }
+        };
+        let handle = self.manager.submit(id, model, self.settings_with_paths(), self.job_tx.clone());
+        let j = &mut self.jobs[i];
+        *j = Job { job_id: handle.id, handle: Some(handle), started: Some(Instant::now()), log: vec![format!("[start] {id}")], ..Job::default() };
+        self.selected = i;
+        let c = ctx.egui.clone();
+        c.request_repaint();
+    }
+
+    fn write_deck(&mut self, id: ToolId, ctx: &Ctx) {
+        let i = index(id);
+        let msg = (|| -> Result<String, String> {
+            let model = self.build_model(ctx)?;
+            let settings = self.settings_with_paths();
+            let deck = tool_for(id).build_deck(&model, settings.config(id)).map_err(|e| e.to_string())?;
+            let dir = PathBuf::from(self.deck_dir.trim()).join(id.name());
+            std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+            deck.write_to(&dir).map_err(|e| e.to_string())?;
+            let names: Vec<&str> = deck.files.iter().map(|(n, _)| n.as_str()).collect();
+            let todo = if deck.first_incomplete() { " Contains @@FILL@@ placeholders to complete before running." } else { "" };
+            Ok(format!("Wrote {} to {}.{todo}", names.join(", "), dir.display()))
+        })();
+        self.jobs[i].message = msg.unwrap_or_else(|e| format!("Could not write deck: {e}"));
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// UI
+
+pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
+    state.poll(ctx.egui);
+    if state.detections.is_empty() && !state.detecting {
+        state.start_detect(ctx.egui);
+    }
+    if state.autorun_pending && !state.detections.is_empty() && ctx.solution.is_some() {
+        state.autorun_pending = false;
+        for id in ToolId::ALL {
+            state.write_deck(id, ctx);
+            if state.detection(id).is_some_and(|d| d.found) {
+                state.run(id, ctx);
+            }
+        }
+    }
+    egui::SidePanel::left("tools_inputs").resizable(true).default_width(290.0).show_inside(ui, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| inputs_panel(state, ui, ctx));
+    });
+    egui::TopBottomPanel::bottom("tools_log").resizable(true).default_height(200.0).show_inside(ui, |ui| log_panel(state, ui));
+    egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("External analysis tools");
+                if state.detecting {
+                    ui.spinner();
+                } else if ui.button("Re-detect").clicked() {
+                    state.start_detect(ctx.egui);
+                }
+            });
+            ui.label(RichText::new("Nothing runs automatically. Each tool uses the sizing result plus the model inputs on the left. Template-only decks are skeletons: write them, complete them, then run.").small());
+            for id in ToolId::ALL {
+                tool_card(state, id, ui, ctx);
+            }
+        });
+    });
+}
+
+fn inputs_panel(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
+    ui.heading("Model inputs");
+    ui.label(RichText::new(format!("Area, mass and component masses come from the solution of \"{}\".", ctx.project.name)).small());
+    let u = ctx.units;
+    let (lk, lu) = u.show(Dim::Length, 1.0);
+    let (sk, su) = u.show(Dim::Speed, 1.0);
+    let i = &mut state.settings.inputs;
+    egui::Grid::new("tool_inputs").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
+        ui.label("Aspect ratio");
+        ui.add(egui::DragValue::new(&mut i.aspect_ratio).speed(0.05).range(1.0..=40.0));
+        ui.end_row();
+        ui.label("Taper ratio");
+        ui.add(egui::DragValue::new(&mut i.taper).speed(0.01).range(0.05..=1.5));
+        ui.end_row();
+        ui.label("LE sweep (deg)");
+        ui.add(egui::DragValue::new(&mut i.sweep_le_deg).speed(0.5).range(-45.0..=75.0));
+        ui.end_row();
+        ui.label("Thickness / chord");
+        ui.add(egui::DragValue::new(&mut i.thickness_ratio).speed(0.002).range(0.02..=0.4));
+        ui.end_row();
+        ui.label("Box width / chord");
+        ui.add(egui::DragValue::new(&mut i.box_width_frac).speed(0.01).range(0.1..=1.0));
+        ui.end_row();
+        ui.label("Elastic axis (x/c)");
+        ui.add(egui::DragValue::new(&mut i.elastic_axis).speed(0.01).range(0.1..=0.9));
+        ui.end_row();
+        ui.label("Load factor (g)");
+        ui.add(egui::DragValue::new(&mut i.load_factor).speed(0.05).range(0.1..=12.0));
+        ui.end_row();
+        ui.label(format!("Speed ({su})"));
+        let mut v = i.speed_ms * sk;
+        if ui.add(egui::DragValue::new(&mut v).speed(1.0).range(1.0..=1000.0)).changed() {
+            i.speed_ms = v / sk;
+        }
+        ui.end_row();
+        ui.label(format!("Altitude ({lu})"));
+        let mut a = i.altitude_m * lk;
+        if ui.add(egui::DragValue::new(&mut a).speed(100.0).range(0.0..=80000.0)).changed() {
+            i.altitude_m = a / lk;
+        }
+        ui.end_row();
+        ui.label("Beam stations");
+        ui.add(egui::DragValue::new(&mut i.n_elements).range(2..=200));
+        ui.end_row();
+    });
+    ui.separator();
+    ui.label(RichText::new("Material").strong());
+    let before = state.material;
+    egui::ComboBox::from_id_salt("material").selected_text(MATERIALS[state.material].0).show_ui(ui, |ui| {
+        for (k, m) in MATERIALS.iter().enumerate() {
+            ui.selectable_value(&mut state.material, k, m.0);
+        }
+    });
+    if before != state.material {
+        apply_material(&mut state.settings, state.material);
+    }
+    let i = &mut state.settings.inputs;
+    egui::Grid::new("tool_material").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
+        ui.label("Young's modulus (GPa)");
+        let mut e = i.youngs_modulus_pa / 1e9;
+        if ui.add(egui::DragValue::new(&mut e).speed(0.5).range(1.0..=500.0)).changed() {
+            i.youngs_modulus_pa = e * 1e9;
+        }
+        ui.end_row();
+        ui.label("Poisson ratio");
+        ui.add(egui::DragValue::new(&mut i.poisson).speed(0.005).range(0.0..=0.49));
+        ui.end_row();
+        ui.label("Density (kg/m3)");
+        ui.add(egui::DragValue::new(&mut i.material_density).speed(10.0).range(100.0..=20000.0));
+        ui.end_row();
+        ui.label("Stiffness factor");
+        ui.add(egui::DragValue::new(&mut i.stiffness_factor).speed(0.01).range(0.05..=5.0)).on_hover_text("Multiplier on E for the equivalent solid rectangular beam (crude idealisation).");
+        ui.end_row();
+    });
+    ui.separator();
+    ui.label(RichText::new("Deck output folder").strong());
+    ui.add(egui::TextEdit::singleline(&mut state.deck_dir).desired_width(f32::INFINITY));
+    #[cfg(windows)]
+    if ui.button("Browse...").clicked() {
+        if let Some(p) = rfd::FileDialog::new().pick_folder() {
+            state.deck_dir = p.display().to_string();
+        }
+    }
+    ui.label(RichText::new("Run directories are created under the system temp folder.").small());
+    match state.build_model(ctx) {
+        Ok(m) => {
+            ui.separator();
+            ui.label(RichText::new("Derived geometry").strong());
+            ui.label(format!(
+                "span {}, root chord {}, tip chord {}, MAC {}\nmass {}",
+                u.fmt(Dim::Length, m.span),
+                u.fmt(Dim::Length, m.root_chord),
+                u.fmt(Dim::Length, m.tip_chord),
+                u.fmt(Dim::Length, m.mac),
+                u.fmt(Dim::Mass, m.mass_total)
+            ));
+        }
+        Err(e) => {
+            ui.colored_label(AMBER, e);
+        }
+    }
+}
+
+fn tool_card(state: &mut State, id: ToolId, ui: &mut egui::Ui, ctx: &Ctx) {
+    let i = index(id);
+    let t = tool_for(id);
+    let (badge, color) = verification_badge(t.verification());
+    ui.add_space(6.0);
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(title(id)).strong().size(15.0));
+            ui.label(RichText::new(format!(" {badge} ")).color(Color32::WHITE).background_color(color));
+            if let Some(d) = state.detection(id) {
+                if d.found {
+                    ui.colored_label(GREEN, format!("found: {}", d.path.as_ref().map_or(String::new(), |p| p.display().to_string())));
+                    if let Some(v) = &d.version {
+                        ui.label(RichText::new(v.lines().next().unwrap_or("")).small());
+                    }
+                } else {
+                    ui.colored_label(GRAY, "not installed");
+                }
+            } else {
+                ui.spinner();
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Path override");
+            let r = ui.add(egui::TextEdit::singleline(&mut state.paths[i]).hint_text(format!("{} executable or folder (blank: search PATH)", id.name())).desired_width(380.0));
+            if r.lost_focus() && r.changed() {
+                state.start_detect(ctx.egui);
+            }
+        });
+        let found = state.detection(id).is_some_and(|d| d.found);
+        let running = state.jobs[i].running();
+        ui.horizontal(|ui| {
+            let can_run = found && !running && ctx.solution.is_some();
+            let hover = if !found { "The tool is not installed; set the path override or add it to PATH." } else { "A run is in progress" };
+            if ui.add_enabled(can_run, egui::Button::new("Run")).on_disabled_hover_text(hover).clicked() {
+                state.run(id, ctx);
+            }
+            if ui.add_enabled(running, egui::Button::new("Cancel")).clicked() {
+                if let Some(h) = &state.jobs[i].handle {
+                    h.cancel();
+                }
+            }
+            if ui.button("Write deck only").on_hover_text("Write the generated input files to the deck folder without running anything").clicked() {
+                state.write_deck(id, ctx);
+            }
+            if ui.button("Show log").clicked() {
+                state.selected = i;
+            }
+            let j = &state.jobs[i];
+            if running {
+                ui.spinner();
+                ui.label(format!("{} {:.0} s", if j.step.is_empty() { "starting" } else { &j.step }, j.started.map_or(0.0, |t| t.elapsed().as_secs_f64())));
+            }
+        });
+        let j = &state.jobs[i];
+        if !j.message.is_empty() {
+            ui.label(RichText::new(&j.message).small());
+        }
+        match &j.result {
+            Some(Err(e)) => {
+                ui.colored_label(RED, RichText::new(e.lines().next().unwrap_or("failed")).strong());
+            }
+            Some(Ok(r)) => {
+                ui.colored_label(GREEN, "Completed");
+                egui::Grid::new(("tool_res", i)).striped(true).spacing([20.0, 3.0]).show(ui, |ui| {
+                    for (k, v) in result_rows(r, ctx.units) {
+                        ui.label(k);
+                        ui.label(v);
+                        ui.end_row();
+                    }
+                });
+                for n in &r.notes {
+                    ui.label(RichText::new(format!("note: {n}")).small());
+                }
+                ui.label(RichText::new(format!("Work dir: {}", r.workdir.display())).small());
+            }
+            None => {}
+        }
+    });
+}
+
+fn log_panel(state: &mut State, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Log").strong());
+        for (k, id) in ToolId::ALL.iter().enumerate() {
+            let busy = state.jobs[k].running();
+            ui.selectable_value(&mut state.selected, k, if busy { format!("{id} ...") } else { id.name().to_string() });
+        }
+        if ui.small_button("Clear").clicked() {
+            state.jobs[state.selected].log.clear();
+        }
+    });
+    let log = &state.jobs[state.selected].log;
+    egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+        if log.is_empty() {
+            ui.label(RichText::new("No output yet.").italics());
+        }
+        for l in log {
+            ui.label(RichText::new(l).monospace().size(12.0));
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn index_matches_all() {
+        for (k, id) in ToolId::ALL.iter().enumerate() {
+            assert_eq!(index(*id), k);
+        }
+    }
+
+    #[test]
+    fn log_is_capped() {
+        let mut l = Vec::new();
+        for k in 0..MAX_LOG_LINES + 50 {
+            push_log(&mut l, k.to_string());
+        }
+        assert_eq!(l.len(), MAX_LOG_LINES);
+        assert_eq!(l[0], "50");
+    }
+
+    #[test]
+    fn material_presets_apply() {
+        let mut s = ToolSettings::default();
+        apply_material(&mut s, 3);
+        assert_eq!(s.inputs.youngs_modulus_pa, 205.0e9);
+        assert_eq!(s.inputs.material_density, 7850.0);
+    }
+
+    #[test]
+    fn badges_cover_every_level() {
+        assert_eq!(verification_badge(Verification::Documented).0, "verified");
+        assert_eq!(verification_badge(Verification::TemplateOnly).0, "template only");
+        assert_eq!(verification_badge(Verification::Partial).0, "partly verified");
+    }
+
+    #[test]
+    fn result_rows_only_show_provided_fields() {
+        let mut r = ToolResult::new(ToolId::Calculix);
+        r.tip_deflection_m = Some(0.5);
+        r.max_von_mises_pa = Some(250e6);
+        r.extra.insert("foo".into(), 1.0);
+        r.elapsed_s = 2.0;
+        let rows = result_rows(&r, UnitSystem::Si);
+        let keys: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+        assert_eq!(keys, ["Tip deflection", "Peak von Mises", "foo", "Run time"]);
+        assert_eq!(rows[1].1, "250.00 MPa");
+    }
+
+    #[test]
+    fn path_overrides_flow_into_settings() {
+        let mut s = State::default();
+        s.paths[index(ToolId::Mbdyn)] = "  /opt/mbdyn  ".into();
+        let t = s.settings_with_paths();
+        assert_eq!(t.mbdyn.path.as_deref(), Some(std::path::Path::new("/opt/mbdyn")));
+        assert!(t.dust.path.is_none());
+    }
+
+    #[test]
+    fn finished_events_update_job_and_ignore_stale_ids() {
+        let ctx = egui::Context::default();
+        let mut s = State::default();
+        let i = index(ToolId::Dust);
+        s.jobs[i].job_id = 7;
+        s.job_tx.send(JobEvent { job: 6, tool: ToolId::Dust, kind: JobEventKind::Step("old".into()) }).unwrap();
+        s.job_tx.send(JobEvent { job: 7, tool: ToolId::Dust, kind: JobEventKind::Log(acd_tools::Stream::Stdout, "hello".into()) }).unwrap();
+        s.job_tx.send(JobEvent { job: 7, tool: ToolId::Dust, kind: JobEventKind::Finished(Box::new(Err(acd_tools::ToolError::NotFound(ToolId::Dust)))) }).unwrap();
+        s.poll(&ctx);
+        assert!(s.jobs[i].step.is_empty());
+        assert_eq!(s.jobs[i].log[0], "hello");
+        assert!(matches!(s.jobs[i].result, Some(Err(_))));
+    }
 }
