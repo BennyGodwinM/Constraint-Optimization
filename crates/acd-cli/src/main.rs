@@ -1,3 +1,4 @@
+use acd_core::library::{self, AircraftClass, Basis, Params};
 use acd_core::report::{curve_csv, html, surface_csv};
 use acd_core::units::{Dim, UnitSystem};
 use acd_core::{solve, Project};
@@ -33,6 +34,36 @@ enum Cmd {
     Check { project: PathBuf },
     /// Print the bundled example project to stdout.
     Example,
+    /// List the aircraft-class requirement presets.
+    Classes {
+        /// Also print the source notes (read from a book / placeholder) for every class.
+        #[arg(long)]
+        sources: bool,
+    },
+    /// Create a project file from an aircraft-class preset (see `acd classes`).
+    New {
+        /// Class identifier, e.g. fighter, trainer, transport, bomber, patrol, uas-tactical, uas-male, uas-hale, light.
+        #[arg(long)]
+        class: String,
+        /// Output file (default: print to stdout).
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Payload plus crew, e.g. "1800 kg".
+        #[arg(long)]
+        payload: Option<String>,
+        /// Total cruise range, e.g. "400 nmi" (scales the template's cruise legs).
+        #[arg(long)]
+        range: Option<String>,
+        /// Takeoff distance, e.g. "1500 ft".
+        #[arg(long)]
+        takeoff: Option<String>,
+        /// Landing distance, e.g. "2500 ft".
+        #[arg(long)]
+        landing: Option<String>,
+        /// Project name.
+        #[arg(long)]
+        name: Option<String>,
+    },
 }
 
 fn load(path: &PathBuf) -> Result<Project, String> {
@@ -54,6 +85,35 @@ fn run(cli: Cli) -> Result<(), String> {
     match cli.cmd {
         Cmd::Example => {
             print!("{}", include_str!("../../../examples/fighter.toml"));
+            Ok(())
+        }
+        Cmd::Classes { sources } => {
+            for &c in library::classes() {
+                let t = library::template(c);
+                println!("{:<13} {}", c.id(), c.label());
+                println!("{:<13} {}", "", t.summary);
+                if sources {
+                    for n in &t.sources {
+                        let tag = if n.basis == Basis::Read { "read" } else { "placeholder" };
+                        println!("{:<13}   [{tag}] {}: {}", "", n.item, n.reference);
+                    }
+                }
+            }
+            Ok(())
+        }
+        Cmd::New { class, out, payload, range, takeoff, landing, name } => {
+            let c = AircraftClass::from_id(&class).ok_or_else(|| format!("unknown class '{class}' (run `acd classes`)"))?;
+            let mut params = Params::parse(payload.as_deref(), range.as_deref(), takeoff.as_deref(), landing.as_deref())
+                .map_err(|e| e.to_string())?;
+            params.name = name;
+            let text = library::to_toml(c, &params).map_err(|e| e.to_string())?;
+            match out {
+                Some(path) => {
+                    fs::write(&path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                    println!("wrote {} ({}); run it with `acd run {}`", path.display(), c.label(), path.display());
+                }
+                None => print!("{text}"),
+            }
             Ok(())
         }
         Cmd::Check { project } => {

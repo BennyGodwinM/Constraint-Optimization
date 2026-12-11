@@ -1,0 +1,129 @@
+# CLASS: tactical UAS (piston propeller, runway or catapult launch).
+#
+# SOURCES (read): Nicolai & Carichner Vol.1 Table 1.2 (UAV classes: tactical ISR below 2000 lb,
+# e.g. RQ-2A Pioneer, Shadow 200); Raymer 6th ed. Table 3.4 (piston cbhp 0.4 cruise / 0.5 loiter
+# lb/hr/bhp, eta_p 0.8, 0.7 for fixed-pitch loiter); Roskam Part I Table 2.1 (single-engine
+# fractions 0.995 / 0.997 / 0.998 / climb 0.992 / descent 0.993 / landing 0.993) and Table 2.2
+# (L/D 8-10 cruise, 10-12 loiter; the high-L/D polar here is a PLACEHOLDER for a UAV wing).
+# NOT read: any UAS requirement document. All numbers are PLACEHOLDERS: edit them.
+# Propeller sfc = cbhp V / (550 eta_p) at the segment speed.
+name = "Tactical UAS class preset (generic placeholders)"
+units = "si"
+objective = "takeoff_weight"
+
+[aero]
+cd0 = 0.030                 # PLACEHOLDER
+k1 = 0.055                  # PLACEHOLDER (AR about 10)
+cl_max_clean = 1.3          # PLACEHOLDER
+cl_max_takeoff = 1.5        # PLACEHOLDER
+cl_max_landing = 1.7        # PLACEHOLDER
+delta_cd0_takeoff = 0.010   # PLACEHOLDER
+
+[propulsion]
+kind = "propeller"
+eta = 0.8                   # Raymer
+lapse = "piston"
+
+[masses]
+payload = "30 kg"           # PLACEHOLDER EO/IR payload
+fixed_fraction = 0.28       # PLACEHOLDER airframe, avionics, datalink
+wing_mass_per_area = 6.0    # PLACEHOLDER kg/m2
+engine_specific = 70.0      # PLACEHOLDER installed piston P/W, W/N (about 0.7 kW/kg)
+fuel_reserve_factor = 1.10  # PLACEHOLDER
+
+[[mission]]
+type = "fixed"
+name = "Start, taxi, takeoff"
+fraction = 0.9900           # Roskam Table 2.1 single-engine: 0.995 x 0.997 x 0.998
+
+[[mission]]
+type = "fixed"
+name = "Climb"
+fraction = 0.992            # Roskam Table 2.1 single-engine
+
+[[mission]]
+type = "cruise"
+name = "Transit to station"
+range = "80 nmi"            # PLACEHOLDER
+altitude = "8000 ft"
+speed = "80 kt"             # PLACEHOLDER
+sfc = "0.12 1/h"           # 0.4 x 135 ft/s / (550 x 0.8), Raymer Table 3.4
+
+[[mission]]
+type = "loiter"
+name = "On-station surveillance"
+endurance = "8 h"           # PLACEHOLDER
+sfc = "0.13 1/h"           # 0.5 x 101 ft/s (60 kt) / (550 x 0.7), Raymer Table 3.4
+
+[[mission]]
+type = "cruise"
+name = "Return"
+range = "80 nmi"
+altitude = "8000 ft"
+speed = "80 kt"
+sfc = "0.12 1/h"
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing, shutdown"
+fraction = 0.9867           # Roskam Table 2.1 single-engine: 0.993 x 0.993
+
+[[constraints]]
+name = "Takeoff 150 m (PLACEHOLDER)"
+type = "takeoff_roll"
+altitude = "0 m"
+distance = "150 m"
+mu = 0.04
+beta = 1.0
+
+[[constraints]]
+name = "Landing 200 m (PLACEHOLDER)"
+type = "landing_roll"
+altitude = "0 m"
+distance = "200 m"
+decel_g = 0.2
+beta = 0.85
+
+[[constraints]]
+name = "Stall 45 kt (PLACEHOLDER)"
+type = "stall"
+altitude = "0 m"
+speed = "45 kt"
+beta = 1.0
+
+[[constraints]]
+name = "Cruise 80 kt at 8000 ft (PLACEHOLDER)"
+type = "cruise"
+altitude = "8000 ft"
+speed = "80 kt"
+beta = 0.95
+
+[[constraints]]
+name = "Dash 110 kt at 8000 ft (PLACEHOLDER)"
+type = "cruise"
+altitude = "8000 ft"
+speed = "110 kt"
+beta = 0.9
+
+[[constraints]]
+name = "Initial climb 600 ft/min (PLACEHOLDER)"
+type = "climb"
+altitude = "0 m"
+speed = "55 kt"
+rate = "600 ft/min"
+beta = 1.0
+cdr = 0.01
+
+[[constraints]]
+name = "Service ceiling 15 kft (PLACEHOLDER)"
+type = "climb"
+altitude = "15000 ft"
+speed = "60 kt"
+rate = "100 ft/min"
+beta = 0.8
+
+[sweep]
+ws_min = "20 N/m2"
+ws_max = "800 N/m2"
+n_ws = 400
+n_loading = 100
