@@ -170,16 +170,17 @@ fn run(cli: Cli) -> Result<(), String> {
             if let Some(set) = requirements {
                 let mut p =
                     acd_core::project::Project::from_toml(&text).map_err(|e| e.to_string())?;
-                let a =
-                    match set.to_ascii_lowercase().as_str() {
-                        "mil3013" => acd_core::requirements::apply_mil3013(&mut p, c.id()),
-                        "far25" => acd_core::requirements::apply_far25(&mut p, engines),
-                        "far23" => acd_core::requirements::apply_far23(&mut p, turbine),
-                        _ => return Err(format!(
+                let a = match set.to_ascii_lowercase().as_str() {
+                    "mil3013" => acd_core::requirements::apply_mil3013(&mut p, c.id()),
+                    "far25" => acd_core::requirements::apply_far25(&mut p, engines),
+                    "far23" => acd_core::requirements::apply_far23(&mut p, turbine),
+                    _ => {
+                        return Err(format!(
                             "unknown requirements set '{set}' (available: mil3013, far25, far23)"
-                        )),
+                        ))
                     }
-                    .map_err(|e| e.to_string())?;
+                }
+                .map_err(|e| e.to_string())?;
                 if let Some(w) = &a.warning {
                     eprintln!("warning: {w}");
                 }
