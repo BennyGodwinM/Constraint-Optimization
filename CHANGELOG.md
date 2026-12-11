@@ -9,6 +9,10 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Fixed
+- Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
+  a stray empty `scipy` wheel or `__pycache__` folders (#75).
+- The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
 ### Changed
 - CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
 
