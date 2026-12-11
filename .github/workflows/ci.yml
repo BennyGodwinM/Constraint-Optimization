@@ -76,11 +76,13 @@ jobs:
       - uses: astral-sh/ruff-action@v3
         with:
           version: "0.17.7"
-          args: check python
+          args: check
+          src: python
       - uses: astral-sh/ruff-action@v3
         with:
           version: "0.17.7"
-          args: format --check python
+          args: format --check
+          src: python
 
   ui-smoke:
     runs-on: ubuntu-latest
