@@ -1,0 +1,1 @@
+ok: 'MALE ISR UAV (example)' with 6 constraints and 5 mission segments

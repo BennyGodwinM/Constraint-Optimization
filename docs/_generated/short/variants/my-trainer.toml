@@ -1,0 +1,155 @@
+# Generated from the 'trainer' class preset with user parameters; values are SI.
+# Source notes (see docs/requirements-library.md and examples/class_trainer.toml for line-by-line comments):
+#   [read] Trainer fuel fractions: Roskam Part I Table 2.1 (military trainers)
+#   [read] Turbofan SFC: Raymer, Aircraft Design 6th ed., Table 3.3
+#   [PLACEHOLDER] All performance requirements, aero, masses, mission legs: no trainer specification was read
+
+name = "My trainer"
+units = "imperial"
+objective = "takeoff_weight"
+method = "mattingly"
+
+[aero]
+cd0 = 0.022
+k1 = 0.075
+k2 = 0.0
+cl_max_clean = 1.3
+cl_max_takeoff = 1.7
+cl_max_landing = 2.1
+delta_cd0_takeoff = 0.015
+
+[propulsion]
+kind = "turbojet"
+throttle_ratio = 1.0
+military = false
+
+[masses]
+payload = 400.0
+fixed_fraction = 0.35
+wing_mass_per_area = 30.0
+engine_specific = 5.5
+fuel_reserve_factor = 1.1
+
+[weight_model]
+kind = "simple"
+
+[layout]
+kind = "conventional"
+lift_system = "none"
+
+[[mission]]
+type = "fixed"
+name = "Start, taxi, takeoff"
+fraction = 0.9703
+
+[[mission]]
+type = "fixed"
+name = "Climb"
+fraction = 0.98
+
+[[mission]]
+type = "cruise"
+name = "Transit to training area"
+range = 463000.0
+altitude = 7620.0
+mach = 0.65
+sfc = 0.00022222222222222223
+
+[[mission]]
+type = "loiter"
+name = "Training maneuvers"
+endurance = 2400.0
+sfc = 0.00019444444444444443
+
+[[mission]]
+type = "cruise"
+name = "Return"
+range = 463000.0
+altitude = 7620.0
+mach = 0.65
+sfc = 0.00022222222222222223
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing, shutdown"
+fraction = 0.9851
+
+[[constraints]]
+name = "Takeoff 3500 ft (PLACEHOLDER)"
+type = "takeoff_roll"
+altitude = 0.0
+distance = 1066.8
+mu = 0.04
+liftoff_speed_factor = 1.2
+rotation_time = 3.0
+beta = 1.0
+cdr = 0.0
+
+[[constraints]]
+name = "Landing 3500 ft (PLACEHOLDER)"
+type = "landing_roll"
+altitude = 0.0
+distance = 1066.8
+decel_g = 0.3
+touchdown_speed_factor = 1.15
+beta = 0.75
+cdr = 0.0
+
+[[constraints]]
+name = "Stall 85 kt (PLACEHOLDER)"
+type = "stall"
+altitude = 0.0
+speed = 43.72777777777778
+beta = 0.8
+cdr = 0.0
+
+[[constraints]]
+name = "Max speed M0.8 at 20 kft (PLACEHOLDER)"
+type = "cruise"
+altitude = 6096.0
+mach = 0.8
+beta = 0.9
+cdr = 0.004
+
+[[constraints]]
+name = "Sustained 3 g turn M0.6 at 10 kft (PLACEHOLDER)"
+type = "turn"
+altitude = 3048.0
+mach = 0.6
+n = 3.0
+beta = 0.9
+cdr = 0.0
+
+[[constraints]]
+name = "Ps 100 ft/s M0.6 at 10 kft (PLACEHOLDER)"
+type = "specific_excess_power"
+altitude = 3048.0
+mach = 0.6
+n = 1.0
+ps = 30.48
+beta = 0.9
+cdr = 0.0
+
+[[constraints]]
+name = "Initial climb 4000 ft/min (PLACEHOLDER)"
+type = "climb"
+altitude = 0.0
+mach = 0.45
+rate = 20.32
+beta = 0.95
+cdr = 0.0
+
+[[constraints]]
+name = "Service ceiling 40 kft (PLACEHOLDER)"
+type = "climb"
+altitude = 12192.0
+mach = 0.7
+rate = 0.508
+beta = 0.7
+cdr = 0.0
+
+[sweep]
+ws_min = 1436.4077694100752
+ws_max = 5266.828487836942
+n_ws = 400
+n_loading = 100

@@ -1,0 +1,114 @@
+# Medium-altitude long-endurance (MALE) ISR drone, turbocharged piston pusher.
+# Long-endurance aircraft are sized by the loiter leg, so the objective and the wing loading
+# trade against L/D. Used by the user guide's full project example.
+name = "MALE ISR UAV (example)"
+units = "imperial"
+objective = "takeoff_weight"
+
+[aero]
+cd0 = 0.025
+k1 = 0.022                   # AR about 18, e about 0.8
+cl_max_clean = 1.4
+cl_max_takeoff = 1.7
+cl_max_landing = 1.9
+delta_cd0_takeoff = 0.010
+
+[propulsion]
+kind = "propeller"
+eta = 0.80
+lapse = "pressure_ratio"     # power falls with total-pressure ratio (flat-rated turbocharging is not modelled yet)
+
+[masses]
+payload = "250 kg"           # EO/IR turret, SAR radar, SATCOM
+fixed_fraction = 0.32
+wing_mass_per_area = 14.0    # kg/m2, composite high-aspect-ratio wing
+engine_specific = 110.0      # W of installed power per N of engine weight (about 1.1 kW/kg installed)
+fuel_reserve_factor = 1.05
+
+[[mission]]
+type = "fixed"
+name = "Start, taxi, takeoff, climb"
+fraction = 0.985
+
+[[mission]]
+type = "cruise"
+name = "Transit out"
+range = "500 nmi"
+altitude = "20000 ft"
+speed = "150 kt"
+sfc = "0.25 1/h"        # equivalent TSFC: c_p V / eta for a piston at 150 kt
+
+[[mission]]
+type = "loiter"
+name = "On station 24 h"
+endurance = "24 h"
+sfc = "0.20 1/h"
+
+[[mission]]
+type = "cruise"
+name = "Transit back"
+range = "500 nmi"
+altitude = "20000 ft"
+speed = "150 kt"
+sfc = "0.25 1/h"        # equivalent TSFC: c_p V / eta for a piston at 150 kt
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing"
+fraction = 0.995
+
+[[constraints]]
+name = "Takeoff 2000 ft"
+type = "takeoff_roll"
+altitude = "0 ft"
+distance = "2000 ft"
+
+[[constraints]]
+name = "Stall 65 kt"
+type = "stall"
+altitude = "0 ft"
+speed = "65 kt"
+
+[[constraints]]
+name = "Landing 2000 ft"
+type = "landing_roll"
+altitude = "0 ft"
+distance = "2000 ft"
+beta = 0.65
+
+[[constraints]]
+name = "Cruise 150 kt at 20k"
+type = "cruise"
+altitude = "20000 ft"
+speed = "150 kt"
+beta = 0.9
+
+[[constraints]]
+name = "Climb 500 ft/min at 25k"
+type = "climb"
+altitude = "25000 ft"
+speed = "110 kt"
+rate = "500 ft/min"
+beta = 0.95
+
+[[constraints]]
+name = "Orbit 30 deg bank at 20k"
+type = "turn"
+altitude = "20000 ft"
+speed = "110 kt"
+n = 1.155
+beta = 0.6
+
+[sweep]
+ws_min = "8 psf"
+ws_max = "40 psf"
+n_ws = 400
+n_loading = 100
+
+[mdo]
+objective = "takeoff_weight"
+multistart = 8
+parametric = [
+  { param = "mission.2.endurance", values = ["12 h", "18 h", "24 h", "30 h", "36 h"] },
+  { param = "aero.k1", lower = 0.018, upper = 0.030, points = 5 },
+]

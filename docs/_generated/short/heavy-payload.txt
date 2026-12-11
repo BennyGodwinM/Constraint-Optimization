@@ -1,0 +1,7 @@
+Lightweight fighter (example)  (solved in 1.0 ms on 4 threads)
+  objective      minimum takeoff weight = 14097.1 lb
+  W/S            71.3 psf
+  T/W            0.883
+  wing area      197.7 ft²
+  active         Takeoff 1500 ft
+  buildup        payload 5732.0 lb | fuel 2411.4 lb | wing 1295.6 lb | engine 1556.8 lb | other 3101.4 lb

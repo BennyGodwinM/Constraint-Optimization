@@ -1,0 +1,9 @@
+Check a project file without solving it
+
+Usage: acd check <PROJECT>
+
+Arguments:
+  <PROJECT>  
+
+Options:
+  -h, --help  Print help

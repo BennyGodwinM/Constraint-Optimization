@@ -1,0 +1,13 @@
+Create a project file from an aircraft-class preset (see `acd classes`)
+
+Usage: acd new [OPTIONS] --class <CLASS>
+
+Options:
+      --class <CLASS>      Class identifier, e.g. fighter, trainer, transport, bomber, patrol, uas-tactical, uas-male, uas-hale, light
+      --out <OUT>          Output file (default: print to stdout)
+      --payload <PAYLOAD>  Payload plus crew, e.g. "1800 kg"
+      --range <RANGE>      Total cruise range, e.g. "400 nmi" (scales the template's cruise legs)
+      --takeoff <TAKEOFF>  Takeoff distance, e.g. "1500 ft"
+      --landing <LANDING>  Landing distance, e.g. "2500 ft"
+      --name <NAME>        Project name
+  -h, --help               Print help
