@@ -21,6 +21,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - `acd pareto | head` exits quietly on a closed pipe (#74).
 
 ### Added
+- OpenMDAO `cost` objective: unit cost per aircraft (RDT&E plus flyaway over the production run) from Raymer's modified
+  DAPCA IV (ch. 18, Eqs. 18.1 to 18.9), optionally blended with other objectives. Options in `[mdo.cost]`: quantity,
+  flight test aircraft, max speed, wrap rates, material factor, engine and avionics cost. Python engine only for now (#20).
 - Layouts: joined wing and box wing (`layout = "joined_wing"`, `"box_wing"`), with Torenbeek-sourced
   induced-drag and structure factors (placeholders marked), help topics, examples and Python parity. (v0.5.0)
 - UI: top-bar **Optimize** button starts the OpenMDAO optimizer in the background from any tab and shows
