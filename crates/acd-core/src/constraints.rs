@@ -55,6 +55,9 @@ pub enum ConstraintKind {
         mu: f64,
         #[serde(default = "default_klo")]
         liftoff_speed_factor: f64,
+        /// Rotation time (s); the rotation distance is `t_R * V_TO`.
+        #[serde(default = "default_tr")]
+        rotation_time: f64,
     },
     /// Landing ground roll. Limits wing loading.
     LandingRoll {
@@ -75,6 +78,9 @@ fn default_mu() -> f64 {
 }
 fn default_klo() -> f64 {
     1.2
+}
+fn default_tr() -> f64 {
+    3.0
 }
 fn default_decel() -> f64 {
     0.4
@@ -164,17 +170,32 @@ impl Constraint {
                 let v_s = v_td / touchdown_speed_factor;
                 return Limit::MaxWingLoading(0.5 * rho * v_s * v_s * aero.cl_max_landing / self.beta);
             }
-            ConstraintKind::TakeoffRoll { altitude, distance, mu, liftoff_speed_factor } => {
-                // Mattingly ground-roll form evaluated at 0.7 V_LO.
+            ConstraintKind::TakeoffRoll { altitude, distance, mu, liftoff_speed_factor, rotation_time } => {
+                // Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Case 6, Eqs. (2.23) to (2.26):
+                // S_TO = S_G + S_R, S_R = t_R V_TO, and the integrated ground roll
+                //   S_G = beta (W/S) / (rho g psi) ln{ 1 / (1 - psi k^2 beta / (CLmax (alpha T/W - beta mu))) }
+                // with psi = CD + CDR - mu CL, CD evaluated at CL = CLmax / k^2.
+                // alpha is evaluated at 0.7 V_TO (a representative mean, as the book assumes a constant value).
                 let a = isa(altitude.0);
+                let k = *liftoff_speed_factor;
                 let v_s = (2.0 * w / (a.density * aero.cl_max_takeoff)).sqrt();
-                let v_lo = liftoff_speed_factor * v_s;
-                let q = 0.5 * a.density * (0.7 * v_lo).powi(2);
-                let cl_roll = aero.cl_max_takeoff / liftoff_speed_factor.powi(2);
-                let cd_roll = aero.cd0 + aero.delta_cd0_takeoff + self.cdr + aero.k1 * cl_roll * cl_roll + aero.k2 * cl_roll;
-                let t_w = v_lo * v_lo / (2.0 * G0 * distance.0) + q * cd_roll / w + mu * (1.0 - q * cl_roll / w);
-                let m = 0.7 * v_lo / a.sound_speed;
-                return finish(prop, self.beta, altitude.0, m, 0.7 * v_lo, t_w);
+                let v_to = k * v_s;
+                let s_g = distance.0 - rotation_time * v_to;
+                if s_g <= 0.0 {
+                    return Limit::Impossible;
+                }
+                let cl = aero.cl_max_takeoff / (k * k);
+                let psi = aero.cd0 + aero.delta_cd0_takeoff + self.cdr + aero.k1 * cl * cl + aero.k2 * cl - mu * cl;
+                let x = psi * k * k * self.beta / aero.cl_max_takeoff;
+                let e = s_g * a.density * G0 * psi / w;
+                // A = alpha T/W - beta mu; the psi -> 0 limit is the thrust-only roll (Case 5).
+                let big_a = if e.abs() < 1e-9 {
+                    self.beta * v_to * v_to / (2.0 * G0 * s_g)
+                } else {
+                    x / -(-e).exp_m1()
+                };
+                let m = 0.7 * v_to / a.sound_speed;
+                return finish(prop, self.beta, altitude.0, m, 0.7 * v_to, big_a / self.beta + mu);
             }
         };
         let q = 0.5 * isa(h).density * v * v;
@@ -304,12 +325,44 @@ mod tests {
         let p = Propulsion::LowBypassMax { throttle_ratio: 1.0 };
         let mk = |d: f64| Constraint {
             name: "to".into(),
-            kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(d), mu: 0.04, liftoff_speed_factor: 1.2 },
+            kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(d), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 3.0 },
             beta: 1.0,
             cdr: 0.0,
         };
         let Limit::Loading(short) = mk(300.0).evaluate(&a, &p, 4000.0) else { panic!() };
         let Limit::Loading(long) = mk(600.0).evaluate(&a, &p, 4000.0) else { panic!() };
         assert!(short > long);
+    }
+
+    /// Independent check of the closed-form inversion: integrate V dV/ds numerically with the
+    /// returned thrust loading and recover the requested ground roll.
+    #[test]
+    fn takeoff_roll_inversion_matches_numeric_integration() {
+        let a = aero();
+        let p = Propulsion::LowBypassMax { throttle_ratio: 1.0 };
+        let (ws, dist, mu, k, t_r) = (3500.0, 450.0, 0.05, 1.2, 3.0);
+        let c = Constraint {
+            name: "to".into(),
+            kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(dist), mu, liftoff_speed_factor: k, rotation_time: t_r },
+            beta: 1.0,
+            cdr: 0.0,
+        };
+        let Limit::Loading(t_sl) = c.evaluate(&a, &p, ws) else { panic!() };
+        let atm = isa(0.0);
+        let v_s = (2.0 * ws / (atm.density * a.cl_max_takeoff)).sqrt();
+        let v_to = k * v_s;
+        let alpha = p.alpha(0.0, 0.7 * v_to / atm.sound_speed);
+        let cl = a.cl_max_takeoff / (k * k);
+        let psi = a.cd0 + a.delta_cd0_takeoff + a.k1 * cl * cl - mu * cl;
+        let (mut v, mut s) = (0.0_f64, 0.0_f64);
+        let n = 200_000;
+        let dv = v_to / n as f64;
+        for _ in 0..n {
+            let vm = v + 0.5 * dv;
+            let accel = G0 * (alpha * t_sl - mu - psi * 0.5 * atm.density * vm * vm / ws);
+            s += vm * dv / accel;
+            v += dv;
+        }
+        assert!((s + t_r * v_to - dist).abs() < 0.5, "s_G + s_R = {}", s + t_r * v_to);
     }
 }

@@ -4,8 +4,9 @@
 //! sea-level static value. Models follow the forms used in Mattingly, Heiser & Pratt,
 //! *Aircraft Engine Design* / Mattingly, *Elements of Propulsion*.
 //!
-//! NOTE: the low-bypass coefficients below were written from memory and are flagged
-//! `VERIFY` until checked against the source book (see docs/research-brief.md).
+//! Verified against Mattingly, Heiser and Pratt, *Aircraft Engine Design* 2nd ed., Sec. 2.3.2,
+//! Eqs. (2.52) to (2.55) (high-bypass, low-bypass mixed-flow, turbojet). The turboprop thrust
+//! model, Eq. (2.56), is not used: propellers use the power-lapse models below.
 
 use crate::atmosphere::isa;
 use serde::{Deserialize, Serialize};
@@ -18,15 +19,22 @@ pub enum Propulsion {
         #[serde(default = "tr_hb")]
         throttle_ratio: f64,
     },
-    /// Low-bypass turbofan, dry / military power (thrust-based). VERIFY coefficients.
+    /// Low-bypass mixed-flow turbofan, dry / military power (thrust-based), Eq. (2.54b).
     LowBypassDry {
         #[serde(default = "tr_lb")]
         throttle_ratio: f64,
     },
-    /// Low-bypass turbofan with afterburner at maximum power (thrust-based). VERIFY.
+    /// Low-bypass mixed-flow turbofan with afterburner, maximum power (thrust-based), Eq. (2.54a).
     LowBypassMax {
         #[serde(default = "tr_lb")]
         throttle_ratio: f64,
+    },
+    /// Turbojet, Eq. (2.55): `military = false` is maximum (afterburning) power.
+    Turbojet {
+        #[serde(default = "tr_lb")]
+        throttle_ratio: f64,
+        #[serde(default)]
+        military: bool,
     },
     /// Propeller: the sizing axis becomes power loading P/W.
     Propeller {
@@ -100,6 +108,15 @@ impl Propulsion {
                     delta0 * (1.0 - 3.5 * (theta0 - tr) / theta0)
                 }
             }
+            Propulsion::Turbojet { throttle_ratio: tr, military } => {
+                let sm = m.sqrt();
+                match (military, theta0 <= *tr) {
+                    (false, true) => delta0 * (1.0 - 0.3 * (theta0 - 1.0) - 0.1 * sm),
+                    (false, false) => delta0 * (1.0 - 0.3 * (theta0 - 1.0) - 0.1 * sm - 1.5 * (theta0 - tr) / theta0),
+                    (true, true) => 0.8 * delta0 * (1.0 - 0.16 * sm),
+                    (true, false) => 0.8 * delta0 * (1.0 - 0.16 * sm - 24.0 * (theta0 - tr) / ((9.0 + m) * theta0)),
+                }
+            }
             Propulsion::Propeller { lapse, .. } => match lapse {
                 PropLapse::Piston => a.sigma - (1.0 - a.sigma) / 7.55,
                 PropLapse::PressureRatio => delta0,
@@ -118,6 +135,21 @@ mod tests {
         let h = Propulsion::HighBypass { throttle_ratio: 1.07 };
         assert!((h.alpha(0.0, 0.0) - 1.0).abs() < 1e-12);
     }
+    #[test]
+    fn turbojet_models_match_book_equations() {
+        let mj = Propulsion::Turbojet { throttle_ratio: 0.85, military: true };
+        let xj = Propulsion::Turbojet { throttle_ratio: 0.85, military: false };
+        // Hand evaluation of Eq. (2.55) at M = 0.9, 10 km (theta0 > TR).
+        let a = isa(10_000.0);
+        let ram = 1.0 + 0.2 * 0.81;
+        let (th, de) = (a.theta * ram, a.delta * ram.powf(3.5));
+        assert!(th > 0.85);
+        let max_expect = de * (1.0 - 0.3 * (th - 1.0) - 0.1 * 0.9_f64.sqrt() - 1.5 * (th - 0.85) / th);
+        let mil_expect = 0.8 * de * (1.0 - 0.16 * 0.9_f64.sqrt() - 24.0 * (th - 0.85) / ((9.0 + 0.9) * th));
+        assert!((xj.alpha(10_000.0, 0.9) - max_expect).abs() < 1e-12);
+        assert!((mj.alpha(10_000.0, 0.9) - mil_expect).abs() < 1e-12);
+    }
+
     #[test]
     fn thrust_falls_with_altitude() {
         let h = Propulsion::HighBypass { throttle_ratio: 1.07 };

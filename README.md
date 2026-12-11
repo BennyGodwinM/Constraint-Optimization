@@ -11,7 +11,8 @@ still to be verified against the textbooks, and the roadmap.
 
 * Constraint library: cruise, sustained turn, climb, specific excess power, ceiling, takeoff
   ground roll, landing roll, stall (Mattingly/Nicolai master equation).
-* Jet and propeller propulsion lapse models.
+* Jet and propeller propulsion lapse models (jet models checked against Mattingly, *Aircraft Engine Design* 2e).
+* Takeoff constraint uses Mattingly's integrated ground roll plus rotation distance.
 * Mission fuel fractions (Breguet) coupled to wing loading through L/D.
 * Weight closure over `(W/S, T/W)`: an interactive 3D surface, the constraint envelope on it,
   and the minimum of the chosen objective (takeoff, empty or fuel weight).

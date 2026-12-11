@@ -1,8 +1,9 @@
 # Research brief: constraint analysis and sizing methods
 
 Status: first pass, written while building v0.1. Items marked **VERIFY** were written from
-memory and must be checked against the books before anyone relies on them. Books are being
-supplied one at a time; each one gets its own section here as it is read.
+memory and must be checked against the books before anyone relies on them. The books are in
+Benny's Drive; each one gets its own section here as it is read. Checked so far: Mattingly,
+Heiser and Pratt, *Aircraft Engine Design* 2e (Chapter 2) and Torenbeek Chapter 9.
 
 ## 1. What v0.1 implements
 
@@ -14,16 +15,25 @@ required at wing loading `W/S` for a steady or accelerating condition:
 Used for cruise (n = 1, Ps = 0), sustained turn (Ps = 0), climb (Ps = rate of climb),
 specific excess power and ceiling. Propeller aircraft use `P/W = (T/W) V / eta`.
 
-**Takeoff ground roll** (Mattingly): `T/W = V_LO^2/(2 g s) + q_LO CD_roll/w + mu (1 - q_LO CL_roll/w)`
-at `0.7 V_LO`, `V_LO = 1.2 V_stall`. Assumes `CL_roll = CLmax_TO / 1.2^2`. Simplification,
-adequate for a first sizing, not for certification-grade field length.
+**Takeoff** (Mattingly, Case 6, Eqs. 2.23 to 2.26): `S_TO = S_G + S_R` with rotation `S_R = t_R V_TO`
+(t_R = 3 s) and the integrated ground roll
+
+    S_G = beta (W/S)/(rho g psi) ln{ 1 / (1 - psi k^2 beta / (CLmax (alpha T/W - beta mu))) },
+    psi = CD + CDR - mu CL,  CD evaluated at CL = CLmax/k^2,  V_TO = k V_stall.
+
+The code inverts this in closed form for T/W and checks it by numeric integration of V dV/ds in a
+unit test. alpha is evaluated at 0.7 V_TO (the book uses one representative mean value; its worked
+example uses M = 0.1). The obstacle-clearance case (Eqs. 2.27 to 2.30) is not implemented yet.
 
 **Wing-loading limits:** stall speed and landing roll (touchdown speed from average
 deceleration, `V_stall = V_TD/1.15`).
 
-**Lapse models:** high-bypass `alpha = delta0 (1 - 0.49 sqrt(M))` with the throttle-ratio break
-(fairly confident). Low-bypass dry (`0.6 delta0`) and afterburning (`delta0`) coefficients are
-**VERIFY** against Mattingly. Piston lapse `sigma - (1 - sigma)/7.55` (Gudmundsson).
+**Lapse models (verified against Mattingly Sec. 2.3.2, Eqs. 2.52 to 2.55):** high-bypass,
+low-bypass mixed-flow (maximum and military power) and turbojet (maximum and military), each with the
+`theta0 <= TR` and `theta0 > TR` branches. All coefficients matched the book for the first three; the
+turbojet ones were added from the book and are unit-tested against hand evaluation. Not used: the
+book's turboprop thrust model (Eq. 2.56), because propeller aircraft are sized on power loading with
+the piston/pressure-ratio power lapse (Gudmundsson form, still **VERIFY** against Raymer/Gudmundsson).
 
 **Weight closure (placeholder, user-calibrated).**
 
