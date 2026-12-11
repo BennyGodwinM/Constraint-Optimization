@@ -1,0 +1,98 @@
+# acd_mdo: the OpenMDAO engine
+
+Gradient-based optimization and post-optimal constraint analysis for `acd` project files.
+The Rust engine stays the fast default (constraint diagram, 3D surface, 1-D minimum search).
+This engine is what the `acd-mdo` crate runs when you want more than that.
+
+## What it does
+
+| Capability | Details |
+|---|---|
+| Same physics as the Rust core | `physics.py` mirrors `acd-core` line for line (ISA, Mattingly lapse models, master equation, integrated takeoff roll, landing/stall limits, Breguet mission, weight closure). Golden-file tests hold it to 1e-12 against the Rust output. |
+| OpenMDAO model | `design` (W/S, T/W or P/W) → `constraints` → `mission` → `weights` → `objective`. Every numeric project input (CD0, CLmax, payload, each constraint's speed/altitude/distance, each mission segment's range/SFC, ...) is an OpenMDAO input. |
+| Exact derivatives | Complex-step partials for the physics (with automatic sparsity colouring), analytic partials for the weight closure. Every run checks the totals against central finite differences. |
+| Optimizers | SciPy SLSQP (default), COBYLA, trust-constr; pyOptSparse IPOPT / SNOPT / PSQP / NSGA2 / ALPSO when pyOptSparse is installed. |
+| Objectives | `takeoff_weight`, `empty_weight`, `fuel_weight`, `wing_area`, `installed` (SL static thrust or power), or a weighted blend `{ takeoff_weight = 1, fuel_weight = 0.5 }` (each term normalised). |
+| Extra design variables | Free any project input between bounds, e.g. `{ param = "aero.cl_max_takeoff", lower = 1.6, upper = 2.4 }`. |
+| Constraint analysis | Active set, Lagrange multipliers (non-negative least squares on the KKT stationarity condition), active bounds, KKT residuals, margins for every constraint, plus smooth "reachability" constraints (CL ≤ CLmax, field long enough to rotate, positive thrust lapse) that the Rust engine reports as "impossible". |
+| Post-optimal sensitivities | d(optimum objective)/d(every input) and elasticities, from the envelope theorem: df*/dp = ∂f/∂p + Σ λᵢ ∂gᵢ/∂p. Tests confirm them against re-optimization. |
+| Multistart | Latin-hypercube starts; reports how many converged and how many distinct optima were found. |
+| Parallel studies | Multistart, Pareto and parametric runs are independent optimizations and run in a process pool (`workers`, default auto: all cores once a batch has 48+ runs; below that, one process is faster than paying ~1 s per worker start-up). |
+| Pareto fronts | Epsilon-constraint method between any two objectives. |
+| Parametric studies | Re-optimize for a list or range of values of any input (unit strings accepted), recording the optimum and the active set at each value. |
+| Outputs | `mdo.json` (everything), `mdo_report.html` (self-contained, with the constraint diagram), CSV tables for constraints, sensitivities, Pareto points and parametric studies. |
+| Rust cross-check | `acd-mdo` passes the Rust optimum along; the result states whether the two engines agree. |
+
+## Use
+
+Through the Rust bridge (normal use; `acd-mdo` ships next to `acd.exe`):
+
+    acd-mdo engine                                        # which Python/OpenMDAO will be used
+    acd-mdo run examples/turboprop_trainer.toml --out out
+    acd-mdo run examples/fighter.toml --set multistart=64 --set optimizer=COBYLA
+    acd-mdo run examples/fighter.toml --json              # full result as JSON
+
+`acd_mdo::cli::{MdoArgs, run_mdo}` let the main `acd` CLI offer the same thing as `acd mdo`.
+
+Directly from Python (development):
+
+    pip install -r python/requirements.txt
+    cd python && python -m acd_mdo ../examples/fighter.toml --out ../out
+
+## The `[mdo]` table
+
+`acd run` ignores this table; `acd-mdo run` reads it. All keys are optional.
+
+```toml
+[mdo]
+optimizer = "SLSQP"            # SLSQP | COBYLA | trust-constr | IPOPT | SNOPT | ...
+objective = "takeoff_weight"   # or { takeoff_weight = 1.0, fuel_weight = 0.5 }
+tol = 1e-10
+maxiter = 300
+multistart = 8
+seed = 0
+workers = 0                    # processes for multistart/Pareto/parametric; 0 = auto
+check_totals = true
+sensitivities = true
+ws_bounds = ["40 psf", "120 psf"]     # default: the [sweep] range
+loading_bounds = [0.1, 2.0]           # default: from the constraint envelope
+design_variables = [ { param = "aero.cl_max_takeoff", lower = 1.6, upper = 2.4 } ]
+pareto = { objectives = ["takeoff_weight", "installed"], points = 11 }
+parametric = [
+  { param = "constraints.0.distance", values = ["1200 ft", "1500 ft", "2000 ft"] },
+  { param = "aero.cd0", lower = 0.018, upper = 0.026, points = 5 },
+]
+```
+
+Parameter paths are `aero.<field>`, `propulsion.<field>`, `masses.<field>`,
+`constraints.<index>.<field>` and `mission.<index>.<field>`, with indices counted from 0 in file
+order. `mdo.json` lists every available path under `sensitivities`.
+
+## How the Rust side finds Python
+
+`acd-mdo` runs `python -m acd_mdo --stdin` and exchanges JSON over stdio. Python is found from
+`--python`, then `ACD_PYTHON`, then a runtime bundled next to the executable
+(`runtime/python.exe`), then `python3` / `python` on `PATH`. The engine package is found from
+`--engine`, `ACD_MDO_ENGINE`, `engine/` next to the executable, then the source tree (`python/`).
+
+Windows releases bundle both: `python/bundle_windows.ps1` unpacks the official embeddable
+CPython, installs `requirements.txt` into it and copies `acd_mdo`, so users need nothing else.
+
+## Tests
+
+    python -m pytest python -q                      # physics, parity, optimizer, analysis, CLI
+    cargo test -p acd-mdo                           # Rust -> Python bridge, end to end
+
+`tests/data/*_rust.json` are golden outputs of the Rust engine. After changing Rust physics, run
+`python python/tools/update_golden.py` and bring `physics.py` back into agreement.
+
+## Known limits
+
+* The model is the Rust v0.1 model: parabolic polar, placeholder weight closure. As Raymer /
+  Roskam / Torenbeek methods land in Rust, mirror them in `physics.py` (the parity tests will
+  tell you when the two disagree).
+* OpenMDAO's own `trust-constr` wrapper drops all but the last entry of each vector constraint
+  (OpenMDAO 3.4x), so `trust-constr` is driven directly through SciPy with the model's
+  analytic totals.
+* pyOptSparse optimizers are wired up but not exercised in CI; install pyOptSparse yourself to
+  use them.

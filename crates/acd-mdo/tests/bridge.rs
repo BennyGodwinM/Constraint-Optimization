@@ -1,0 +1,84 @@
+//! End-to-end tests of the Rust -> Python/OpenMDAO bridge.
+//!
+//! They need Python with the engine requirements installed. Without them the tests print a
+//! note and pass, unless `ACD_REQUIRE_ENGINE=1` (set in CI), which makes a missing engine fail.
+
+use acd_mdo::{doctor, options_from_toml, run, EngineConfig};
+use acd_core::{solve, Project};
+
+const FIGHTER: &str = include_str!("../../../examples/fighter.toml");
+const TURBOPROP: &str = include_str!("../../../examples/turboprop_trainer.toml");
+
+fn engine_available() -> bool {
+    match doctor(&EngineConfig::default()) {
+        Ok(v) => {
+            eprintln!("engine: {v}");
+            true
+        }
+        Err(e) => {
+            if std::env::var("ACD_REQUIRE_ENGINE").as_deref() == Ok("1") {
+                panic!("OpenMDAO engine required but unavailable: {e}");
+            }
+            eprintln!("skipping: {e}");
+            false
+        }
+    }
+}
+
+#[test]
+fn openmdao_matches_rust_optimum_for_both_examples() {
+    if !engine_available() {
+        return;
+    }
+    for text in [FIGHTER, TURBOPROP] {
+        let p = Project::from_toml(text).unwrap();
+        let s = solve(&p);
+        let d = s.design.as_ref().unwrap();
+        let opts = serde_json::json!({ "check_totals": true, "multistart": 2 });
+        let r = run(&p, opts, Some(&s), None, None, &EngineConfig::default()).unwrap();
+        assert_eq!(r["status"], "optimal", "{}", r["summary_text"]);
+        let w0 = r["design"]["w0"].as_f64().unwrap();
+        assert!((w0 - d.sized.w0).abs() / d.sized.w0 < 1e-6, "OpenMDAO {w0} vs Rust {}", d.sized.w0);
+        let ws = r["design"]["ws"].as_f64().unwrap();
+        assert!((ws - d.ws).abs() / d.ws < 1e-4);
+        let parity = r["reference"]["physics_parity"]["objective_rel_diff"].as_f64().unwrap();
+        assert!(parity < 1e-12, "physics differ between Rust and Python: {parity}");
+        assert_eq!(r["derivative_check"]["ok"], true);
+        // Every constraint the Rust engine calls active must also be active in OpenMDAO.
+        for name in &d.active {
+            let c = r["constraints"].as_array().unwrap().iter().find(|c| c["name"] == name.as_str()).unwrap();
+            assert_eq!(c["active"], true, "{name}");
+        }
+    }
+}
+
+#[test]
+fn mdo_table_drives_studies_and_outputs_are_written() {
+    if !engine_available() {
+        return;
+    }
+    let p = Project::from_toml(TURBOPROP).unwrap();
+    let opts = options_from_toml(TURBOPROP).unwrap();
+    let dir = std::env::temp_dir().join(format!("acd-mdo-test-{}", std::process::id()));
+    let r = run(&p, opts, None, Some(&dir), Some("si"), &EngineConfig::default()).unwrap();
+    assert!(r["pareto"]["points"].as_array().unwrap().len() >= 5);
+    assert_eq!(r["parametric"].as_array().unwrap().len(), 2);
+    for f in ["mdo.json", "mdo_report.html", "mdo_pareto.csv", "mdo_parametric.csv", "mdo_sensitivities.csv"] {
+        assert!(dir.join(f).is_file(), "{f} missing");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn engine_errors_come_back_as_messages() {
+    if !engine_available() {
+        return;
+    }
+    let mut p = Project::from_toml(FIGHTER).unwrap();
+    p.masses.engine_specific = 0.5;
+    let e = run(&p, serde_json::json!({}), None, None, None, &EngineConfig::default()).unwrap_err();
+    assert!(e.to_string().contains("no feasible point"), "{e}");
+    let p = Project::from_toml(FIGHTER).unwrap();
+    let e = run(&p, serde_json::json!({ "optimizer": "magic" }), None, None, None, &EngineConfig::default()).unwrap_err();
+    assert!(e.to_string().contains("optimizer must be"), "{e}");
+}
