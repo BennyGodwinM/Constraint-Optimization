@@ -13,6 +13,8 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - OpenMDAO `cost` objective: unit cost per aircraft (RDT&E plus flyaway over the production run) from Raymer's modified
   DAPCA IV (ch. 18, Eqs. 18.1 to 18.9), optionally blended with other objectives. Options in `[mdo.cost]`: quantity,
   flight test aircraft, max speed, wrap rates, material factor, engine and avionics cost. Python engine only for now (#20).
+- UI: top-bar **Optimize** button starts the OpenMDAO optimizer in the background from any tab and shows
+  progress; cancel stays on the Optimizer tab. (v0.3.0)
 - Tier 2 component weight buildups: new `component_weights` module with Raymer's
   general-aviation (Eqs. 15.46 to 15.59) fighter/attack (Eqs. 15.1 to 15.24) and cargo/transport (Eqs. 15.25 to 15.45)
   equations; Roskam Part V chapter 5 structure weights (Eqs. 5.2 to 5.43: wing, empennage, fuselage,

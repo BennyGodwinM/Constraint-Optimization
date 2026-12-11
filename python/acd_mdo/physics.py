@@ -401,8 +401,17 @@ def _takeoff_obstacle(c: dict, aero: dict, prop: dict, a, ws, ev: ConstraintEval
     ev.aux["thrust_lapse"] = ALPHA_FLOOR / al_g - 1.0 if _re(al_g) > 0 and _re(al_c) > 0 else 1.0 + 0.0 * al_g
     ev.detail["alpha"] = al_g
     g = {
-        "rho": a.density, "beta": beta, "ws": ws, "cl_max": aero["cl_max_takeoff"], "k": k, "mu": mu, "psi": psi,
-        "t_r": c["rotation_time"], "h_obs": c["obstacle_height"], "alpha_g": al_g, "alpha_c": al_c,
+        "rho": a.density,
+        "beta": beta,
+        "ws": ws,
+        "cl_max": aero["cl_max_takeoff"],
+        "k": k,
+        "mu": mu,
+        "psi": psi,
+        "t_r": c["rotation_time"],
+        "h_obs": c["obstacle_height"],
+        "alpha_g": al_g,
+        "alpha_c": al_c,
         "cd_climb": c0 + aero["k1"] * clm * clm + aero["k2"] * clm,
     }
     tw = _obstacle_required_tw(g, c["distance"])

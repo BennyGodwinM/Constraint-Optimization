@@ -144,7 +144,9 @@ def test_stall_configuration_selects_cl_max():
     p, _ = project.load(Path(__file__).parent / "data" / "projects" / "stall_configurations.toml")
     aero = ph.effective_aero(p)
     limits = {c["configuration"]: float(ph.evaluate(c, aero, p["propulsion"], 1.0).required) for c in p["constraints"] if c["type"] == "stall"}
-    assert limits["landing"] / limits["takeoff"] == pytest.approx((110 / 100) ** 2 * (0.8 / 1.0) ** -1 * aero["cl_max_landing"] / aero["cl_max_takeoff"], rel=1e-12)
+    assert limits["landing"] / limits["takeoff"] == pytest.approx(
+        (110 / 100) ** 2 * (0.8 / 1.0) ** -1 * aero["cl_max_landing"] / aero["cl_max_takeoff"], rel=1e-12
+    )
     clean = {"type": "stall", "altitude": 0.0, "speed": 56.6, "beta": 1.0, "cdr": 0.0}
     assert float(ph.evaluate(clean, aero, p["propulsion"], 1.0).required) == pytest.approx(0.5 * 1.225 * 56.6**2 * aero["cl_max_clean"], rel=1e-4)
     assert run(p, {"sensitivities": False})["derivative_check"]["ok"]
@@ -168,7 +170,9 @@ def test_raymer_method_matches_the_hand_calculations(fighter):
     # Eq. (5.11): W/S = (800 - 183) sigma CLmax / 5 kg/m2
     ws = ph.evaluate(land, {**aero, "cl_max_landing": 2.4}, fighter["propulsion"], 1.0, "raymer").required
     assert ws / ph.G0 == pytest.approx((800.0 - 183.0) * 2.4 / 5.0 * ph.isa(0.0).sigma, rel=1e-9)
-    assert ph.evaluate({**land, "reverse_thrust": 0.1}, {**aero, "cl_max_landing": 2.4}, fighter["propulsion"], 1.0, "raymer").required == pytest.approx(ws / 0.66)
+    assert ph.evaluate({**land, "reverse_thrust": 0.1}, {**aero, "cl_max_landing": 2.4}, fighter["propulsion"], 1.0, "raymer").required == pytest.approx(
+        ws / 0.66
+    )
     # Fig. 5.4 jet line over 50 ft: 2000 ft -> TOP = (2000 + 1117) / 24.5
     to = {"type": "takeoff_roll", "altitude": 0.0, "distance": 2000.0 / 3.2808399, "beta": 1.0, "obstacle_height": 15.24}
     tw = ph.evaluate(to, {**aero, "cl_max_takeoff": 1.8}, fighter["propulsion"], 80.0 * 47.880258, "raymer").required

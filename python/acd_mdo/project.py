@@ -41,7 +41,16 @@ CONSTRAINT_FIELDS = {
     "climb": {"altitude": None, "mach": "opt", "speed": "opt", "rate": None},
     "specific_excess_power": {"altitude": None, "mach": "opt", "speed": "opt", "n": None, "ps": None},
     "takeoff_roll": {"altitude": None, "distance": None, "mu": 0.04, "liftoff_speed_factor": 1.2, "rotation_time": 3.0, "obstacle_height": "opt"},
-    "landing_roll": {"altitude": None, "distance": None, "decel_g": 0.4, "touchdown_speed_factor": 1.15, "free_roll_time": 3.0, "braking_mu": 0.4, "reverse_thrust": 0.0, "chute_cd": 0.0},
+    "landing_roll": {
+        "altitude": None,
+        "distance": None,
+        "decel_g": 0.4,
+        "touchdown_speed_factor": 1.15,
+        "free_roll_time": 3.0,
+        "braking_mu": 0.4,
+        "reverse_thrust": 0.0,
+        "chute_cd": 0.0,
+    },
     "stall": {"altitude": None, "speed": None},
 }
 SEGMENT_FIELDS = {
@@ -62,7 +71,23 @@ MASS_DEFAULTS = {"fixed_fraction": 0.25, "wing_mass_per_area": 35.0, "engine_spe
 OBJECTIVES = ("takeoff_weight", "empty_weight", "fuel_weight", "wing_area", "installed", "cost")
 
 # Non-numeric fields that are never parameters.
-_STRUCTURAL = {"name", "type", "kind", "lapse", "military", "class", "composite", "variable_sweep", "lift_system", "source", "configuration", "model", "ref_aspect_ratio", "ref_sweep", "ref_thickness"}
+_STRUCTURAL = {
+    "name",
+    "type",
+    "kind",
+    "lapse",
+    "military",
+    "class",
+    "composite",
+    "variable_sweep",
+    "lift_system",
+    "source",
+    "configuration",
+    "model",
+    "ref_aspect_ratio",
+    "ref_sweep",
+    "ref_thickness",
+}
 
 
 def _num(where: str, key: str, value, dim: str | None):
@@ -207,13 +232,49 @@ def normalise_weight_model(raw) -> dict:
 LAYOUT_KINDS = {
     "conventional": {},
     "canard": {"k1_factor": 1.05, "cl_max_clean_factor": 0.95, "cl_max_takeoff_factor": 0.97, "cl_max_landing_factor": 0.97, "fixed_fraction_factor": 0.98},
-    "tandem_wing": {"cd0_factor": 1.03, "k1_factor": 0.95, "cl_max_clean_factor": 1.055, "cl_max_takeoff_factor": 0.98, "cl_max_landing_factor": 0.98, "fixed_fraction_factor": 0.97, "wing_mass_factor": 1.05},
-    "flying_wing": {"cd0_factor": 0.41, "k1_factor": 1.57, "cl_max_clean_factor": 0.90, "cl_max_takeoff_factor": 0.80, "cl_max_landing_factor": 0.80, "fixed_fraction_factor": 0.80, "wing_mass_factor": 0.90, "empty_weight_factor": 0.93},
-    "blended_wing_body": {"cd0_factor": 0.47, "k1_factor": 1.32, "cl_max_clean_factor": 0.90, "cl_max_takeoff_factor": 0.85, "cl_max_landing_factor": 0.85, "fixed_fraction_factor": 0.85, "wing_mass_factor": 1.0, "empty_weight_factor": 0.97},
+    "tandem_wing": {
+        "cd0_factor": 1.03,
+        "k1_factor": 0.95,
+        "cl_max_clean_factor": 1.055,
+        "cl_max_takeoff_factor": 0.98,
+        "cl_max_landing_factor": 0.98,
+        "fixed_fraction_factor": 0.97,
+        "wing_mass_factor": 1.05,
+    },
+    "flying_wing": {
+        "cd0_factor": 0.41,
+        "k1_factor": 1.57,
+        "cl_max_clean_factor": 0.90,
+        "cl_max_takeoff_factor": 0.80,
+        "cl_max_landing_factor": 0.80,
+        "fixed_fraction_factor": 0.80,
+        "wing_mass_factor": 0.90,
+        "empty_weight_factor": 0.93,
+    },
+    "blended_wing_body": {
+        "cd0_factor": 0.47,
+        "k1_factor": 1.32,
+        "cl_max_clean_factor": 0.90,
+        "cl_max_takeoff_factor": 0.85,
+        "cl_max_landing_factor": 0.85,
+        "fixed_fraction_factor": 0.85,
+        "wing_mass_factor": 1.0,
+        "empty_weight_factor": 0.97,
+    },
     "twin_boom": {"cd0_factor": 1.06, "fixed_fraction_factor": 1.04, "empty_weight_factor": 1.02},
 }
 LIFT_SYSTEMS = ("none", "stol", "lift_plus_cruise", "tiltrotor", "vectored_thrust")
-DELTA_KEYS = ("cd0_factor", "k1_factor", "cl_max_clean_factor", "cl_max_takeoff_factor", "cl_max_landing_factor", "delta_cd0", "fixed_fraction_factor", "wing_mass_factor", "empty_weight_factor")
+DELTA_KEYS = (
+    "cd0_factor",
+    "k1_factor",
+    "cl_max_clean_factor",
+    "cl_max_takeoff_factor",
+    "cl_max_landing_factor",
+    "delta_cd0",
+    "fixed_fraction_factor",
+    "wing_mass_factor",
+    "empty_weight_factor",
+)
 LIFT_KEYS = ("hover_margin", "disk_loading", "figure_of_merit", "lift_power_specific", "stol_distance")
 LIFT_DEFAULTS = {"hover_margin": 1.2, "disk_loading": 500.0, "figure_of_merit": 0.7, "lift_power_specific": 2000.0, "stol_distance": 300.0}
 
@@ -254,8 +315,29 @@ def normalise_layout(raw) -> tuple[dict, list[dict]]:
         fraction = 0.02
         dist = lp["stol_distance"]
         extra = [
-            {"type": "takeoff_roll", "name": f"STOL takeoff roll {dist:.0f} m (layout)", "altitude": 0.0, "distance": dist, "mu": 0.04, "liftoff_speed_factor": 1.2, "rotation_time": 1.0, "beta": 1.0, "cdr": 0.0, "source": "layout"},
-            {"type": "landing_roll", "name": f"STOL landing roll {dist:.0f} m (layout)", "altitude": 0.0, "distance": dist, "decel_g": 0.4, "touchdown_speed_factor": 1.15, "beta": 1.0, "cdr": 0.0, "source": "layout"},
+            {
+                "type": "takeoff_roll",
+                "name": f"STOL takeoff roll {dist:.0f} m (layout)",
+                "altitude": 0.0,
+                "distance": dist,
+                "mu": 0.04,
+                "liftoff_speed_factor": 1.2,
+                "rotation_time": 1.0,
+                "beta": 1.0,
+                "cdr": 0.0,
+                "source": "layout",
+            },
+            {
+                "type": "landing_roll",
+                "name": f"STOL landing roll {dist:.0f} m (layout)",
+                "altitude": 0.0,
+                "distance": dist,
+                "decel_g": 0.4,
+                "touchdown_speed_factor": 1.15,
+                "beta": 1.0,
+                "cdr": 0.0,
+                "source": "layout",
+            },
         ]
     elif lift == "lift_plus_cruise":
         d["delta_cd0"] += 0.010
@@ -360,7 +442,21 @@ def normalise(raw: dict) -> dict:
         t = c.get("type")
         if t not in CONSTRAINT_FIELDS:
             raise ProjectError(f"constraints[{i}].type must be one of {sorted(CONSTRAINT_FIELDS)}")
-        _strict(f"constraints[{i}] ({t})", c, {"type", "name", "beta", "cdr", "delta_isa", "enabled", *CONSTRAINT_FIELDS[t], *(("configuration",) if t == "stall" else ()), *(("model",) if t == "landing_roll" else ())})
+        _strict(
+            f"constraints[{i}] ({t})",
+            c,
+            {
+                "type",
+                "name",
+                "beta",
+                "cdr",
+                "delta_isa",
+                "enabled",
+                *CONSTRAINT_FIELDS[t],
+                *(("configuration",) if t == "stall" else ()),
+                *(("model",) if t == "landing_roll" else ()),
+            },
+        )
         if not _flag(f"constraints[{i}]", "enabled", c.get("enabled", True)):
             continue
         con = {"type": t, "name": str(c.get("name", f"constraint {i}"))}
@@ -441,7 +537,19 @@ def parameters(p: dict) -> dict[str, float]:
     return out
 
 
-GEOMETRY_KEYS = {"aspect_ratio", "sweep", "thickness", "ref_aspect_ratio", "ref_sweep", "ref_thickness", "wing_cd0_share", "kappa", "wave_drag", "ar_exponent", "xcm"}
+GEOMETRY_KEYS = {
+    "aspect_ratio",
+    "sweep",
+    "thickness",
+    "ref_aspect_ratio",
+    "ref_sweep",
+    "ref_thickness",
+    "wing_cd0_share",
+    "kappa",
+    "wave_drag",
+    "ar_exponent",
+    "xcm",
+}
 
 
 def normalise_cost(raw: dict) -> dict:

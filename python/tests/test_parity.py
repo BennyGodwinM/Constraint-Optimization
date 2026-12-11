@@ -6,6 +6,7 @@ examples under each textbook method.
 """
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -13,8 +14,6 @@ import pytest
 from acd_mdo import physics as ph
 from acd_mdo.optimize import MdoError, run
 from acd_mdo.project import normalise
-
-import os
 
 GOLDEN_DIR = Path(os.environ.get("ACD_GOLDEN_DIR") or Path(__file__).parent / "data" / "golden")
 GOLDEN = sorted(GOLDEN_DIR.glob("*.json"))
