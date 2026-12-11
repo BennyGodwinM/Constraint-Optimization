@@ -40,6 +40,12 @@ pub enum StallConfig {
     Landing,
 }
 
+impl StallConfig {
+    fn is_clean(&self) -> bool {
+        *self == StallConfig::Clean
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConstraintKind {
@@ -84,7 +90,7 @@ pub enum ConstraintKind {
         altitude: Length,
         speed: Speed,
         /// Which CLmax applies: clean (default), takeoff or landing flaps.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "StallConfig::is_clean")]
         configuration: StallConfig,
     },
 }
