@@ -34,9 +34,17 @@ under `aircraft-app/books/specs/`; the `pdf_page` of every citation indexes into
   uas-hale) the requirement cases that follow from the rules, each with `rule_refs`, the profiles that
   apply, and `basis`.
 
+* `typical/textbook-typical-values.toml`: 105 typical values quoted verbatim from Raymer (Tables 5.1, 5.3,
+  5.5, 14.2, F.2, F.5), Roskam Part I (Tables 3.1, 3.7, 3.8 and the example specs of 2.18 and 2.19),
+  Mattingly (AAF RFP and Table 2.E1) and Nicolai (Tables 6.1, 6.2, 18.1), by class (`Library::typical_for`).
+  `basis = "textbook"`: these are typical or worked-example values, not specification requirements. UAS
+  tactical and MALE have none, because none of the four books tabulates them. Garbled tables (Roskam
+  Table 3.3) were skipped and Roskam Tables 3.1 and 3.7 have unit caveats noted in the research file
+  `aircraft-app/requirements-research/textbook-typical-values.toml`.
+
 ## Schema (version 1)
 
-Every file starts with `schema = 1` and holds `[[source]]`, `[[rule]]`, `[[profile]]` or `[[class]]`
+Every file starts with `schema = 1` and holds `[[source]]`, `[[rule]]`, `[[profile]]`, `[[class]]` or `[[typical]]`
 tables. Quantities are strings with units (`"50 ft"`, `"2.5 %"`, `"102.92 degF"`, `"20 min"`); a string
 that starts with a digit but is not a quantity must be prefixed `text:`. A citation is
 `{ doc, para, pdf_page, quote }` where `quote` is a short verbatim string found on that PDF page.
