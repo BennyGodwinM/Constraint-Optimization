@@ -24,6 +24,9 @@ jobs:
           ACD_REQUIRE_ENGINE: "1"
       - name: End-to-end CLI run
         shell: pwsh
+        env:
+          # Release builds only look next to the exe or at this variable, never the source tree.
+          ACD_MDO_ENGINE: python
         run: |
           cargo run --release -p acd-mdo -- engine
           cargo run --release -p acd-mdo -- run examples/turboprop_trainer.toml --out mdo-out

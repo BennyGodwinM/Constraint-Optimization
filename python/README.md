@@ -73,7 +73,8 @@ order. `mdo.json` lists every available path under `sensitivities`.
 `acd-mdo` runs `python -m acd_mdo --stdin` and exchanges JSON over stdio. Python is found from
 `--python`, then `ACD_PYTHON`, then a runtime bundled next to the executable
 (`runtime/python.exe`), then `python3` / `python` on `PATH`. The engine package is found from
-`--engine`, `ACD_MDO_ENGINE`, `engine/` next to the executable, then the source tree (`python/`).
+`--engine`, `ACD_MDO_ENGINE`, `engine/` next to the executable, then (debug builds only) the
+source tree's `python/`.
 
 Windows releases bundle both: `python/bundle_windows.ps1` unpacks the official embeddable
 CPython, installs `requirements.txt` into it and copies `acd_mdo`, so users need nothing else.

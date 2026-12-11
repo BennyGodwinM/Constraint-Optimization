@@ -23,6 +23,7 @@ import math
 import multiprocessing as mp
 import os
 import shutil
+import sys
 import tempfile
 import time
 import warnings
@@ -599,6 +600,8 @@ def workers_for(o: dict, n_jobs: int) -> int:
         if n_jobs < AUTO_PARALLEL_MIN_JOBS:
             return 1
         w = os.cpu_count() or 1
+    if sys.platform == "win32":
+        w = min(w, 61)  # ProcessPoolExecutor rejects max_workers > 61 on Windows
     return max(1, min(w, n_jobs))
 
 

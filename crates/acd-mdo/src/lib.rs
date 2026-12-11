@@ -8,7 +8,8 @@
 //! Python is found, in order, from: an explicit path, `ACD_PYTHON`, a runtime bundled next to
 //! the executable (`runtime/python.exe` on Windows, `runtime/bin/python3` elsewhere), then
 //! `python3` / `python` on `PATH`. The engine package is found from an explicit path,
-//! `ACD_MDO_ENGINE`, `engine/` next to the executable, then the source tree (`python/`).
+//! `ACD_MDO_ENGINE`, `engine/` next to the executable, then (debug builds only) the source
+//! tree's `python/` folder.
 
 pub mod cli;
 
@@ -63,8 +64,16 @@ fn exe_dir() -> Option<PathBuf> {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
-fn source_engine() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python")
+/// The source tree's `python/` folder, for development builds only: release builds must not
+/// carry the build machine's path, and find the engine next to the executable instead.
+#[cfg(debug_assertions)]
+fn source_engine() -> Option<PathBuf> {
+    Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python"))
+}
+
+#[cfg(not(debug_assertions))]
+fn source_engine() -> Option<PathBuf> {
+    None
 }
 
 pub fn find_python(cfg: &EngineConfig) -> Option<PathBuf> {
@@ -109,7 +118,7 @@ pub fn find_engine(cfg: &EngineConfig) -> Option<PathBuf> {
     if let Some(d) = exe_dir() {
         cands.push(d.join("engine"));
     }
-    cands.push(source_engine());
+    cands.extend(source_engine());
     cands.into_iter().find(|d| has(d)).map(|d| d.canonicalize().unwrap_or(d))
 }
 
