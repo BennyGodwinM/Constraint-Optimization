@@ -28,6 +28,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - `acd pareto | head` exits quietly on a closed pipe (#74).
 
 ### Added
+- The OpenMDAO tab and the top-bar Optimize button run the engine live: stage, job count, objective trace and the design point found so far appear while it works, and Cancel stops the engine instead of ignoring its answer.
 - Buildup tab: methods-compared table with objective bars and deltas against the primary method (#14, v0.2.0).
 
 - Tier 2 drag polar buildup module (`acd_core::aero_buildup`, Python mirror `acd_mdo.aero_buildup`): component skin
