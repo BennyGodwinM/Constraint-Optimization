@@ -194,6 +194,7 @@ pub enum AirCond {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Inputs {
     pub category: Category,
     /// Takeoff weight `WTO` (lb) and ultimate load factor `N` (13.5 fighters, 4.5 bombers/transports).
@@ -564,6 +565,7 @@ fn push_furnishings(b: &mut Buildup, i: &Inputs) {
 
 /// Section 20.2.2 inputs (light utility aircraft).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LightUtilityInputs {
     pub w_to: f64,
     /// Ultimate load factor `N` (1.5 x limit load factor).

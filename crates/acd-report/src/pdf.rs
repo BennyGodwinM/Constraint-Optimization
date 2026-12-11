@@ -644,6 +644,23 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
     };
     let wend = if unit == "kg" { "Weight at end (kg)" } else { "Weight at end (lb)" };
     b.table(&[col("Segment", cw - 270.0, false), col("Wf/Wi", 80.0, true), col("L/D", 70.0, true), col(wend, 120.0, true)], &mrows, 8.5);
+    if let Some(bu) = &s.component_weights {
+        b.section(&format!("Component weight buildup ({})", bu.method));
+        let total = bu.total_lb();
+        let mut rows = Vec::new();
+        for g in bu.grouped() {
+            rows.push(Row { cells: vec![g.label.to_string(), num(g.lb, 1), format!("{:.1} %", g.pct), String::new()], bold: true, color: None });
+            for c in g.rows {
+                rows.push(Row::new(vec![format!("   {}", c.name), num(c.lb, 1), format!("{:.1} %", if total > 0.0 { 100.0 * c.lb / total } else { 0.0 }), c.source.clone()]));
+            }
+        }
+        rows.push(Row { cells: vec!["Total".into(), num(total, 1), "100.0 %".into(), String::new()], bold: true, color: None });
+        let e = d.sized.empty / 0.453_592_37;
+        if e > 0.0 {
+            rows.push(Row::new(vec!["Sized empty weight".into(), num(e, 1), format!("{:+.1} %", 100.0 * (total / e - 1.0)), "buildup vs sized".into()]));
+        }
+        b.table(&[col("Component", cw - 290.0, false), col("Weight (lb)", 90.0, true), col("% of total", 70.0, true), col("Source", 130.0, false)], &rows, 8.0);
+    }
     b.section("Constraint margins at the design point");
     b.table(&[col("Constraint (* = active)", cw - 220.0, false), col(if r.propeller() { "Required P/W" } else { "Required T/W" }, 110.0, true), col("Margin", 110.0, true)], &margin_table_rows(&d), 8.5);
 

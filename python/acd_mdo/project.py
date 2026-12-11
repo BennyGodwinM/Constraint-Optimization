@@ -120,7 +120,23 @@ def _fill(where: str, raw: dict, spec: dict, dims: dict) -> dict:
 # must fail loudly with its name, never be ignored (a silently ignored field gives a result
 # that differs from the Rust one without warning).
 
-TOP_LEVEL = {"name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model", "layout", "mission", "constraints", "sweep", "mdo"}
+# `component_weights` is a Rust-side report-only buildup; it never affects sizing, so it is accepted and ignored.
+TOP_LEVEL = {
+    "name",
+    "units",
+    "objective",
+    "method",
+    "aero",
+    "propulsion",
+    "masses",
+    "weight_model",
+    "layout",
+    "mission",
+    "constraints",
+    "sweep",
+    "mdo",
+    "component_weights",
+}
 METHODS = ("mattingly", "torenbeek", "loftin", "raymer", "nicolai")
 STALL_CONFIGS = ("clean", "takeoff", "landing")
 LANDING_MODELS = ("simple", "mattingly")
@@ -470,6 +486,8 @@ def normalise(raw: dict) -> dict:
                 "cdr",
                 "delta_isa",
                 "enabled",
+                "thrust_factor",
+                "engines_total",
                 *CONSTRAINT_FIELDS[t],
                 *(("configuration",) if t == "stall" else ()),
                 *(("model",) if t == "landing_roll" else ()),
@@ -489,6 +507,12 @@ def normalise(raw: dict) -> dict:
                 raise ProjectError(f"constraints[{i}].model must be one of {list(LANDING_MODELS)}")
         if "delta_isa" in c:
             con["delta_isa"] = _num(f"constraints[{i}]", "delta_isa", c["delta_isa"], None)
+        if "thrust_factor" in c:
+            con["thrust_factor"] = _num(f"constraints[{i}]", "thrust_factor", c["thrust_factor"], None)
+            if not con["thrust_factor"] > 0:
+                raise ProjectError(f"constraint '{con['name']}' needs thrust_factor > 0")
+        if "engines_total" in c:
+            con["engines_total"] = int(_num(f"constraints[{i}]", "engines_total", c["engines_total"], None))
         con["beta"] = _num(f"constraints[{i}]", "beta", c.get("beta", 1.0), None)
         con["cdr"] = _num(f"constraints[{i}]", "cdr", c.get("cdr", 0.0), None)
         if not (0 < con["beta"] <= 1.2):

@@ -54,6 +54,7 @@ pub enum Tail {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Inputs {
     // Weights
     /// Maximum take-off weight (N).
