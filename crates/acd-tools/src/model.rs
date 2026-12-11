@@ -272,11 +272,7 @@ pub(crate) mod tests {
     #[test]
     fn template_substitution() {
         let m = sample();
-        assert_eq!(
-            m.render_template("b={{span}} {{nope}}")
-                .contains("{{nope}}"),
-            true
-        );
+        assert!(m.render_template("b={{span}} {{nope}}").contains("{{nope}}"));
         assert!(m.render_template("{{area}}").starts_with("16.0"));
     }
 
