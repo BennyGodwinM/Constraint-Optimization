@@ -144,7 +144,9 @@ def test_stall_configuration_selects_cl_max():
     p, _ = project.load(Path(__file__).parent / "data" / "projects" / "stall_configurations.toml")
     aero = ph.effective_aero(p)
     limits = {c["configuration"]: float(ph.evaluate(c, aero, p["propulsion"], 1.0).required) for c in p["constraints"] if c["type"] == "stall"}
-    assert limits["landing"] / limits["takeoff"] == pytest.approx((110 / 100) ** 2 * (0.8 / 1.0) ** -1 * aero["cl_max_landing"] / aero["cl_max_takeoff"], rel=1e-12)
+    assert limits["landing"] / limits["takeoff"] == pytest.approx(
+        (110 / 100) ** 2 * (0.8 / 1.0) ** -1 * aero["cl_max_landing"] / aero["cl_max_takeoff"], rel=1e-12
+    )
     clean = {"type": "stall", "altitude": 0.0, "speed": 56.6, "beta": 1.0, "cdr": 0.0}
     assert float(ph.evaluate(clean, aero, p["propulsion"], 1.0).required) == pytest.approx(0.5 * 1.225 * 56.6**2 * aero["cl_max_clean"], rel=1e-4)
     assert run(p, {"sensitivities": False})["derivative_check"]["ok"]
@@ -158,3 +160,49 @@ def test_stall_configuration_is_validated():
     stall["configuration"] = "gear_down"
     with pytest.raises(project.ProjectError, match="configuration must be one of"):
         project.normalise(raw)
+
+
+def test_raymer_method_matches_the_hand_calculations(fighter):
+    from acd_mdo import physics as ph
+
+    aero = ph.effective_aero(fighter)
+    land = {"type": "landing_roll", "altitude": 0.0, "distance": 800.0, "beta": 1.0, "decel_g": 0.4, "touchdown_speed_factor": 1.15}
+    # Eq. (5.11): W/S = (800 - 183) sigma CLmax / 5 kg/m2
+    ws = ph.evaluate(land, {**aero, "cl_max_landing": 2.4}, fighter["propulsion"], 1.0, "raymer").required
+    assert ws / ph.G0 == pytest.approx((800.0 - 183.0) * 2.4 / 5.0 * ph.isa(0.0).sigma, rel=1e-9)
+    assert ph.evaluate({**land, "reverse_thrust": 0.1}, {**aero, "cl_max_landing": 2.4}, fighter["propulsion"], 1.0, "raymer").required == pytest.approx(
+        ws / 0.66
+    )
+    # Fig. 5.4 jet line over 50 ft: 2000 ft -> TOP = (2000 + 1117) / 24.5
+    to = {"type": "takeoff_roll", "altitude": 0.0, "distance": 2000.0 / 3.2808399, "beta": 1.0, "obstacle_height": 15.24}
+    tw = ph.evaluate(to, {**aero, "cl_max_takeoff": 1.8}, fighter["propulsion"], 80.0 * 47.880258, "raymer").required
+    assert tw == pytest.approx(80.0 / ((2000.0 + 1117.0) / 24.5 * 1.8 / 1.21), rel=5e-3)
+
+
+def test_raymer_method_optimises_a_project(turboprop):
+    from acd_mdo.optimize import run
+
+    p, _ = turboprop
+    r = run({**p, "method": "raymer"}, {})
+    assert r["status"] == "optimal" and r["model"]["method"] == "raymer"
+
+
+def test_nicolai_method_matches_the_hand_calculations(fighter):
+    from acd_mdo import physics as ph
+
+    aero = {**ph.effective_aero(fighter), "cl_max_takeoff": 1.0, "cl_max_landing": 2.4}
+    # Eq. (6.5): 3000 ft, 3 deg approach, CLmax 2.4 -> 61.84 psf
+    land = {"type": "landing_roll", "altitude": 0.0, "distance": 3000.0 / 3.2808399, "beta": 1.0}
+    w = ph.evaluate(land, aero, fighter["propulsion"], 1.0, "nicolai").required
+    assert w * (1 / 47.880258) == pytest.approx(61.84 * ph.isa(0.0).sigma, abs=0.05)
+    # Eq. (6.3) round trip: x = 60 psf, T/W = 0.5 -> S = 3047.1 ft
+    sigma = ph.isa(0.0).sigma
+    to = {"type": "takeoff_roll", "altitude": 0.0, "distance": (20.9 * 60 / 0.5 + 69.6 * 60**0.5) / 3.2808399, "beta": 1.0}
+    tw = ph.evaluate(to, aero, fighter["propulsion"], 60.0 * sigma * 47.880258, "nicolai").required
+    assert tw == pytest.approx(0.5, rel=1e-9)
+    assert ph.evaluate({**to, "distance": 100.0}, aero, fighter["propulsion"], 4000.0, "nicolai").impossible
+
+
+def test_nicolai_method_optimises_a_project(fighter):
+    r = run({**fighter, "method": "nicolai"}, {})
+    assert r["status"] == "optimal" and r["model"]["method"] == "nicolai"

@@ -67,8 +67,9 @@ def test_oswald_efficiency_matches_raymer_equations():
     # Eq. (12.49), swept, A = 3.5, 35 deg
     assert ph.oswald_efficiency(3.5, 35.0) == pytest.approx(4.61 * (1 - 0.045 * 3.5**0.68) * np.cos(np.radians(35.0)) ** 0.15 - 3.1)
     # linear interpolation between 0 and 30 deg, continuous at 30
-    lo, hi = ph.oswald_efficiency(5.0, 0.0), ph.oswald_efficiency(5.0, 30.0)
-    assert ph.oswald_efficiency(5.0, 15.0) == pytest.approx(0.5 * (1.78 * (1 - 0.045 * 5**0.68) - 0.64 + 4.61 * (1 - 0.045 * 5**0.68) * np.cos(np.radians(15.0)) ** 0.15 - 3.1))
+    assert ph.oswald_efficiency(5.0, 15.0) == pytest.approx(
+        0.5 * (1.78 * (1 - 0.045 * 5**0.68) - 0.64 + 4.61 * (1 - 0.045 * 5**0.68) * np.cos(np.radians(15.0)) ** 0.15 - 3.1)
+    )
     assert ph.oswald_efficiency(5.0, 30.0) == pytest.approx(4.61 * (1 - 0.045 * 5**0.68) * np.cos(np.radians(30.0)) ** 0.15 - 3.1)
 
 
@@ -90,5 +91,12 @@ def test_gradients_do_not_depend_on_the_hash_seed():
     )
     root = Path(__file__).resolve().parents[1]
     for seed in ("0", "9", "11"):
-        out = subprocess.run([sys.executable, "-c", code], cwd=root, env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": str(root)}, capture_output=True, text=True, timeout=300)
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=root,
+            env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": str(root)},
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
         assert out.stdout.split()[-2:] == ["optimal", "True"], (seed, out.stdout, out.stderr[-500:])

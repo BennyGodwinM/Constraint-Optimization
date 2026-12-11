@@ -40,7 +40,17 @@ def rust(example: Path, method: str | None, tmp: Path) -> dict:
     return {
         "source": f"{example.name}" + (f" with method = {method}" if method else ""),
         "project": req["project"],
-        "design": None if d is None else {"ws": d["ws"], "loading": d["loading"], "objective": d["objective"], "w0": d["sized"]["w0"], "empty": d["sized"]["empty"], "fuel": d["sized"]["fuel"], "active": d["active"]},
+        "design": None
+        if d is None
+        else {
+            "ws": d["ws"],
+            "loading": d["loading"],
+            "objective": d["objective"],
+            "w0": d["sized"]["w0"],
+            "empty": d["sized"]["empty"],
+            "fuel": d["sized"]["fuel"],
+            "active": d["active"],
+        },
         "constraint_names": sol["constraint_names"],
         "wing_loading_limits": sol["wing_loading_limits"],
         "curve": [{"ws": c["ws"], "required": c["required"], "per_constraint": c["per_constraint"], "objective": c["objective"]} for c in sol["curve"][::20]],
@@ -56,7 +66,7 @@ def main() -> int:
     cases = [(e, None) for e in sorted((ROOT / "examples").glob("*.toml"))]
     # Test-only projects that exercise features no shipped example uses.
     cases += [(e, None) for e in sorted((ROOT / "python" / "tests" / "data" / "projects").glob("*.toml"))]
-    cases += [(ROOT / "examples" / f"{n}.toml", m) for n in METHOD_CASES for m in ("torenbeek", "loftin")]
+    cases += [(ROOT / "examples" / f"{n}.toml", m) for n in METHOD_CASES for m in ("torenbeek", "loftin", "raymer", "nicolai")]
     for example, method in cases:
         with tempfile.TemporaryDirectory() as t:
             g = rust(example, method, Path(t))

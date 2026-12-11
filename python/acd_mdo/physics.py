@@ -219,6 +219,14 @@ def evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", lay
         ev = _loftin(c, aero, prop, ws)
         if ev is not None:
             return ev
+    elif method == "raymer":
+        ev = _raymer(c, aero, prop, ws)
+        if ev is not None:
+            return ev
+    elif method == "nicolai":
+        ev = _nicolai(c, aero, prop, ws)
+        if ev is not None:
+            return ev
     elif method != "mattingly":
         raise ValueError(f"unknown method {method}")
     return _mattingly(c, aero, prop, ws)
@@ -393,8 +401,17 @@ def _takeoff_obstacle(c: dict, aero: dict, prop: dict, a, ws, ev: ConstraintEval
     ev.aux["thrust_lapse"] = ALPHA_FLOOR / al_g - 1.0 if _re(al_g) > 0 and _re(al_c) > 0 else 1.0 + 0.0 * al_g
     ev.detail["alpha"] = al_g
     g = {
-        "rho": a.density, "beta": beta, "ws": ws, "cl_max": aero["cl_max_takeoff"], "k": k, "mu": mu, "psi": psi,
-        "t_r": c["rotation_time"], "h_obs": c["obstacle_height"], "alpha_g": al_g, "alpha_c": al_c,
+        "rho": a.density,
+        "beta": beta,
+        "ws": ws,
+        "cl_max": aero["cl_max_takeoff"],
+        "k": k,
+        "mu": mu,
+        "psi": psi,
+        "t_r": c["rotation_time"],
+        "h_obs": c["obstacle_height"],
+        "alpha_g": al_g,
+        "alpha_c": al_c,
         "cd_climb": c0 + aero["k1"] * clm * clm + aero["k2"] * clm,
     }
     tw = _obstacle_required_tw(g, c["distance"])
@@ -473,6 +490,76 @@ def _loftin(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
         sigma = _atm(c, c["altitude"]).sigma
         # Scholz Eq. (5.10). No thrust lapse: the regression is in sea-level static thrust.
         return ConstraintEval("loading", LOFTIN_K_TO * (c["beta"] * ws / G0) / (c["distance"] * sigma * aero["cl_max_takeoff"]))
+    return None
+
+
+# Raymer, Aircraft Design: A Conceptual Approach, 6th ed., ch. 5 (acd-core methods/raymer.rs).
+# Takeoff lines are straight-line fits digitised from Fig. 5.4 (page 130) by the Rust engine, mirrored here.
+RAYMER_TOP_LINES = {  # (propeller, over_50ft): (slope, intercept), distance in ft = slope * TOP + intercept
+    (False, False): (23.4, -1567.0),
+    (False, True): (24.5, -1117.0),
+    (True, False): (8.31, -280.0),
+    (True, True): (10.6, -300.0),
+}
+RAYMER_S_A = 183.0  # obstacle-clearance constant of Eq. (5.11), m
+_PSF_PER_PA = 1.0 / 47.880_258
+_WPN_PER_HP_LB = 745.699_87 / 4.448_222
+_FT = 3.280_839_9
+
+
+def _raymer(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
+    t = c["type"]
+    if t == "landing_roll":
+        # Eq. (5.11): S_land = 5 (W/S) / (sigma CLmax) + Sa in kg/m2 and m; 0.66 on the roll with reverse thrust.
+        sigma = _atm(c, c["altitude"]).sigma
+        k = 5.0 * 0.66 if _re(c.get("reverse_thrust", 0.0)) > 0.0 else 5.0
+        ground = c["distance"] - RAYMER_S_A
+        if _re(ground) <= 0.0:
+            return ConstraintEval("max_ws", float("nan"), impossible=True)
+        return ConstraintEval("max_ws", ground * sigma * aero["cl_max_landing"] / k * G0 / c["beta"])
+    if t == "takeoff_roll":
+        # Eqs. (5.8)/(5.9) through the takeoff parameter: TOP = (distance - intercept) / slope.
+        sigma = _atm(c, c["altitude"]).sigma
+        slope, intercept = RAYMER_TOP_LINES[(is_propeller(prop), c.get("obstacle_height") is not None)]
+        top = (c["distance"] * _FT - intercept) / slope
+        if _re(top) <= 0.0:
+            return ConstraintEval("loading", float("nan"), impossible=True)
+        cl_to = aero["cl_max_takeoff"] / 1.21
+        per_w = c["beta"] * ws * _PSF_PER_PA / (top * sigma * cl_to)
+        return ConstraintEval("loading", per_w * _WPN_PER_HP_LB if is_propeller(prop) else per_w)
+    return None
+
+
+# Nicolai and Carichner, Fundamentals of Aircraft and Airship Design Vol. 1, ch. 6 (acd-core methods/nicolai.rs).
+NICOLAI_THETA_APP = 3.0 * np.pi / 180.0  # approach glide angle
+
+
+def _nicolai(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
+    t = c["type"]
+    if t == "landing_roll":
+        # Eq. (6.5): S_L = 79.4 (W/S)/(sigma CLmax) + 50/tan(theta_app) in ft and psf, solved for W/S.
+        sigma = _atm(c, c["altitude"]).sigma
+        x = (c["distance"] * _FT - 50.0 / np.tan(NICOLAI_THETA_APP)) / 79.4
+        if _re(x) <= 0.0:
+            return ConstraintEval("max_ws", float("nan"), impossible=True)
+        return ConstraintEval("max_ws", x * sigma * aero["cl_max_landing"] / _PSF_PER_PA / c["beta"])
+    if t == "takeoff_roll":
+        if is_propeller(prop):
+            return None  # Eq. (6.3) is a thrust relation; the master equation is used
+        # Eq. (6.3): S_TO = 20.9 x/(T/W) + 69.6 sqrt(x), x = (W/S)/(sigma CLmax) in psf, solved for T/W.
+        sigma = _atm(c, c["altitude"]).sigma
+        x = c["beta"] * ws * _PSF_PER_PA / (sigma * aero["cl_max_takeoff"])
+        s_to = c["distance"] * _FT
+        ev = ConstraintEval("loading", None)
+        floor_room = SG_FLOOR_FRACTION * s_to
+        room = s_to - 69.6 * np.sqrt(x)
+        ev.aux["takeoff_room"] = 69.6 * np.sqrt(x) / ((1.0 - SG_FLOOR_FRACTION) * s_to) - 1.0
+        if _re(room) <= 0.0:
+            ev.impossible = True
+        if _re(room) < _re(floor_room):
+            room = 0.0 * room + floor_room
+        ev.required = 20.9 * x / room
+        return ev
     return None
 
 
