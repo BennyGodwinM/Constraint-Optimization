@@ -104,7 +104,7 @@ fn mission_profiles_are_well_formed() {
         "reserves",
         "pattern",
         "maneuver",
-        "rendezvous",
+        "rendezvous", "ground",
         "accelerate",
     ];
     for p in &l.profiles {
