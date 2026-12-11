@@ -313,6 +313,18 @@ pub const TOPICS: &[Topic] = &[
         ..E
     },
     Topic {
+        key: "constraint.requirements",
+        title: "MIL-STD-3013 definitions",
+        summary: "Replaces your takeoff, landing, ceiling, maximum-speed and turn cases by the military specification's definitions of those cases.",
+        equation: "takeoff: total distance over a 50 ft obstacle, liftoff at 1.10 Vs\nceilings: rate of climb 100 / 300 / 500 ft/min\nmax speed: Ps = 500 ft/min margin",
+        symbols: &[("Vs", "stall speed")],
+        effect: "Your distances, altitudes and Mach numbers are kept; the definition behind each number changes, so the case is usually harder than a plain ground roll. Cases the class has no requirement for are left alone.",
+        pitfalls: "A takeoff distance written for a plain ground roll can become infeasible over a 50 ft obstacle. The editor then says what distance first works. The set is the class's, e.g. fighter, trainer, transport.",
+        source: "MIL-STD-3013 (2003), definitions of the cases; see the requirements library for paragraph citations.",
+        related: &["constraint.takeoff_roll", "constraint.landing_roll", "constraint.specific_excess_power"],
+        ..E
+    },
+    Topic {
         key: "constraint.takeoff_roll",
         title: "Takeoff roll constraint",
         summary: "Thrust needed to leave the ground within a given ground distance.",

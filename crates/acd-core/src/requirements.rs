@@ -1,0 +1,200 @@
+//! Apply the MIL-STD-3013 requirement definitions (crate `acd-requirements`) to a project.
+//!
+//! The project keeps its own magnitudes (distances, altitudes, Mach numbers). For each case the
+//! class's requirement set covers (takeoff, landing, ceilings, maximum speed, sustained turn) the
+//! matching constraint is replaced by the specification's definition: 50 ft obstacle, 1.10 Vs
+//! liftoff, braking friction, rate of climb at the ceilings, Ps margin at maximum speed.
+//! Constraints with no counterpart in the class are left alone.
+
+use crate::atmosphere::isa;
+use crate::constraints::{Constraint, ConstraintKind};
+use crate::project::Project;
+use acd_requirements::{Library, Point, Program};
+
+const FT: f64 = 0.3048;
+
+#[derive(Debug, thiserror::Error)]
+pub enum RequirementsError {
+    #[error("requirements library: {0}")]
+    Library(String),
+    #[error("class '{0}' has no MIL-STD-3013 requirement set")]
+    NoClass(String),
+}
+
+/// What [`apply_mil3013`] did.
+#[derive(Debug, Clone, Default)]
+pub struct Applied {
+    pub replaced: Vec<String>,
+    pub added: Vec<String>,
+    /// Set when the project has no feasible design after the replacement: what to relax.
+    pub warning: Option<String>,
+}
+
+fn solvable(p: &Project) -> bool {
+    crate::solve::solve(p).design.is_some()
+}
+
+/// Why a project that was solvable before is not after: look for the takeoff distance that works.
+fn diagnose(p: &Project) -> String {
+    let idx = p.constraints.iter().position(|c| matches!(c.kind, ConstraintKind::TakeoffRoll { obstacle_height: Some(_), .. }));
+    if let Some(i) = idx {
+        if let ConstraintKind::TakeoffRoll { distance, .. } = p.constraints[i].kind {
+            let mut q = p.clone();
+            for k in 1..=40 {
+                let f = 1.0 + 0.1 * k as f64;
+                if let ConstraintKind::TakeoffRoll { distance: d, .. } = &mut q.constraints[i].kind {
+                    d.0 = distance.0 * f;
+                }
+                if solvable(&q) {
+                    return format!(
+                        "No feasible design with the specification's takeoff definition (total distance over a 50 ft obstacle) at {:.0} ft; it first solves at about {:.0} ft. Relax the distance or the other requirements.",
+                        distance.0 / FT,
+                        distance.0 * f / FT
+                    );
+                }
+            }
+        }
+    }
+    "No feasible design point after applying the specification's definitions; relax a requirement or widen the sweep.".to_string()
+}
+
+fn point(alt: f64, mach: Option<f64>, speed: Option<f64>) -> Option<Point> {
+    let a = isa(alt).sound_speed;
+    let m = mach.or_else(|| speed.map(|v| v / a))?;
+    Some(Point { altitude_ft: alt / FT, mach: m })
+}
+
+/// Classes that have a MIL-STD-3013 requirement set.
+pub fn available_classes() -> Vec<String> {
+    Library::bundled().map(|l| l.classes.iter().map(|c| c.id.clone()).collect()).unwrap_or_default()
+}
+
+/// Replace the project's matching cases by the MIL-STD-3013 definitions for `class`.
+pub fn apply_mil3013(p: &mut Project, class: &str) -> Result<Applied, RequirementsError> {
+    let lib = Library::bundled().map_err(|e| RequirementsError::Library(e.to_string()))?;
+    if lib.class(class).is_none() {
+        return Err(RequirementsError::NoClass(class.to_string()));
+    }
+    let mut prog = Program::default();
+    // (index of source constraint, name prefix of the emitted case)
+    let mut sources: Vec<(usize, &str)> = Vec::new();
+    let mut best_ceiling: Option<(usize, f64)> = None;
+    let mut best_speed: Option<(usize, f64)> = None;
+    for (i, c) in p.constraints.iter().enumerate().filter(|(_, c)| c.enabled) {
+        match &c.kind {
+            ConstraintKind::TakeoffRoll { altitude, distance, .. } if prog.takeoff_distance_ft.is_none() => {
+                prog.takeoff_distance_ft = Some(distance.0 / FT);
+                prog.field_elevation_ft = altitude.0 / FT;
+                sources.push((i, "Takeoff"));
+            }
+            ConstraintKind::LandingRoll { distance, .. } if prog.landing_roll_ft.is_none() => {
+                prog.landing_roll_ft = Some(distance.0 / FT);
+                prog.landing_beta = Some(c.beta);
+                sources.push((i, "Landing roll"));
+            }
+            ConstraintKind::Climb { altitude, rate, .. } => {
+                // The ceiling case is the highest climb requirement with a small rate (<= 2.5 m/s).
+                if rate.0 <= 2.5 && best_ceiling.is_none_or(|(_, h)| altitude.0 > h) {
+                    best_ceiling = Some((i, altitude.0));
+                }
+            }
+            ConstraintKind::Cruise { mach, speed, altitude } => {
+                let m = mach.or_else(|| speed.map(|v| v.0 / isa(altitude.0).sound_speed)).unwrap_or(0.0);
+                if best_speed.is_none_or(|(_, bm)| m > bm) {
+                    best_speed = Some((i, m));
+                }
+            }
+            ConstraintKind::Turn { altitude, mach, speed, n } if prog.sustained_turn.is_none() => {
+                if let Some(pt) = point(altitude.0, *mach, speed.map(|v| v.0)) {
+                    prog.sustained_turn = Some((pt, *n));
+                    sources.push((i, "Sustained"));
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some((i, _)) = best_ceiling {
+        if let ConstraintKind::Climb { altitude, mach, speed, .. } = &p.constraints[i].kind {
+            prog.service_ceiling = point(altitude.0, *mach, speed.map(|v| v.0));
+            sources.push((i, "Service ceiling"));
+        }
+    }
+    if let Some((i, _)) = best_speed {
+        if let ConstraintKind::Cruise { altitude, mach, speed } = &p.constraints[i].kind {
+            prog.max_speed = point(altitude.0, *mach, speed.map(|v| v.0));
+            sources.push((i, "Maximum speed"));
+        }
+    }
+    let text = lib.constraints_for(class, &prog).map_err(|e| RequirementsError::Library(e.to_string()))?;
+    #[derive(serde::Deserialize)]
+    struct Wrap {
+        #[serde(default)]
+        constraints: Vec<Constraint>,
+    }
+    let emitted: Wrap = toml::from_str(&text).map_err(|e| RequirementsError::Library(e.to_string()))?;
+    let mut out = Applied::default();
+    let mut remove = Vec::new();
+    let mut new_c = Vec::new();
+    for mut e in emitted.constraints {
+        if let Some(&(i, _)) = sources.iter().find(|(_, pre)| e.name.starts_with(pre)) {
+            let old = &p.constraints[i];
+            if !matches!(e.kind, ConstraintKind::LandingRoll { .. }) {
+                e.beta = old.beta;
+            }
+            e.cdr = old.cdr;
+            if !remove.contains(&i) {
+                remove.push(i);
+                out.replaced.push(old.name.clone());
+            }
+        }
+        out.added.push(e.name.clone());
+        new_c.push(e);
+    }
+    remove.sort_unstable_by(|a, b| b.cmp(a));
+    for i in remove {
+        p.constraints.remove(i);
+    }
+    p.constraints.extend(new_c);
+    p.validate().map_err(|e| RequirementsError::Library(e.to_string()))?;
+    if !solvable(p) {
+        out.warning = Some(diagnose(p));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_class_gets_spec_definitions_and_a_diagnosis_when_infeasible() {
+        for id in available_classes() {
+            let mut p = crate::library::instantiate_by_id(&id, &Default::default()).unwrap();
+            let a = apply_mil3013(&mut p, &id).unwrap();
+            assert!(!a.added.is_empty(), "{id}");
+            assert!(p.constraints.iter().any(|c| c.name.contains("MIL-STD-3013")), "{id}");
+            assert_eq!(a.warning.is_some(), !solvable(&p), "{id}");
+        }
+    }
+
+    #[test]
+    fn light_has_no_requirement_set() {
+        let mut p = crate::library::instantiate_by_id("light", &Default::default()).unwrap();
+        assert!(matches!(apply_mil3013(&mut p, "light"), Err(RequirementsError::NoClass(_))));
+    }
+
+    #[test]
+    fn obstacle_takeoff_at_1_10_vs_is_solvable() {
+        // Regression: k = 1.1 used to make the transition load factor 0.8 * 1.1^2 < 1 (always impossible).
+        let mut p = crate::library::instantiate_by_id("trainer", &Default::default()).unwrap();
+        let a = apply_mil3013(&mut p, "trainer").unwrap();
+        assert!(a.warning.is_none(), "{:?}", a.warning);
+    }
+
+    #[test]
+    fn infeasible_fighter_names_the_distance_that_works() {
+        let mut p = crate::library::instantiate_by_id("fighter", &Default::default()).unwrap();
+        let a = apply_mil3013(&mut p, "fighter").unwrap();
+        assert!(a.warning.as_deref().is_some_and(|w| w.contains("first solves at about")));
+    }
+}
