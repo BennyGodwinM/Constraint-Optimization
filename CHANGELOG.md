@@ -9,24 +9,10 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
-### Added (v0.2.0)
-- Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
-### Fixed
-- Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
-  a stray empty `scipy` wheel or `__pycache__` folders (#75).
-- The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
-### Changed
-- CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
-
-### Fixed (v0.2.0)
-- Statistical weight models (Raymer, Roskam, BWB) no longer report negative engine or tiny wing masses: the regression empty weight is split into plain wing and engine estimates (kept positive) plus "other" (#70).
-- Unknown keys in project files are rejected by name (#71).
-- Infeasible projects exit non-zero with a reason; payload, engine_specific, cl_max and cruise Mach are validated (#72).
-- Sidebar sliders show their full labels above a full-width track; the Buildup tab now has a stacked mass bar, per-item share bars and margin bars (#73).
-- `acd run` validates `--format` and `--pareto` before solving; the thread count honours RAYON_NUM_THREADS (#75).
-- `acd pareto | head` exits quietly on a closed pipe (#74).
+## [0.2.0] - Methods, requirements library and component weights
 
 ### Added
+- Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
 - Tier 2 drag polar buildup module (`acd_core::aero_buildup`, Python mirror `acd_mdo.aero_buildup`): component skin
   friction and form factors (Raymer Eqs. 12.26 to 12.33), rough-skin cutoff Reynolds number, wing wetted area, Oswald
   efficiency (Eqs. 12.47 to 12.49) and Korn/Lock wave drag. Optional `[aero_buildup]` project table replaces `aero.cd0` and `aero.k1` (areas as ratios to wing area; example `aero_buildup_fighter.toml`), mirrored in the OpenMDAO engine (#18).
@@ -55,6 +41,20 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
   landing Eq. 6.5. Select it as `method = "nicolai"`. (v0.2.0)
 - Releases are published automatically when a version bump merges to `main` (`auto-release.yml`): it
   creates the tag and GitHub Release from the CHANGELOG section and runs the Release workflow.
+
+### Changed
+- CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
+
+### Fixed
+- Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
+  a stray empty `scipy` wheel or `__pycache__` folders (#75).
+- The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
+- Statistical weight models (Raymer, Roskam, BWB) no longer report negative engine or tiny wing masses: the regression empty weight is split into plain wing and engine estimates (kept positive) plus "other" (#70).
+- Unknown keys in project files are rejected by name (#71).
+- Infeasible projects exit non-zero with a reason; payload, engine_specific, cl_max and cruise Mach are validated (#72).
+- Sidebar sliders show their full labels above a full-width track; the Buildup tab now has a stacked mass bar, per-item share bars and margin bars (#73).
+- `acd run` validates `--format` and `--pareto` before solving; the thread count honours RAYON_NUM_THREADS (#75).
+- `acd pareto | head` exits quietly on a closed pipe (#74).
 
 ## [0.1.1] - Packaging fix
 
@@ -97,6 +97,7 @@ First release: Windows only, free and open source (MIT).
 - Windows release pipeline that bundles a private Python/OpenMDAO runtime.
 - Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
 
-[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BennyGodwinM/Constraint-Optimization/releases/tag/v0.1.0
