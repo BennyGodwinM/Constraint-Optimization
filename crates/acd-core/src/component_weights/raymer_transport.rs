@@ -5,6 +5,7 @@ use super::{Buildup, Group};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Inputs {
     pub w_dg: f64,
     pub n_z: f64,

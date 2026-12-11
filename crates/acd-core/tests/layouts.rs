@@ -141,3 +141,36 @@ fn disabled_constraints_are_ignored_by_resolve_and_solve() {
     }
     assert!(q.validate().is_err());
 }
+
+#[test]
+fn component_weights_example_gives_positive_buildup() {
+    let p = load("component_weights_gaa.toml");
+    let s = solve(&p);
+    let b = s.component_weights.expect("buildup present");
+    let d = s.design.unwrap();
+    assert!(b.total_lb() > 500.0, "{}", b.total_lb());
+    // Same order of magnitude as the sized empty weight.
+    let empty_lb = d.sized.empty / 0.45359237;
+    assert!(b.total_lb() > 0.3 * empty_lb && b.total_lb() < 3.0 * empty_lb, "{} vs {}", b.total_lb(), empty_lb);
+}
+
+#[test]
+fn component_weights_rejects_unknown_input_naming_method() {
+    let text = std::fs::read_to_string(format!("{}/../../examples/component_weights_gaa.toml", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let bad = text.replace("n_p = 4.0", "n_p = 4.0\nbogus = 1.0");
+    let e = Project::from_toml(&bad).unwrap_err().to_string();
+    assert!(e.contains("raymer_ga") && e.contains("bogus"), "{e}");
+    let missing = text.replace("n_p = 4.0\n", "");
+    assert!(Project::from_toml(&missing).is_err());
+}
+
+#[test]
+fn component_weights_absent_is_none_and_from_sizing_overrides() {
+    let p = load("class_light.toml");
+    assert!(solve(&p).component_weights.is_none());
+    let p = load("component_weights_gaa.toml");
+    let d = solve(&p).design.unwrap();
+    let cw = p.component_weights.as_ref().unwrap().with_sizing(d.sized.w0, d.wing_area, d.installed, true);
+    let w = cw.inputs["w_dg"].as_float().unwrap();
+    assert!((w - d.sized.w0 / 0.45359237).abs() < 1e-6);
+}

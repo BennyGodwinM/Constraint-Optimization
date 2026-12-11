@@ -110,6 +110,27 @@ fn weight_bar(d: &crate::solve::DesignPoint, u: UnitSystem) -> String {
     svg
 }
 
+/// "Component weight buildup" section (lb, the books' unit) with group subtotals, percent of total
+/// and a comparison to the sized empty weight (`empty_kg`).
+fn buildup_html(b: &crate::component_weights::Buildup, empty_kg: f64) -> String {
+    let mut h = format!("<h2>Component weight buildup</h2><p>Method: {}. Weights in lb.</p>", esc(&b.method));
+    h.push_str("<table><tr><th>Component</th><th>Weight (lb)</th><th>% of total</th><th>Source</th></tr>");
+    let total = b.total_lb();
+    for g in b.grouped() {
+        let _ = write!(h, "<tr><th>{}</th><th>{:.1}</th><th>{:.1}%</th><th></th></tr>", g.label, g.lb, g.pct);
+        for c in g.rows {
+            let _ = write!(h, "<tr><td>{}</td><td>{:.1}</td><td>{:.1}%</td><td>{}</td></tr>", esc(&c.name), c.lb, if total > 0.0 { 100.0 * c.lb / total } else { 0.0 }, esc(&c.source));
+        }
+    }
+    let _ = write!(h, "<tr><th>Total</th><th>{total:.1}</th><th>100.0%</th><th></th></tr>");
+    let e = empty_kg / 0.453_592_37;
+    if e > 0.0 {
+        let _ = write!(h, "<tr><td>Sized empty weight</td><td>{e:.1}</td><td colspan=\"2\">buildup is {:+.1}% of sized</td></tr>", 100.0 * (total / e - 1.0));
+    }
+    h.push_str("</table>");
+    h
+}
+
 pub fn html(p: &Project, s: &Solution, u: UnitSystem) -> String {
     let mut h = String::new();
     let _ = write!(h, "<!doctype html><meta charset='utf-8'><title>{0}</title><style>body{{font:14px/1.4 sans-serif;max-width:900px;margin:24px auto;padding:0 12px}}table{{border-collapse:collapse;margin:8px 0}}td,th{{border:1px solid #ccc;padding:3px 8px;text-align:right}}th:first-child,td:first-child{{text-align:left}}h2{{margin-top:22px;border-bottom:1px solid #ddd}}</style><h1>{0}</h1>", esc(&s.name));
@@ -137,7 +158,11 @@ pub fn html(p: &Project, s: &Solution, u: UnitSystem) -> String {
             for (n, v) in [("Payload + crew", d.sized.payload), ("Fuel (incl. reserve)", d.sized.fuel), ("Wing", d.sized.wing), ("Engines", d.sized.engine), ("Fuselage, systems, other", d.sized.fixed), ("Takeoff total", d.sized.w0)] {
                 let _ = write!(h, "<tr><td>{n}</td><td>{}</td><td>{:.1}%</td></tr>", u.fmt(Dim::Mass, v), 100.0 * v / d.sized.w0);
             }
-            h.push_str("</table><h2>Mission</h2><table><tr><th>Segment</th><th>Wf/Wi</th><th>L/D</th></tr>");
+            h.push_str("</table>");
+            if let Some(b) = &s.component_weights {
+                h.push_str(&buildup_html(b, d.sized.empty));
+            }
+            h.push_str("<h2>Mission</h2><table><tr><th>Segment</th><th>Wf/Wi</th><th>L/D</th></tr>");
             for sg in &d.sized.mission.segments {
                 let _ = write!(h, "<tr><td>{}</td><td>{:.4}</td><td>{}</td></tr>", esc(&sg.name), sg.fraction, sg.l_over_d.map_or("-".into(), |v| format!("{v:.1}")));
             }

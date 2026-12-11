@@ -51,6 +51,9 @@ pub struct Project {
     pub mission: Vec<Segment>,
     pub constraints: Vec<Constraint>,
     pub sweep: Sweep,
+    /// Optional Tier 2 component weight buildup, reported next to the sized result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component_weights: Option<crate::component_weights::ComponentWeights>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -84,7 +87,7 @@ impl Project {
         if let Ok(toml::Value::Table(t)) = toml::from_str::<toml::Value>(text) {
             const KNOWN: &[&str] = &[
                 "name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model",
-                "layout", "mission", "constraints", "sweep", "mdo", "tools",
+                "layout", "mission", "constraints", "sweep", "mdo", "tools", "component_weights",
             ];
             if let Some(k) = t.keys().find(|k| !KNOWN.contains(&k.as_str())) {
                 return Err(ProjectError::Invalid(format!("unknown top-level key `{k}` (expected one of: {})", KNOWN.join(", "))));
@@ -92,6 +95,9 @@ impl Project {
         }
         let p: Project = toml::from_str(text)?;
         p.validate()?;
+        if let Some(cw) = &p.component_weights {
+            cw.check().map_err(ProjectError::Invalid)?;
+        }
         Ok(p)
     }
 

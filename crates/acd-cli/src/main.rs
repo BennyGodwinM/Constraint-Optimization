@@ -201,6 +201,10 @@ fn run(cli: Cli) -> Result<(), String> {
                     );
                 }
             }
+            if let Some(b) = &s.component_weights {
+                println!();
+                print!("{}", b.format_table(s.design.as_ref().map(|d| d.sized.empty)));
+            }
             let out_dir = out.clone();
             if let Some(dir) = out.filter(|_| format.is_none()) {
                 fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

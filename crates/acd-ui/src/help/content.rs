@@ -815,6 +815,23 @@ pub const TOPICS: &[Topic] = &[
     },
     // ---- Weight models ---------------------------------------------------------------
     Topic {
+        key: "buildup.components",
+        title: "Component weight buildup",
+        summary: "An optional Class II breakdown of empty weight into structure, propulsion, systems and equipment lines from a published method.",
+        equation: "W_empty = sum of component weights (lb), e.g. Raymer GA: Eqs. 15.46 to 15.59",
+        symbols: &[
+            ("method", "raymer_ga, raymer_transport, raymer_fighter, roskam_part5, torenbeek, nicolai or nicolai_light_utility"),
+            ("from_sizing", "when true, gross weight, wing area and thrust or power are taken from the solved design point"),
+            ("inputs", "the method's own geometry and system inputs, in the books' units (lb, ft2, ft; Torenbeek in N and m2)"),
+        ],
+        typical: "Add a [component_weights] section with method, from_sizing = true and a [component_weights.inputs] table. See examples/component_weights_gaa.toml.",
+        effect: "The table groups lines by structure, propulsion, systems and equipment with subtotals and percent of the buildup total, and compares the total with the sized empty weight. It is reported only: it does not change the sizing.",
+        pitfalls: "Each method is calibrated for its own aircraft class. A large gap to the sized empty weight usually means the simple-model masses or the geometry inputs need calibrating. Inputs the method requires and from_sizing does not supply must be given by hand; unknown input names are rejected.",
+        source: "acd-core component_weights module; equations from Raymer, Roskam Part V, Torenbeek and Nicolai as cited on each line.",
+        related: &["buildup.reading", "weights.raymer", "weights.roskam"],
+        ..E
+    },
+    Topic {
         key: "weights.simple",
         title: "Simple weight model",
         summary: "Placeholder closure from a fixed fraction, wing mass per area and engine specific loading.",

@@ -54,6 +54,9 @@ pub struct Solution {
     pub design: Option<DesignPoint>,
     /// Assumptions and limitations that apply to this result.
     pub notes: Vec<String>,
+    /// Tier 2 component weight buildup when the project has `[component_weights]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component_weights: Option<crate::component_weights::Buildup>,
 }
 
 fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
@@ -197,9 +200,27 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
     if p.propulsion.is_propeller() && p.constraints.iter().any(|c| c.enabled && matches!(c.kind, crate::constraints::ConstraintKind::TakeoffRoll { .. })) {
         notes.push("Takeoff power uses the cruise propeller efficiency at 0.7 V_TO. Static and low-speed efficiency is lower, so the takeoff power loading is optimistic.".to_string());
     }
+    let component_weights = p.component_weights.as_ref().and_then(|cw| {
+        let cw = match (&design, cw.from_sizing) {
+            (Some(d), _) => cw.with_sizing(d.sized.w0, d.wing_area, d.installed, p.propulsion.is_propeller()),
+            (None, true) => {
+                notes.push("Component weight buildup skipped: no feasible design point to take weight and area from.".to_string());
+                return None;
+            }
+            (None, false) => cw.clone(),
+        };
+        match cw.estimate() {
+            Ok(b) => Some(b),
+            Err(e) => {
+                notes.push(format!("Component weight buildup failed: {e}"));
+                None
+            }
+        }
+    });
     Solution {
         name: p.name.clone(),
         notes,
+        component_weights,
         axis_label: p.propulsion.axis_label().to_string(),
         objective_label: p.objective.label().to_string(),
         constraint_names: names,
