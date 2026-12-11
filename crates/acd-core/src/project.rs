@@ -1,6 +1,8 @@
 //! Project file (TOML) definition.
 
 use crate::constraints::{Aero, Constraint};
+use crate::layout::{Layout, ResolvedLayout};
+use crate::weights::WeightModel;
 use crate::mission::Segment;
 use crate::propulsion::Propulsion;
 use crate::sizing::{Masses, Objective};
@@ -38,6 +40,12 @@ pub struct Project {
     pub aero: Aero,
     pub propulsion: Propulsion,
     pub masses: Masses,
+    /// Weight model; default `simple` keeps the original closure.
+    #[serde(default)]
+    pub weight_model: WeightModel,
+    /// Configuration layout (airframe arrangement and lift system); default conventional.
+    #[serde(default)]
+    pub layout: Layout,
     #[serde(default)]
     pub mission: Vec<Segment>,
     pub constraints: Vec<Constraint>,
@@ -52,7 +60,24 @@ pub enum ProjectError {
     Invalid(String),
 }
 
+/// The project with its layout applied: what the solver actually evaluates.
+#[derive(Clone, Debug)]
+pub struct Resolved {
+    pub aero: Aero,
+    /// User constraints followed by layout-generated constraints (STOL rolls).
+    pub constraints: Vec<Constraint>,
+    pub layout: ResolvedLayout,
+}
+
 impl Project {
+    /// Apply the layout to the aero model and constraint list.
+    pub fn resolve(&self) -> Resolved {
+        let layout = self.layout.resolve(&self.propulsion);
+        let mut constraints = self.constraints.clone();
+        constraints.extend(layout.extra_constraints.iter().cloned());
+        Resolved { aero: layout.apply_aero(&self.aero), constraints, layout }
+    }
+
     pub fn from_toml(text: &str) -> Result<Project, ProjectError> {
         let p: Project = toml::from_str(text)?;
         p.validate()?;
@@ -73,6 +98,8 @@ impl Project {
         if self.aero.k1 <= 0.0 || self.aero.cd0 <= 0.0 {
             return bad("aero.cd0 and aero.k1 must be positive");
         }
+        self.weight_model.validate().map_err(ProjectError::Invalid)?;
+        self.layout.validate().map_err(ProjectError::Invalid)?;
         for c in &self.constraints {
             if c.beta <= 0.0 || c.beta > 1.2 {
                 return bad(&format!("constraint '{}' has an unreasonable beta", c.name));

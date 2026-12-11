@@ -2,7 +2,7 @@
 
 use crate::methods::{boundary, max_wing_loading, Method};
 use crate::project::Project;
-use crate::sizing::{size, Sized};
+use crate::sizing::{size_with, Sized};
 use rayon::prelude::*;
 use serde::Serialize;
 
@@ -71,27 +71,34 @@ pub fn solve_methods(p: &Project, methods: &[Method]) -> Vec<(Method, Solution)>
 
 /// Solve under an explicit method (ignoring `p.method`).
 pub fn solve_with(p: &Project, method: Method) -> Solution {
-    let (ws_cap, cap_driver) = max_wing_loading(method, &p.constraints, &p.aero, &p.propulsion);
+    // Layout applied once: effective aero, constraints (+ STOL rolls) and weight deltas.
+    let res = p.resolve();
+    let (aero, cons, lay) = (&res.aero, &res.constraints, &res.layout);
+    let bound = |ws: f64| lay.apply_floor(boundary(method, cons, aero, &p.propulsion, ws));
+    let size = |ws: f64, loading: f64| size_with(&p.masses, &p.weight_model, lay, &p.mission, aero, ws, loading);
+    let (ws_cap, cap_driver) = max_wing_loading(method, cons, aero, &p.propulsion);
     let ws_hi = p.sweep.ws_max.0.min(ws_cap);
     let ws_grid = linspace(p.sweep.ws_min.0, ws_hi.max(p.sweep.ws_min.0 * 1.0001), p.sweep.n_ws);
 
-    let names: Vec<String> = p
-        .constraints
+    let mut names: Vec<String> = cons
         .iter()
-        .filter(|c| matches!(crate::methods::evaluate(method, c, &p.aero, &p.propulsion, 1000.0), crate::constraints::Limit::Loading(_) | crate::constraints::Limit::Impossible))
+        .filter(|c| matches!(crate::methods::evaluate(method, c, aero, &p.propulsion, 1000.0), crate::constraints::Limit::Loading(_) | crate::constraints::Limit::Impossible))
         .map(|c| c.name.clone())
         .collect();
+    if let Some((n, _)) = &lay.hover_floor {
+        names.push(n.clone());
+    }
 
     let eval_obj = |ws: f64, req: Option<f64>| -> Option<f64> {
         let r = req?;
-        size(&p.masses, &p.mission, &p.aero, ws, r).map(|s| s.objective(p.objective))
+        size(ws, r).map(|s| s.objective(p.objective))
     };
 
     // Boundary curve (parallel over wing loading).
     let curve: Vec<CurvePoint> = ws_grid
         .par_iter()
         .map(|&ws| {
-            let b = boundary(method, &p.constraints, &p.aero, &p.propulsion, ws);
+            let b = bound(ws);
             CurvePoint {
                 ws,
                 required: b.required,
@@ -113,7 +120,7 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
                 .iter()
                 .zip(&curve)
                 .map(|(&ws, c)| match c.required {
-                    Some(r) if l >= r => size(&p.masses, &p.mission, &p.aero, ws, l).map(|s| s.objective(p.objective)),
+                    Some(r) if l >= r => size(ws, l).map(|s| s.objective(p.objective)),
                     _ => None,
                 })
                 .collect()
@@ -123,7 +130,7 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
 
     // Minimum along the boundary, refined with golden-section search.
     let f = |ws: f64| -> f64 {
-        let b = boundary(method, &p.constraints, &p.aero, &p.propulsion, ws);
+        let b = bound(ws);
         eval_obj(ws, b.required).unwrap_or(f64::INFINITY)
     };
     let best_i = curve
@@ -158,9 +165,9 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
         let ws = 0.5 * (a + b);
         // Keep the grid optimum if refinement somehow did worse.
         let ws = if f(ws) <= curve[i].objective.unwrap_or(f64::INFINITY) { ws } else { ws_grid[i] };
-        let bd = boundary(method, &p.constraints, &p.aero, &p.propulsion, ws);
+        let bd = bound(ws);
         let req = bd.required?;
-        let sized = size(&p.masses, &p.mission, &p.aero, ws, req)?;
+        let sized = size(ws, req)?;
         let active = bd
             .per_constraint
             .iter()
@@ -187,10 +194,9 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
         constraint_names: names,
         wing_loading_limit: ws_cap,
         wing_loading_driver: cap_driver,
-        wing_loading_limits: p
-            .constraints
+        wing_loading_limits: cons
             .iter()
-            .filter_map(|c| match crate::methods::evaluate(method, c, &p.aero, &p.propulsion, 1.0) {
+            .filter_map(|c| match crate::methods::evaluate(method, c, aero, &p.propulsion, 1.0) {
                 crate::constraints::Limit::MaxWingLoading(w) => Some((c.name.clone(), w)),
                 _ => None,
             })
