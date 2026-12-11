@@ -1,0 +1,939 @@
+//! Static help content. Every number or citation here comes from the repository docs or code
+//! comments (docs/*.md, doc comments in acd-core). Items the repo marks PLACEHOLDER are said to be so.
+
+pub struct Topic {
+    pub key: &'static str,
+    pub title: &'static str,
+    /// One sentence, shown on hover.
+    pub summary: &'static str,
+    /// Plain-text/unicode equation(s), one per line. May be empty.
+    pub equation: &'static str,
+    /// Symbol meanings for the equation.
+    pub symbols: &'static [(&'static str, &'static str)],
+    pub typical: &'static str,
+    pub effect: &'static str,
+    pub pitfalls: &'static str,
+    pub source: &'static str,
+    pub related: &'static [&'static str],
+    /// File name inside the repo docs folder, or empty.
+    pub doc: &'static str,
+}
+
+const E: Topic = Topic {
+    key: "",
+    title: "",
+    summary: "",
+    equation: "",
+    symbols: &[],
+    typical: "",
+    effect: "",
+    pitfalls: "",
+    source: "",
+    related: &[],
+    doc: "",
+};
+
+pub const RB: &str = "research-brief.md";
+pub const RL: &str = "requirements-library.md";
+pub const ET: &str = "external-tools.md";
+
+/// Group names in display order, with the key prefix that selects them.
+pub const AREAS: &[(&str, &str)] = &[
+    ("Getting started", "guide"),
+    ("Reading the views", "diagram"),
+    ("Reading the views", "buildup"),
+    ("Reading the views", "surface"),
+    ("Reading the views", "overview"),
+    ("Constraints", "constraint"),
+    ("Aerodynamics", "aero"),
+    ("Propulsion", "propulsion"),
+    ("Masses", "mass"),
+    ("Mission", "mission"),
+    ("Methods", "method"),
+    ("Layouts and lift systems", "layout"),
+    ("Layouts and lift systems", "lift"),
+    ("Weight models", "weights"),
+    ("Objectives and trade study", "objective"),
+    ("Objectives and trade study", "pareto"),
+    ("OpenMDAO optimizer", "mdo"),
+    ("Analysis tools and reports", "tools"),
+    ("Analysis tools and reports", "report"),
+    ("Reference", "units"),
+    ("Reference", "glossary"),
+];
+
+/// Display order of the area groups (deduplicated).
+pub const GROUPS: &[&str] = &[
+    "Getting started",
+    "Reading the views",
+    "Constraints",
+    "Aerodynamics",
+    "Propulsion",
+    "Masses",
+    "Mission",
+    "Methods",
+    "Layouts and lift systems",
+    "Weight models",
+    "Objectives and trade study",
+    "OpenMDAO optimizer",
+    "Analysis tools and reports",
+    "Reference",
+];
+
+pub fn group_of(key: &str) -> &'static str {
+    let prefix = key.split('.').next().unwrap_or("");
+    AREAS.iter().find(|(_, p)| *p == prefix).map_or("Reference", |(g, _)| g)
+}
+
+pub const GLOSSARY: &[(&str, &str)] = &[
+    ("W/S", "Wing loading: takeoff weight divided by wing area (N/m2). The horizontal axis of the constraint diagram."),
+    ("T/W", "Thrust-to-weight ratio at sea-level static conditions. The vertical axis for jet aircraft."),
+    ("P/W", "Power loading (W/N) for propeller aircraft; the vertical axis there. P/W = (T/W) V / eta."),
+    ("beta", "Instantaneous weight over takeoff weight, W/W_TO, for a given condition (fuel burned, stores dropped)."),
+    ("alpha", "Thrust (or power) lapse: installed thrust at the flight condition divided by the sea-level static value."),
+    ("lapse", "The loss of thrust or power with altitude and speed, modelled by alpha."),
+    ("TR", "Throttle ratio: the highest theta0 (total temperature over sea-level) at which the engine still holds its rated corrected thrust."),
+    ("theta0, delta0", "Total temperature and total pressure at the engine face over sea-level standard values, including ram rise."),
+    ("sigma", "Air density over sea-level density."),
+    ("q", "Dynamic pressure, 0.5 rho V^2 (Pa)."),
+    ("Ps", "Specific excess power, (T - D) V / W, equal to dh/dt + d(V^2/2g)/dt (m/s)."),
+    ("n", "Load factor: lift over weight. 1 in level flight, higher in turns and pull-ups."),
+    ("CD0", "Zero-lift drag coefficient."),
+    ("K1, K2", "Drag-due-to-lift coefficients of the polar CD = CD0 + K1 CL^2 + K2 CL. K1 is roughly 1/(pi e AR) for the induced part."),
+    ("CDR", "Extra drag coefficient for stores, gear, trim, or a Mach-dependent increase, added to one constraint."),
+    ("CLmax", "Maximum lift coefficient, set by the flap configuration (clean, takeoff, landing)."),
+    ("L/D", "Lift-to-drag ratio, evaluated at the actual wing loading for cruise; the maximum for loiter."),
+    ("sfc", "Thrust-specific fuel consumption (1/h in the input, converted internally). For propellers an equivalent value is used."),
+    ("MTOW, W0", "Maximum takeoff weight (mass in kg in the results)."),
+    ("Breguet", "Range and endurance equations that give the fuel fraction of a cruise or loiter segment."),
+    ("ISA", "International Standard Atmosphere, the only atmosphere the engine models."),
+    ("Pareto front", "The set of designs where no objective can be improved without making another worse."),
+    ("Lagrange multiplier", "Price of a binding constraint: how much the optimum objective rises per unit tightening of it."),
+    ("FM", "Hover figure of merit: ideal over actual hover power."),
+    ("DL", "Disk loading: thrust per rotor disk area (N/m2)."),
+];
+
+pub const TOPICS: &[Topic] = &[
+    // ---- Getting started -------------------------------------------------------------
+    Topic {
+        key: "guide.quick_tour",
+        title: "Quick tour",
+        summary: "Seven short steps from picking a preset to exporting a report.",
+        effect: "Open it from the Guide button at any time. Steps: 1 pick a preset, 2 read the diagram, 3 drag a slider, 4 open the 3D surface, 5 run the trade study, 6 try the optimizer, 7 export a report.",
+        related: &["diagram.reading", "surface.reading", "pareto.trade_study", "report.export"],
+        ..E
+    },
+    Topic {
+        key: "guide.workflow",
+        title: "How the app thinks",
+        summary: "Constraints give the smallest allowed T/W at each W/S; the weight model then picks the lightest point on or above that envelope.",
+        equation: "1. Each constraint -> required T/W (or P/W) as a function of W/S, or a maximum W/S.\n2. Envelope = the highest required curve at every W/S.\n3. For each (W/S, T/W) the weight closure gives W0.\n4. The design point is the lightest feasible W0.",
+        effect: "Moving any input re-solves the whole chain. The diagram shows the geometry of the requirements, the surface shows the cost of every choice, and the buildup shows where the mass goes.",
+        pitfalls: "All presets are editable starting points. Values marked PLACEHOLDER in the example files are typical numbers, not requirements from any specification, and no regulatory compliance is claimed.",
+        source: "Structure follows Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2 (see the research brief).",
+        related: &["diagram.reading", "surface.reading", "buildup.reading", "constraint.master_equation"],
+        doc: RB,
+        ..E
+    },
+    // ---- Reading the views -----------------------------------------------------------
+    Topic {
+        key: "diagram.reading",
+        title: "Reading the constraint diagram",
+        summary: "The feasible region lies above the envelope of the thrust curves and left of the wing-loading limits.",
+        effect: "Horizontal axis is wing loading W/S, vertical axis is T/W (or P/W for propellers). Each curve is the smallest loading a requirement allows at that W/S, so a design must sit on or above it. Stall and landing-roll limits do not depend on thrust: they are vertical lines, and the design must lie to their left. The shaded feasible region is bounded below by the highest curve and on the right by the leftmost vertical line. The curve touching the design point is its driver.",
+        pitfalls: "A curve that is missing at some W/S means the condition is impossible there (required lift coefficient above CLmax, or no thrust left at that altitude). Lower W/S always costs wing area; lower T/W costs engine mass, so the lightest design is not always the corner of the region (see the 3D surface).",
+        source: "Constraint-analysis method of Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2.",
+        related: &["constraint.master_equation", "surface.reading", "constraint.stall", "constraint.landing_roll", "method.mattingly"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "buildup.reading",
+        title: "Reading the weight buildup",
+        summary: "A breakdown of takeoff mass into payload, fuel, wing, engine, fixed structure and lift system at the chosen design point.",
+        equation: "Simple model: W0 = Wpayload / (1 - f_fuel(W/S) - f_fixed - cw g/(W/S) - (T/W)/(T/W)_engine)",
+        symbols: &[
+            ("f_fuel", "mission fuel fraction including the reserve factor; depends on W/S through L/D"),
+            ("f_fixed", "everything else that scales with W0 (fuselage, systems, tails)"),
+            ("cw", "wing structural mass per unit area (kg/m2)"),
+            ("(T/W)_engine", "installed engine thrust-to-weight, or power-to-weight for propellers"),
+        ],
+        effect: "Segments add up to W0 exactly. A large fuel segment says the mission, not the airframe, drives the size; a large engine segment says the constraints demand a lot of thrust. Statistical weight models (Raymer, Roskam) report one empty-mass lump instead of component masses.",
+        pitfalls: "The simple closure is a user-calibrated placeholder. Treat component masses as relative guidance until you have calibrated the three mass inputs against a real aircraft.",
+        source: "Closure from acd-core sizing.rs doc comment.",
+        related: &["mass.fixed_fraction", "mass.wing_mass_per_area", "mass.engine_specific", "weights.simple", "mission.cruise"],
+        ..E
+    },
+    Topic {
+        key: "surface.reading",
+        title: "The 3D weight surface",
+        summary: "Takeoff weight over (W/S, T/W); the minimum lies on the constraint envelope.",
+        effect: "Height is W0 at each (W/S, T/W) pair that closes the weight sizing. Below the envelope the design is infeasible, so only the region above it is drawn. Weight rises as T/W rises (heavier engines) and the surface is cheap to sweep because the closure is closed-form per cell. Because extra thrust only adds mass, the minimum along any W/S column sits at the lowest allowed T/W, which is the envelope itself. The minimum over W/S is where the falling wing mass and rising fuel (through L/D) balance, subject to the vertical wing-loading limits. Drag to rotate, scroll to zoom, click to pick a point.",
+        pitfalls: "A flat valley means the optimum is insensitive to W/S: choose by secondary criteria (landing speed, ride, growth). A minimum pinned against a vertical limit means that limit, not the weight trade, sets the design.",
+        source: "Research brief, section 1 (weight closure).",
+        related: &["diagram.reading", "buildup.reading", "weights.simple", "pareto.trade_study"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "overview.kpi.takeoff_mass",
+        title: "Takeoff mass (W0)",
+        summary: "Total aircraft mass at the start of the mission at the selected design point.",
+        effect: "Payload plus fuel plus empty mass. It is the default objective.",
+        related: &["buildup.reading", "objective.takeoff_weight"],
+        ..E
+    },
+    Topic {
+        key: "overview.kpi.empty_mass",
+        title: "Empty mass",
+        summary: "Wing, engine, fixed structure and lift-system mass.",
+        effect: "Under a Raymer or Roskam model this is the statistical empty-weight fraction times W0.",
+        related: &["buildup.reading", "weights.raymer", "weights.roskam"],
+        ..E
+    },
+    Topic {
+        key: "overview.kpi.fuel_mass",
+        title: "Fuel mass",
+        summary: "Mission fuel including the reserve factor.",
+        equation: "fuel = reserve x (1 - W_end/W_start) x W0",
+        related: &["mission.cruise", "mass.reserve"],
+        ..E
+    },
+    Topic {
+        key: "overview.kpi.wing_area",
+        title: "Wing area",
+        summary: "Reference wing area, W0 g divided by the design wing loading.",
+        equation: "S = W0 g / (W/S)",
+        related: &["diagram.reading", "objective.wing_area"],
+        ..E
+    },
+    Topic {
+        key: "overview.kpi.wing_loading",
+        title: "Design wing loading",
+        summary: "W/S at the design point.",
+        effect: "Higher wing loading means a smaller, lighter wing and less drag, but longer takeoff, higher stall speed and landing speed.",
+        related: &["constraint.stall", "constraint.landing_roll", "constraint.takeoff_roll"],
+        ..E
+    },
+    Topic {
+        key: "overview.kpi.loading",
+        title: "Design thrust or power loading",
+        summary: "T/W (jets) or P/W (propellers) at the design point, sea-level static.",
+        effect: "Multiply by weight to get the installed thrust or power. It must be at or above the envelope.",
+        related: &["diagram.reading", "propulsion.lapse"],
+        ..E
+    },
+    Topic {
+        key: "overview.kpi.driver",
+        title: "Driving constraint",
+        summary: "The requirement whose curve touches the design point.",
+        effect: "Relaxing it moves the design most. Tighten or loosen it and watch the weight change, or use the optimizer's multipliers to quantify it.",
+        related: &["diagram.reading", "mdo.multipliers"],
+        ..E
+    },
+    Topic {
+        key: "overview.kpi.ld",
+        title: "Cruise L/D",
+        summary: "Lift-to-drag ratio of the cruise legs at the design wing loading.",
+        equation: "L/D = CL / (CD0 + K1 CL^2 + K2 CL),  CL = beta (W/S) / q",
+        related: &["mission.cruise", "aero.cd0", "aero.k1"],
+        ..E
+    },
+    // ---- Constraints -----------------------------------------------------------------
+    Topic {
+        key: "constraint.master_equation",
+        title: "Master constraint equation",
+        summary: "One equation gives the thrust loading needed for cruise, turns, climb and excess power.",
+        equation: "T_SL/W_TO = (beta/alpha) [ q/w (K1 (n w/q)^2 + K2 (n w/q) + CD0 + CDR) + Ps/V ],  w = beta W_TO/S",
+        symbols: &[
+            ("T_SL/W_TO", "required sea-level static thrust over takeoff weight"),
+            ("beta", "weight fraction W/W_TO at the condition"),
+            ("alpha", "thrust lapse at the condition"),
+            ("q", "dynamic pressure 0.5 rho V^2"),
+            ("w", "wing loading at the condition, beta W_TO/S"),
+            ("n", "load factor"),
+            ("Ps", "specific excess power (m/s)"),
+            ("V", "true airspeed"),
+        ],
+        effect: "For propeller aircraft the result is converted to power loading with P/W = (T/W) V / eta.",
+        pitfalls: "If n w/q exceeds CLmax the condition is impossible at that wing loading and no curve is drawn.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2; same structure as Nicolai.",
+        related: &["constraint.cruise", "constraint.turn", "constraint.climb", "constraint.specific_excess_power", "propulsion.lapse"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "constraint.cruise",
+        title: "Cruise constraint",
+        summary: "Thrust needed to hold steady level flight at a given speed and altitude.",
+        equation: "n = 1, Ps = 0:  T/W = (beta/alpha) (q/w) (K1 (w/q)^2 + K2 (w/q) + CD0 + CDR)",
+        symbols: &[("q/w", "inverse of the lift coefficient: drag grows with speed at low W/S"), ("w/q", "the cruise lift coefficient CL")],
+        effect: "The curve is U-shaped in W/S: at low W/S the CD0 term q/w dominates, at high W/S the induced term takes over. It matters most for fast, high aircraft where lapse is large.",
+        pitfalls: "Give either Mach or speed. Mach at altitude is converted with ISA sound speed. Use CDR for the extra drag of stores or a Mach-dependent increase of CD0 and K1.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2.",
+        related: &["constraint.master_equation", "aero.cd0", "aero.k1", "constraint.beta"],
+        ..E
+    },
+    Topic {
+        key: "constraint.turn",
+        title: "Sustained turn constraint",
+        summary: "Thrust needed to hold a constant-speed turn at load factor n without losing energy.",
+        equation: "Ps = 0:  T/W = (beta/alpha) (q/w) (K1 (n w/q)^2 + K2 (n w/q) + CD0 + CDR)",
+        symbols: &[("n", "load factor, e.g. n = 1/cos(bank)")],
+        effect: "Induced drag scales with n^2, so high-g turns push the curve up steeply, especially at high W/S where the aircraft is closer to its lift limit.",
+        pitfalls: "Sustained load factor is not the instantaneous limit. Roskam Part VII notes there are no sustained manoeuvring requirements in FAR 25.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2; Roskam Part VII Ch. 2 (read).",
+        related: &["constraint.master_equation", "constraint.specific_excess_power"],
+        doc: RL,
+        ..E
+    },
+    Topic {
+        key: "constraint.climb",
+        title: "Climb constraint",
+        summary: "Thrust needed for a given rate of climb at a given speed and altitude.",
+        equation: "n = 1, Ps = rate of climb:  T/W = (beta/alpha) [ q/w (K1 (w/q)^2 + K2 (w/q) + CD0 + CDR) + ROC/V ]",
+        symbols: &[("ROC", "rate of climb (m/s, or e.g. \"1000 ft/min\" in the file)")],
+        effect: "The ROC/V term is a constant offset that lifts the entire curve. Ceiling requirements are written as a climb at a small residual rate.",
+        pitfalls: "Gradient requirements (one engine inoperative) are not available: the engine count is not in the project file.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2.",
+        related: &["constraint.master_equation", "constraint.specific_excess_power", "propulsion.lapse"],
+        doc: RL,
+        ..E
+    },
+    Topic {
+        key: "constraint.specific_excess_power",
+        title: "Specific excess power constraint",
+        summary: "Thrust needed to climb, accelerate or both, expressed as specific excess power Ps at load factor n.",
+        equation: "Ps = dh/dt + d(V^2/2g)/dt\nT/W = (beta/alpha) [ q/w (K1 (n w/q)^2 + K2 (n w/q) + CD0 + CDR) + Ps/V ]",
+        symbols: &[("Ps", "specific excess power (m/s)"), ("n", "load factor")],
+        effect: "Used for combat-style requirements: an acceleration from one Mach to another in a given time, or a turn at positive Ps. Higher Ps and n raise the curve.",
+        pitfalls: "For an acceleration the speed changes during the manoeuvre; the requirement is evaluated at one representative condition.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2.",
+        related: &["constraint.master_equation", "constraint.turn", "constraint.climb"],
+        ..E
+    },
+    Topic {
+        key: "constraint.takeoff_roll",
+        title: "Takeoff roll constraint",
+        summary: "Thrust needed to leave the ground within a given ground distance.",
+        equation: "S_TO = S_G + S_R,  S_R = t_R V_TO\nS_G = beta (W/S)/(rho g psi) ln{ 1 / (1 - psi k^2 beta / (CLmax (alpha T/W - beta mu))) }\npsi = CD + CDR - mu CL,  CL = CLmax/k^2,  V_TO = k V_stall",
+        symbols: &[
+            ("t_R", "rotation time (3 s default)"),
+            ("k", "liftoff speed factor (1.2 default)"),
+            ("mu", "ground friction coefficient (0.04 default)"),
+            ("CLmax", "takeoff-configuration maximum lift coefficient"),
+            ("alpha", "lapse, evaluated at 0.7 V_TO"),
+        ],
+        effect: "The code inverts this in closed form for T/W and checks it against numeric integration in a unit test. Longer allowed distance lowers the curve; a larger W/S raises it because liftoff speed rises.",
+        pitfalls: "If rotation distance alone exceeds the allowed distance the condition is impossible. CD uses CD0 plus delta CD0 for takeoff (flaps, gear). Hot-day and obstacle-clearance cases (Eqs. 2.27 to 2.30) are not modelled. Torenbeek and Loftin methods replace this formula.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Case 6, Eqs. (2.23) to (2.26).",
+        related: &["aero.delta_cd0_takeoff", "aero.cl_max_takeoff", "method.torenbeek", "method.loftin", "propulsion.lapse"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "constraint.landing_roll",
+        title: "Landing roll constraint",
+        summary: "Caps wing loading so the aircraft can stop within a given distance; drawn as a vertical line.",
+        equation: "V_TD = sqrt(2 a S_L),  V_stall = V_TD / k_TD\n(W/S)_max = 0.5 rho V_stall^2 CLmax_landing / beta",
+        symbols: &[
+            ("a", "average deceleration in g units times g (0.4 g default)"),
+            ("S_L", "allowed landing ground roll"),
+            ("k_TD", "touchdown speed factor (1.15 default)"),
+        ],
+        effect: "Does not depend on thrust. A shorter field or lower CLmax moves the line left, forcing a larger wing.",
+        pitfalls: "Mattingly's model uses constant deceleration from touchdown. Torenbeek adds an air distance and approach speed, so its limit differs. No free-roll time or drag chute is modelled.",
+        source: "Constant-deceleration model per the research brief; Torenbeek Eqs. 9.25 and 9.26 and Loftin Eqs. 5.5/5.6 for the other methods.",
+        related: &["aero.cl_max_landing", "method.torenbeek", "method.loftin", "diagram.reading"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "constraint.stall",
+        title: "Stall speed constraint",
+        summary: "Caps wing loading so the stall speed does not exceed a requirement; drawn as a vertical line.",
+        equation: "(W/S)_max = 0.5 rho V_stall^2 CLmax / beta",
+        symbols: &[("rho", "density at the constraint altitude"), ("CLmax", "clean, takeoff or landing value, selected by configuration"), ("beta", "weight fraction")],
+        effect: "Stall speed sets approach and takeoff speeds. A flap configuration with higher CLmax allows a higher wing loading for the same speed.",
+        pitfalls: "Pick the configuration the regulation or requirement refers to; clean is the default.",
+        source: "Standard stall-speed relation; the code applies it directly.",
+        related: &["aero.cl_max_clean", "aero.cl_max_takeoff", "aero.cl_max_landing", "diagram.reading"],
+        ..E
+    },
+    Topic {
+        key: "constraint.beta",
+        title: "Weight fraction beta",
+        summary: "Weight at the condition divided by takeoff weight (fuel burned or stores dropped).",
+        effect: "Lower beta means a lighter aircraft at that condition, so less thrust is needed, but the same curve is plotted against takeoff wing loading, so beta also shifts it horizontally.",
+        pitfalls: "A mid-mission combat point is lighter than takeoff; leaving beta at 1 is conservative.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2 Table 2.E1 and Sec. 2.4.3 (typical values in the preset files).",
+        related: &["constraint.master_equation", "constraint.cdr"],
+        doc: RL,
+        ..E
+    },
+    Topic {
+        key: "constraint.cdr",
+        title: "Extra drag CDR",
+        summary: "Drag coefficient added to one constraint for stores, gear, trim or a Mach rise.",
+        effect: "Adds directly to CD0 in that constraint only. The fighter preset uses it to carry the supersonic CD0 and K1 increase, since the engine has one parabolic polar.",
+        pitfalls: "It is additive in CD, so a K1 change must be converted to an equivalent CDR at the expected wing loading.",
+        source: "Requirements library, Fighter modelling notes.",
+        related: &["constraint.beta", "aero.cd0", "aero.k1"],
+        doc: RL,
+        ..E
+    },
+    // ---- Aerodynamics ----------------------------------------------------------------
+    Topic {
+        key: "aero.cd0",
+        title: "Zero-lift drag CD0",
+        summary: "Drag coefficient at zero lift: skin friction, form drag and interference.",
+        equation: "CD = CD0 + K1 CL^2 + K2 CL",
+        effect: "Dominates at high speed and low wing loading. Lower CD0 improves cruise, climb and L/D (loiter uses (L/D)max = 0.5 / sqrt(CD0 K1)).",
+        pitfalls: "One polar is used for all constraints. Use CDR for conditions where CD0 differs (supersonic, stores).",
+        source: "Typical values in Mattingly Ch. 2 Table 2.E1 (see preset file comments).",
+        related: &["aero.k1", "aero.delta_cd0_takeoff", "constraint.cdr"],
+        ..E
+    },
+    Topic {
+        key: "aero.k1",
+        title: "Induced-drag factor K1",
+        summary: "Coefficient of CL squared in the drag polar; roughly 1/(pi e AR) for the induced part.",
+        equation: "K1 ~ 1 / (pi e AR) (induced part only)",
+        symbols: &[("e", "span efficiency"), ("AR", "aspect ratio")],
+        effect: "Dominates at high CL (high wing loading, high g). Lower K1, via higher aspect ratio, helps endurance and turns.",
+        pitfalls: "Aspect ratio is not a project input, so K1 is the way to express it. Layouts scale K1 (for example flying wing x1.57).",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2.",
+        related: &["aero.cd0", "aero.k2", "layout.flying_wing"],
+        ..E
+    },
+    Topic {
+        key: "aero.k2",
+        title: "Linear lift-drag term K2",
+        summary: "Coefficient of CL in the polar; zero for a symmetric polar, otherwise it shifts the drag bucket.",
+        equation: "CD = CD0 + K1 CL^2 + K2 CL",
+        effect: "A negative K2 (cambered wing) moves the minimum drag to a positive CL. Leave at 0 unless you have polar data.",
+        related: &["aero.cd0", "aero.k1"],
+        ..E
+    },
+    Topic {
+        key: "aero.cl_max_clean",
+        title: "Clean CLmax",
+        summary: "Maximum lift coefficient with flaps retracted.",
+        effect: "Sets the stall limit for the clean configuration and the cap on n w/q in every thrust constraint.",
+        pitfalls: "If a cruise or turn condition needs CL above this value the condition is impossible at that wing loading.",
+        related: &["constraint.stall", "aero.cl_max_takeoff"],
+        ..E
+    },
+    Topic {
+        key: "aero.cl_max_takeoff",
+        title: "Takeoff CLmax",
+        summary: "Maximum lift coefficient with takeoff flaps.",
+        effect: "Sets liftoff speed in the takeoff roll constraint (V_stall) and, if selected, the stall limit.",
+        related: &["constraint.takeoff_roll", "aero.delta_cd0_takeoff"],
+        ..E
+    },
+    Topic {
+        key: "aero.cl_max_landing",
+        title: "Landing CLmax",
+        summary: "Maximum lift coefficient with landing flaps.",
+        effect: "Sets the landing-roll wing-loading limit: more CLmax allows a higher W/S for the same field length.",
+        related: &["constraint.landing_roll", "constraint.stall"],
+        ..E
+    },
+    Topic {
+        key: "aero.delta_cd0_takeoff",
+        title: "Takeoff delta CD0",
+        summary: "Extra zero-lift drag in the takeoff configuration (flaps, gear).",
+        effect: "Added to CD0 only inside the takeoff-roll constraint, where it raises the required thrust.",
+        related: &["constraint.takeoff_roll", "aero.cd0"],
+        ..E
+    },
+    // ---- Propulsion ------------------------------------------------------------------
+    Topic {
+        key: "propulsion.lapse",
+        title: "Thrust lapse alpha",
+        summary: "Fraction of sea-level static thrust (or power) available at the flight condition.",
+        equation: "theta0 = theta (1 + 0.2 M^2),  delta0 = delta (1 + 0.2 M^2)^3.5\nhigh bypass: theta0 <= TR: alpha = delta0 (1 - 0.49 sqrt(M));  theta0 > TR: delta0 (1 - 0.49 sqrt(M) - 3 (theta0 - TR)/(1.5 + M))",
+        symbols: &[("theta, delta", "ISA temperature and pressure ratios"), ("M", "Mach number"), ("TR", "throttle ratio")],
+        effect: "Every constraint divides by alpha, so aggressive altitude and speed conditions inflate the installed thrust.",
+        pitfalls: "ISA only. The turboprop thrust model (Eq. 2.56) is not used; propellers use the power lapse models.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Sec. 2.3.2, Eqs. (2.52) to (2.55); the code and tests match the book.",
+        related: &["propulsion.throttle_ratio", "propulsion.high_bypass", "propulsion.turbojet", "propulsion.propeller"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "propulsion.throttle_ratio",
+        title: "Throttle ratio TR",
+        summary: "How far into the hot day or high speed the engine holds full corrected thrust before it starts to lose it.",
+        effect: "Higher TR keeps thrust flat to higher temperature (flatter lapse). Defaults are 1.07 for high bypass and 1.0 for low-bypass and turbojet.",
+        pitfalls: "Below TR the lapse follows pressure only; above TR the extra lapse terms apply. Use engine data for your cycle if you have it.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Sec. 2.3.2.",
+        related: &["propulsion.lapse"],
+        ..E
+    },
+    Topic {
+        key: "propulsion.eta",
+        title: "Propeller efficiency eta",
+        summary: "Converts thrust loading to power loading for propeller aircraft.",
+        equation: "P/W = (T/W) V / eta",
+        symbols: &[("eta", "propeller efficiency (0.8 default)"), ("V", "true airspeed of the condition")],
+        effect: "Lower efficiency demands proportionally more installed power at every condition.",
+        pitfalls: "One eta is used for all speeds; real propellers are worse at low speed (takeoff).",
+        related: &["propulsion.propeller", "constraint.master_equation"],
+        ..E
+    },
+    Topic {
+        key: "propulsion.high_bypass",
+        title: "High-bypass turbofan",
+        summary: "Thrust-based transport engine; thrust falls strongly with Mach and altitude.",
+        equation: "alpha = delta0 (1 - 0.49 sqrt(M))   (theta0 <= TR)",
+        effect: "Used by the transport, bomber and HALE presets. Default TR 1.07.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Eq. (2.52) region of Sec. 2.3.2; research brief.",
+        related: &["propulsion.lapse", "propulsion.throttle_ratio"],
+        ..E
+    },
+    Topic {
+        key: "propulsion.low_bypass_dry",
+        title: "Low-bypass turbofan, dry",
+        summary: "Mixed-flow fighter-type turbofan at military (non-afterburning) power.",
+        equation: "theta0 <= TR: alpha = 0.6 delta0;  else 0.6 delta0 (1 - 3.8 (theta0 - TR)/theta0)",
+        effect: "Dry thrust is a fraction of the afterburning value, so dry conditions such as supercruise demand a larger engine.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Eq. (2.54b).",
+        related: &["propulsion.low_bypass_max", "propulsion.lapse"],
+        ..E
+    },
+    Topic {
+        key: "propulsion.low_bypass_max",
+        title: "Low-bypass turbofan, maximum",
+        summary: "Mixed-flow turbofan with afterburner at maximum power.",
+        equation: "theta0 <= TR: alpha = delta0;  else delta0 (1 - 3.5 (theta0 - TR)/theta0)",
+        effect: "Used by the fighter preset. Lapse is nearly proportional to pressure ratio until TR is exceeded.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Eq. (2.54a).",
+        related: &["propulsion.low_bypass_dry", "propulsion.lapse"],
+        ..E
+    },
+    Topic {
+        key: "propulsion.turbojet",
+        title: "Turbojet",
+        summary: "Maximum (afterburning) or military power turbojet lapse.",
+        equation: "max: delta0 (1 - 0.3 (theta0 - 1) - 0.1 sqrt(M))  (theta0 <= TR)\nmilitary: 0.8 delta0 (1 - 0.16 sqrt(M))  (theta0 <= TR)",
+        effect: "Used by the jet trainer preset. The military flag selects the dry rating.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Eq. (2.55); unit-tested against hand evaluation.",
+        related: &["propulsion.lapse", "propulsion.throttle_ratio"],
+        ..E
+    },
+    Topic {
+        key: "propulsion.propeller",
+        title: "Propeller (power loading)",
+        summary: "Propeller aircraft are sized on power loading P/W with a piston or pressure-ratio power lapse.",
+        equation: "piston: alpha = sigma - (1 - sigma)/7.55\npressure ratio: alpha = delta0",
+        symbols: &[("sigma", "density ratio")],
+        effect: "The vertical axis becomes P/W (W/N). The piston form models a naturally aspirated engine; pressure ratio is a simple turboprop estimate.",
+        pitfalls: "The piston/pressure-ratio forms are marked VERIFY against Raymer/Gudmundsson in the research brief. Mission sfc for propellers must be the equivalent thrust-style value.",
+        source: "Research brief, section 1 (Gudmundsson form); eta from preset.",
+        related: &["propulsion.eta", "propulsion.lapse"],
+        doc: RB,
+        ..E
+    },
+    // ---- Masses ----------------------------------------------------------------------
+    Topic {
+        key: "mass.payload",
+        title: "Payload mass",
+        summary: "Payload plus crew mass, carried for the whole mission.",
+        effect: "Sets the scale of the aircraft: W0 is proportional to it in the closed-form closure.",
+        pitfalls: "Dropped stores change beta in a constraint, but the sizing still treats payload as carried the whole mission.",
+        related: &["buildup.reading", "weights.simple"],
+        ..E
+    },
+    Topic {
+        key: "mass.fixed_fraction",
+        title: "Fixed mass fraction",
+        summary: "Share of takeoff mass for fuselage, systems and tails that scales with W0.",
+        effect: "The denominator of the closure shrinks by this fraction; large values leave little room and can make a design impossible (the closure fails to close).",
+        pitfalls: "Placeholder to be calibrated. Layouts scale it (tail-less configurations reduce it).",
+        related: &["buildup.reading", "weights.simple", "layout.flying_wing"],
+        ..E
+    },
+    Topic {
+        key: "mass.wing_mass_per_area",
+        title: "Wing mass per area",
+        summary: "Structural wing mass per unit planform area, kg/m2.",
+        equation: "f_wing = cw g / (W/S)",
+        symbols: &[("cw", "wing structural mass per unit area (kg/m2)")],
+        effect: "Makes the wing mass fraction fall as wing loading rises, which is what pushes the optimum to higher W/S.",
+        related: &["buildup.reading", "weights.simple", "surface.reading"],
+        ..E
+    },
+    Topic {
+        key: "mass.engine_specific",
+        title: "Engine specific loading",
+        summary: "Installed engine thrust-to-weight (or power-to-weight in W/N for propellers).",
+        equation: "f_engine = (T/W) / (T/W)_engine",
+        effect: "Higher values mean lighter engines, so extra thrust costs less mass. This sets how hard the weight surface rises along T/W.",
+        related: &["buildup.reading", "weights.simple", "surface.reading"],
+        ..E
+    },
+    Topic {
+        key: "mass.reserve",
+        title: "Fuel reserve factor",
+        summary: "Multiplier on the mission fuel fraction to cover reserves and trapped fuel.",
+        equation: "f_fuel = reserve (1 - W_end/W_start)",
+        effect: "1.0 means no reserve. Values above 1 add fuel proportionally.",
+        related: &["mission.cruise", "overview.kpi.fuel_mass"],
+        ..E
+    },
+    // ---- Mission ---------------------------------------------------------------------
+    Topic {
+        key: "mission.cruise",
+        title: "Cruise segment (Breguet range)",
+        summary: "Fuel burned over a range at constant speed and L/D.",
+        equation: "W_end/W_start = exp(-R c / (V L/D))",
+        symbols: &[("R", "range"), ("c", "thrust-specific fuel consumption"), ("V", "speed"), ("L/D", "evaluated at the actual wing loading")],
+        effect: "L/D depends on W/S through the cruise CL, which is how the mission couples to the diagram.",
+        pitfalls: "Propeller sfc must be an equivalent thrust-style value, c = cbhp V / (550 eta_p). Weight at the segment is the running weight, but L/D is evaluated from the stored wing loading.",
+        source: "Mission module doc comments; propeller equivalent in requirements-library.md.",
+        related: &["mission.loiter", "mission.fixed", "mass.reserve", "aero.cd0"],
+        doc: RL,
+        ..E
+    },
+    Topic {
+        key: "mission.loiter",
+        title: "Loiter segment (Breguet endurance)",
+        summary: "Fuel burned loitering at best-endurance speed.",
+        equation: "W_end/W_start = exp(-E c / (L/D)_max),  (L/D)_max = 0.5 / sqrt(CD0 K1)",
+        symbols: &[("E", "endurance"), ("c", "sfc")],
+        effect: "Independent of wing loading, so it adds a fixed fuel fraction. Long-endurance UAS presets (8 h to 24 h) are dominated by it.",
+        related: &["mission.cruise", "aero.cd0", "aero.k1"],
+        ..E
+    },
+    Topic {
+        key: "mission.fixed",
+        title: "Fixed-fraction segment",
+        summary: "Start, taxi, takeoff, climb, descent or landing, as a fixed weight ratio.",
+        equation: "W_end/W_start = fraction",
+        effect: "Use one for each phase that you do not model in detail. Fractions below 1 burn fuel.",
+        source: "Typical fractions by airplane type: Roskam Part I Table 2.1; Raymer Table 3.2 (requirements library).",
+        related: &["mission.cruise", "mass.reserve"],
+        doc: RL,
+        ..E
+    },
+    // ---- Methods ---------------------------------------------------------------------
+    Topic {
+        key: "method.mattingly",
+        title: "Mattingly method",
+        summary: "The default: master equation plus integrated ground-roll takeoff and constant-deceleration landing.",
+        effect: "A physical ground roll with friction and drag. All other methods fall back to it for the constraint kinds they do not define.",
+        source: "Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Ch. 2, Eqs. (2.23) to (2.26).",
+        related: &["method.torenbeek", "method.loftin", "constraint.takeoff_roll"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "method.torenbeek",
+        title: "Torenbeek method",
+        summary: "Takeoff field length with air distance to 21 m, and an approach-speed landing limit.",
+        equation: "Takeoff: Eq. 9.19 with kD from Eq. 9.13 (fixed-point iteration), kT = 0.85, h_TO = 21 m\nLanding: W_L/S <= 0.335 rho V_APP^2 CLmax (Eq. 9.26)",
+        effect: "Sizes against span loading W/b^2 and engine count (assumed 2, not in the project file). Propeller aircraft use the master equation for takeoff.",
+        pitfalls: "Mu, rotation time and lift-off factor are not used by this method. Expect takeoff curves to differ most from Mattingly.",
+        source: "Torenbeek, Advanced Aircraft Design (2013), Ch. 9, Eqs. 9.9, 9.13, 9.19, 9.25, 9.26.",
+        related: &["method.mattingly", "method.loftin", "constraint.takeoff_roll", "constraint.landing_roll"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "method.loftin",
+        title: "Loftin / Scholz method",
+        summary: "Statistical regressions for landing and takeoff from Scholz's Aircraft Design reproducing Loftin.",
+        equation: "Landing: Eqs. 5.5/5.6 with kL = 0.107 kg/m3\nTakeoff: Eq. 5.10 with kTO = 2.34 m3/kg (T/W at sea-level static, no lapse)",
+        effect: "A pure statistic: ignores drag and aerodynamics other than CLmax. Quick but least physical.",
+        source: "Scholz, Aircraft Design, HAW Hamburg, Ch. 5 (Loftin 1980).",
+        related: &["method.mattingly", "method.torenbeek"],
+        doc: RB,
+        ..E
+    },
+    // ---- Layouts ---------------------------------------------------------------------
+    Topic {
+        key: "layout.conventional",
+        title: "Conventional layout",
+        summary: "Baseline wing, fuselage and tail; all deltas are 1.",
+        effect: "The user's aero and mass inputs are taken as the conventional baseline; other layouts apply explicit deltas to them.",
+        related: &["layout.canard", "lift.none"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "layout.canard",
+        title: "Canard",
+        summary: "Foreplane in front: more induced drag and a lift penalty from trim, slightly less tail mass.",
+        equation: "K1 x1.05, CLmax x0.95 to 0.97, fixed mass x0.98",
+        effect: "Direction is from Torenbeek Sec. 4.3 and 6.4.1; the numbers are PLACEHOLDERS.",
+        pitfalls: "Override each delta in the [layout] table once you have data.",
+        source: "Torenbeek 2013 Sec. 4.3, 6.4.1 (direction only).",
+        related: &["layout.conventional", "layout.tandem_wing"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "layout.tandem_wing",
+        title: "Tandem wing",
+        summary: "Two lifting wings in tandem or joined wing: higher trimmed clean CLmax.",
+        equation: "CLmax clean x1.055 (trimmed, +4 to 7%), flap effectiveness x0.98",
+        effect: "Clean CLmax from Torenbeek Sec. 6.6. The flap effectiveness value and the CD0, K1 and mass factors are PLACEHOLDERS.",
+        source: "Torenbeek 2013 Sec. 6.6.",
+        related: &["layout.canard", "layout.conventional"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "layout.flying_wing",
+        title: "Flying wing",
+        summary: "Tail-less all-wing aircraft: much lower CD0 and higher K1, lower CLmax, much lower fixed mass.",
+        equation: "CD0 x0.41, K1 x1.57 (derived: CD0 = CL*/(2 L/D), K = CD0/CL*^2)",
+        effect: "The CD0 and K1 factors are derived from Torenbeek Table 5.2 (transport class). Mass and CLmax factors are PLACEHOLDERS.",
+        source: "Torenbeek 2013 Table 5.2 and Sec. 5.1.",
+        related: &["layout.blended_wing_body", "aero.cd0", "aero.k1"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "layout.blended_wing_body",
+        title: "Blended wing body",
+        summary: "Integrated body and wing: large CD0 reduction, higher K1.",
+        equation: "CD0 x0.47, K1 x1.32 (derived from Torenbeek Table 5.2)",
+        effect: "Other factors (CLmax, mass) are PLACEHOLDERS.",
+        source: "Torenbeek 2013 Table 5.2.",
+        related: &["layout.flying_wing", "layout.conventional"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "layout.twin_boom",
+        title: "Twin boom",
+        summary: "Two tail booms: slightly more wetted area and structure.",
+        equation: "CD0 x1.06, fixed mass x1.04, empty fraction x1.02",
+        effect: "Values are PLACEHOLDERS.",
+        source: "Torenbeek Sec. 6.7 (bending-moment direction only).",
+        related: &["layout.conventional"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "lift.none",
+        title: "No special lift system",
+        summary: "Conventional runway takeoff and landing.",
+        effect: "No hover or STOL constraint is added and no lift-system mass is carried. Pick another lift system to add those requirements.",
+        related: &["lift.stol", "layout.conventional"],
+        ..E
+    },
+    Topic {
+        key: "lift.stol",
+        title: "STOL",
+        summary: "Short takeoff and landing through powered or blown high lift; adds takeoff and landing roll constraints.",
+        equation: "CLmax x1.30, delta CD0 +0.004, lift-system mass 0.02, roll limit 300 m",
+        effect: "All five numbers are PLACEHOLDERS. The roll limit applies to both takeoff and landing.",
+        related: &["constraint.takeoff_roll", "constraint.landing_roll"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "lift.lift_plus_cruise",
+        title: "Lift plus cruise (VTOL)",
+        summary: "Separate lift rotors for hover plus a cruise propulsor; hover appears as a lift-unit mass fraction.",
+        equation: "P/W_hover = margin sqrt(DL / 2 rho) / FM",
+        symbols: &[("margin", "hover thrust margin, 1.2 placeholder"), ("DL", "disk loading, 500 N/m2 placeholder"), ("FM", "figure of merit, 0.7 placeholder")],
+        effect: "Lift units at 2000 W/kg (placeholder) add mass. Actuator-disk theory is textbook, not from the project's books.",
+        related: &["lift.tiltrotor", "lift.vectored_thrust"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "lift.tiltrotor",
+        title: "Tiltrotor",
+        summary: "Rotors shared between hover and cruise; adds a hover floor on installed power loading.",
+        equation: "P/W >= margin sqrt(DL / 2 rho) / FM",
+        effect: "The hover floor can dominate the diagram at low wing loading. Tilt mechanism mass 0.06 is a placeholder.",
+        related: &["lift.lift_plus_cruise", "lift.vectored_thrust"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "lift.vectored_thrust",
+        title: "Vectored thrust",
+        summary: "Harrier-type jet with a shared engine; adds a hover floor T/W >= margin.",
+        equation: "T/W >= hover margin (1.2 placeholder)",
+        effect: "A horizontal line on the diagram. Vectoring hardware mass 0.03 is a placeholder.",
+        related: &["lift.tiltrotor", "lift.lift_plus_cruise"],
+        doc: RB,
+        ..E
+    },
+    // ---- Weight models ---------------------------------------------------------------
+    Topic {
+        key: "weights.simple",
+        title: "Simple weight model",
+        summary: "Placeholder closure from a fixed fraction, wing mass per area and engine specific loading.",
+        equation: "W0 = Wpayload / (1 - f_fuel - f_fixed - cw g/(W/S) - (T/W)/(T/W)_engine)",
+        effect: "Depends on both axes, so it produces a surface with a true interior minimum. Closed form, so the surface sweeps quickly in parallel.",
+        pitfalls: "User-calibrated. Replace with Raymer, Roskam or your own data once available.",
+        related: &["mass.fixed_fraction", "mass.wing_mass_per_area", "mass.engine_specific", "surface.reading"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "weights.raymer",
+        title: "Raymer statistical weights",
+        summary: "Empty-weight fraction as a power law in takeoff weight, by aircraft class.",
+        equation: "We/W0 = A W0^C Kvs",
+        symbols: &[("A, C", "class constants (metric A for kg)"), ("Kvs", "1.04 for variable sweep, composite factor 0.95")],
+        effect: "All 16 classes of the book table are available; raymer_custom takes your own A and C. W0 closes by fixed-point iteration.",
+        pitfalls: "The regression does not depend on W/S or T/W. Optional reference_* fields add the wing and engine mass difference from a reference point. Component (advanced) regressions are not implemented.",
+        source: "Raymer, Aircraft Design 6th ed., Table 3.1 (numbered chapter 3 in the copy read).",
+        related: &["weights.roskam", "weights.simple"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "weights.roskam",
+        title: "Roskam Class I weights",
+        summary: "Empty weight from a log-linear regression on takeoff weight, by aircraft class.",
+        equation: "log10 WE = (log10 WTO - A) / B   (weights in lb)",
+        effect: "Ten classes are implemented; roskam_custom takes your own A and B. The twin-engine propeller row reproduces the book's Example 1 (7,900 lb to about 4,900 lb).",
+        pitfalls: "Other table rows were not reliable in the copy read and are not implemented.",
+        source: "Roskam, Airplane Design Part I, Eq. (2.16) and Table 2.15.",
+        related: &["weights.raymer", "weights.simple"],
+        doc: RB,
+        ..E
+    },
+    // ---- Objectives and trade study -------------------------------------------------
+    Topic {
+        key: "objective.takeoff_weight",
+        title: "Objective: takeoff weight",
+        summary: "Minimise W0, the default.",
+        effect: "Usually the best single proxy for cost.",
+        related: &["pareto.trade_study", "objective.fuel_weight"],
+        ..E
+    },
+    Topic {
+        key: "objective.empty_weight",
+        title: "Objective: empty weight",
+        summary: "Minimise the empty mass of the airframe, engines and systems.",
+        effect: "Tracks acquisition cost better than W0 when fuel is cheap.",
+        related: &["pareto.trade_study"],
+        ..E
+    },
+    Topic {
+        key: "objective.fuel_weight",
+        title: "Objective: fuel weight",
+        summary: "Minimise mission fuel mass.",
+        effect: "Pulls the design toward lower wing loading and higher L/D, away from the minimum-weight point.",
+        related: &["pareto.trade_study", "mission.cruise"],
+        ..E
+    },
+    Topic {
+        key: "objective.wing_area",
+        title: "Objective: wing area",
+        summary: "Minimise reference wing area (for example for hangar or deck size).",
+        effect: "Pulls the design toward high wing loading and against the landing and stall limits.",
+        related: &["pareto.trade_study", "overview.kpi.wing_area"],
+        ..E
+    },
+    Topic {
+        key: "objective.installed_power",
+        title: "Objective: installed thrust or power",
+        summary: "Minimise sea-level static thrust (N) or power (W) of the installed engines.",
+        effect: "Pulls the design along the envelope toward its lowest point.",
+        related: &["pareto.trade_study"],
+        ..E
+    },
+    Topic {
+        key: "pareto.trade_study",
+        title: "Pareto trade study",
+        summary: "Finds the designs where no objective can improve without another getting worse.",
+        effect: "Candidates are feasible (W/S, T/W) pairs, either grid cells above the boundary or points on it, that close the weight sizing. All chosen metrics are minimised and the non-dominated set is computed in parallel. A weighted-sum sweep gives the same front in a scalarised form.",
+        pitfalls: "Weighted sums find only the convex part of a front. With one objective the front collapses to a single point.",
+        source: "acd-core pareto.rs module docs.",
+        related: &["objective.takeoff_weight", "objective.fuel_weight", "surface.reading"],
+        ..E
+    },
+    // ---- OpenMDAO --------------------------------------------------------------------
+    Topic {
+        key: "mdo.openmdao",
+        title: "OpenMDAO optimizer",
+        summary: "A gradient-based optimizer in a Python child process that returns multipliers and sensitivities the grid search cannot.",
+        effect: "The Rust engine stays the default solver. OpenMDAO adds gradient-based optimization (SciPy SLSQP by default; COBYLA and others selectable with --set optimizer=...), Lagrange multipliers of the constraints, post-optimal sensitivities, and Pareto and parametric studies. The project is sent as JSON over stdio.",
+        pitfalls: "Needs Python 3.10+ with OpenMDAO unless a bundled runtime is present (Windows releases bundle one); set ACD_PYTHON or ACD_MDO_ENGINE otherwise.",
+        source: "acd-mdo crate docs; python/acd_mdo/optimize.py.",
+        related: &["mdo.multipliers", "mdo.sensitivities", "pareto.trade_study"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "mdo.multipliers",
+        title: "Lagrange multipliers",
+        summary: "Price of each binding constraint in objective units per unit of normalised margin.",
+        effect: "Only active constraints carry a multiplier. A large value says relaxing that requirement pays off most.",
+        pitfalls: "g <= 0 is feasible. Normalised margin, not physical units.",
+        source: "python/acd_mdo/report.py.",
+        related: &["mdo.openmdao", "overview.kpi.driver"],
+        ..E
+    },
+    Topic {
+        key: "mdo.sensitivities",
+        title: "Post-optimal sensitivities",
+        summary: "Change in the optimum objective per unit change of each input.",
+        equation: "elasticity = (d objective / d input) x input / objective",
+        effect: "Elasticity is the percentage change in the objective per 1% change in the input, with re-optimisation implied (envelope theorem). Inputs are in SI.",
+        related: &["mdo.openmdao", "mdo.multipliers"],
+        ..E
+    },
+    // ---- Tools and reports -----------------------------------------------------------
+    Topic {
+        key: "tools.analysis",
+        title: "Analysis tools",
+        summary: "Drives higher-fidelity programs you install yourself; nothing is bundled and nothing runs automatically.",
+        effect: "Each run writes an input deck into its own work directory, runs the executable, and parses what it can. Results contain only what the tool really provides. Span, area and masses come from the optimal design point; aspect ratio, taper, sweep and material come from [tools.inputs].",
+        pitfalls: "You point the app at your own installs. Check results against your own hand calculation before relying on them.",
+        source: "docs/external-tools.md.",
+        related: &["tools.verified", "report.export"],
+        doc: ET,
+        ..E
+    },
+    Topic {
+        key: "tools.verified",
+        title: "Verified versus template tools",
+        summary: "CalculiX and MYSTRAN run a real beam model (partly verified); ASWING, DUST and MBDyn write skeleton decks only.",
+        effect: "CalculiX gives tip deflection and peak von Mises stress, MYSTRAN tip deflection. ASWING, DUST and MBDyn are templates: you must complete the deck, and flutter, divergence, CL and CD come only from your scan rules.",
+        pitfalls: "Partial verification is not full validation.",
+        source: "docs/external-tools.md, table of tools.",
+        related: &["tools.analysis"],
+        doc: ET,
+        ..E
+    },
+    Topic {
+        key: "report.export",
+        title: "Reports and export",
+        summary: "Export the solved design as HTML, CSV or JSON.",
+        effect: "Reports show what was solved, including the effective aero model and constraint list after layout deltas. PDF and Excel are not implemented yet.",
+        related: &["guide.quick_tour", "layout.conventional"],
+        doc: RB,
+        ..E
+    },
+    // ---- Reference -------------------------------------------------------------------
+    Topic {
+        key: "units.system",
+        title: "Units",
+        summary: "All calculations are SI; the display can switch to imperial.",
+        effect: "Inputs accept strings such as \"1500 ft\" or \"1000 ft/min\". Loading is in N/m2 for W/S and W/N for propeller power loading.",
+        pitfalls: "Roskam equations use lb internally, per the book; the app converts.",
+        related: &["glossary"],
+        ..E
+    },
+    Topic {
+        key: "glossary",
+        title: "Glossary",
+        summary: "Symbols and terms used across the app.",
+        symbols: GLOSSARY,
+        related: &["constraint.master_equation", "units.system"],
+        ..E
+    },
+];

@@ -48,10 +48,12 @@ from .model import (
 from .project import (
     ProjectError,
     input_name,
+    normalise_geometry,
     param_dim,
     param_label,
     parameters,
     set_param,
+    with_params,
 )
 from .units import parse_quantity
 
@@ -84,10 +86,11 @@ class MdoError(RuntimeError):
 
 def resolve_options(p: dict, raw: dict) -> dict:
     o = dict(DEFAULTS)
-    unknown = set(raw) - set(DEFAULTS) - {"objective", "ws_bounds", "loading_bounds"}
+    unknown = set(raw) - set(DEFAULTS) - {"objective", "ws_bounds", "loading_bounds", "geometry"}
     if unknown:
         raise ProjectError(f"unknown [mdo] option(s): {', '.join(sorted(unknown))}")
     o.update(raw)
+    o.pop("geometry", None)
     o["objective"] = objective_weights(raw.get("objective", p["objective"]))
     opt = str(o["optimizer"])
     if opt not in SCIPY_OPTIMIZERS + PYOPTSPARSE_OPTIMIZERS:
@@ -539,6 +542,15 @@ def design_point(prob: om.Problem, p: dict, o: dict) -> dict:
     }
     w = o["objective"]
     d["objective"] = {k: d[OBJ_SOURCE[k]] for k in w}
+    if p.get("geometry"):
+        q = with_params(p, {k: float(v) for k, v in d["design_variables"].items()})
+        g, ae = q["geometry"], ph.effective_aero(q)
+        d["geometry"] = {
+            "aspect_ratio": g["aspect_ratio"], "sweep": g["sweep"], "thickness": g["thickness"],
+            "wing_area": d["wing_area"], "span": math.sqrt(g["aspect_ratio"] * d["wing_area"]),
+            "cd0": float(np.real(ae["cd0"])), "k1": float(np.real(ae["k1"])), "cl_max_clean": float(np.real(ae["cl_max_clean"])),
+            "wing_mass_factor": float(np.real(ph.wing_mass_factor(q))),
+        }
     segs = []
     fr = _vec(prob, "segment_fraction")
     ld = _vec(prob, "segment_l_over_d")
@@ -740,6 +752,8 @@ def compare_reference(p: dict, design: dict, reference: dict | None) -> dict | N
 
 def run(p: dict, raw_options: dict | None = None, reference: dict | None = None) -> dict:
     t0 = time.perf_counter()
+    if raw_options and raw_options.get("geometry") is not None:
+        p = {**p, "geometry": normalise_geometry(raw_options["geometry"])}
     o = resolve_options(p, raw_options or {})
     start = starting_point(p, o)
     prob = build(p, o, start)

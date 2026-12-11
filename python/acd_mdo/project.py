@@ -62,7 +62,7 @@ MASS_DEFAULTS = {"fixed_fraction": 0.25, "wing_mass_per_area": 35.0, "engine_spe
 OBJECTIVES = ("takeoff_weight", "empty_weight", "fuel_weight", "wing_area", "installed")
 
 # Non-numeric fields that are never parameters.
-_STRUCTURAL = {"name", "type", "kind", "lapse", "military", "class", "composite", "variable_sweep", "lift_system", "source", "configuration"}
+_STRUCTURAL = {"name", "type", "kind", "lapse", "military", "class", "composite", "variable_sweep", "lift_system", "source", "configuration", "ref_aspect_ratio", "ref_sweep", "ref_thickness"}
 
 
 def _num(where: str, key: str, value, dim: str | None):
@@ -414,7 +414,7 @@ def request(data: dict) -> tuple[dict, dict]:
 def parameters(p: dict) -> dict[str, float]:
     """All numeric scalars of a normalised project, keyed by dotted path."""
     out: dict[str, float] = {}
-    for sec in ("aero", "propulsion", "masses", "layout", "weight_model"):
+    for sec in ("aero", "propulsion", "masses", "layout", "weight_model") + (("geometry",) if p.get("geometry") else ()):
         for k, v in p[sec].items():
             if k not in _STRUCTURAL and isinstance(v, float):
                 out[f"{sec}.{k}"] = v
@@ -424,6 +424,44 @@ def parameters(p: dict) -> dict[str, float]:
                 if k not in _STRUCTURAL and isinstance(v, float):
                     out[f"{sec}.{i}.{k}"] = v
     return out
+
+
+GEOMETRY_KEYS = {"aspect_ratio", "sweep", "thickness", "ref_aspect_ratio", "ref_sweep", "ref_thickness", "wing_cd0_share", "kappa", "wave_drag", "ar_exponent"}
+
+
+def normalise_geometry(raw: dict) -> dict:
+    """Wing-geometry design space (``[mdo.geometry]``): the initial/reference planform.
+
+    The project's polar is taken to belong to the reference geometry (``ref_*``, default the
+    values given here); the engine scales it as geometry moves. Angles are in degrees.
+    """
+    if not isinstance(raw, dict):
+        raise ProjectError("[mdo.geometry] must be a table")
+    unknown = set(raw) - GEOMETRY_KEYS
+    if unknown:
+        raise ProjectError(f"unsupported field(s) {', '.join(repr(k) for k in sorted(unknown))} in [mdo.geometry]")
+    if "aspect_ratio" not in raw:
+        raise ProjectError("[mdo.geometry] needs 'aspect_ratio'")
+    g = {
+        "aspect_ratio": float(raw["aspect_ratio"]),
+        "sweep": float(raw.get("sweep", 0.0)),
+        "thickness": float(raw.get("thickness", 0.10)),
+        "wing_cd0_share": float(raw.get("wing_cd0_share", 0.30)),
+        "kappa": float(raw.get("kappa", 0.87)),
+        "ar_exponent": float(raw.get("ar_exponent", 0.5)),
+        "wave_drag": bool(raw.get("wave_drag", True)),
+    }
+    for k in ("aspect_ratio", "sweep", "thickness"):
+        g["ref_" + k] = float(raw.get("ref_" + k, g[k]))
+    if g["aspect_ratio"] <= 0 or g["ref_aspect_ratio"] <= 0:
+        raise ProjectError("geometry aspect_ratio must be positive")
+    if not (0.0 < g["thickness"] < 0.5 and 0.0 < g["ref_thickness"] < 0.5):
+        raise ProjectError("geometry thickness (t/c) must be in (0, 0.5)")
+    if not (0.0 <= abs(g["sweep"]) < 80.0 and abs(g["ref_sweep"]) < 80.0):
+        raise ProjectError("geometry sweep must be within +-80 degrees")
+    if not 0.0 <= g["wing_cd0_share"] <= 1.0:
+        raise ProjectError("geometry wing_cd0_share must be in [0, 1]")
+    return g
 
 
 def param_dim(p: dict, path: str) -> str | None:
@@ -463,6 +501,8 @@ def with_params(p: dict, values: dict) -> dict:
         "constraints": [dict(c) for c in p["constraints"]],
         "sweep": p["sweep"],
     }
+    if p.get("geometry"):
+        q["geometry"] = dict(p["geometry"])
     for path, v in values.items():
         parts = path.split(".")
         if len(parts) == 2:

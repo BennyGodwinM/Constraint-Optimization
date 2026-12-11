@@ -87,6 +87,7 @@ dependencies = [
  "eframe",
  "egui_plot",
  "rfd",
+ "serde",
  "serde_json",
  "toml",
 ]

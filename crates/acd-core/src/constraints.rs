@@ -125,6 +125,16 @@ pub struct Constraint {
     /// Additional drag coefficient (stores, gear, trim).
     #[serde(default)]
     pub cdr: f64,
+    /// Disabled constraints are kept in the project but ignored by `Project::resolve` and the solver.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub enabled: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+fn is_true(b: &bool) -> bool {
+    *b
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -311,6 +321,7 @@ mod tests {
             kind: ConstraintKind::Cruise { altitude: Qty(10_000.0), mach: Some(0.8), speed: None },
             beta: 1.0,
             cdr: 0.0,
+            enabled: true,
         }
     }
 
@@ -344,6 +355,7 @@ mod tests {
             kind: ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(v), configuration: StallConfig::Clean },
             beta: 1.0,
             cdr: 0.0,
+            enabled: true,
         };
         let Limit::MaxWingLoading(a1) = mk(50.0).evaluate(&a, &p, 1.0) else { panic!() };
         let Limit::MaxWingLoading(a2) = mk(100.0).evaluate(&a, &p, 1.0) else { panic!() };
@@ -360,6 +372,7 @@ mod tests {
             kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(d), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 3.0 },
             beta: 1.0,
             cdr: 0.0,
+            enabled: true,
         };
         let Limit::Loading(short) = mk(300.0).evaluate(&a, &p, 4000.0) else { panic!() };
         let Limit::Loading(long) = mk(600.0).evaluate(&a, &p, 4000.0) else { panic!() };
@@ -378,6 +391,7 @@ mod tests {
             kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(dist), mu, liftoff_speed_factor: k, rotation_time: t_r },
             beta: 1.0,
             cdr: 0.0,
+            enabled: true,
         };
         let Limit::Loading(t_sl) = c.evaluate(&a, &p, ws) else { panic!() };
         let atm = isa(0.0);
@@ -407,6 +421,7 @@ mod tests {
             kind: ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(60.0), configuration: cfg },
             beta: 1.0,
             cdr: 0.0,
+            enabled: true,
         };
         let w = |cfg| match mk(cfg).evaluate(&a, &p, 1.0) {
             Limit::MaxWingLoading(w) => w,

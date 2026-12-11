@@ -1,35 +1,31 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod help;
 mod surface3d;
+mod tab_diagram;
+mod tab_editor;
+mod tab_overview;
+mod theme;
 mod tab_mdo;
 mod tab_pareto;
 mod tab_report;
 mod tab_tools;
 mod worker;
 
-use acd_core::layout::{Layout, LayoutKind, LiftSystem};
+use acd_core::layout::Layout;
 use acd_core::library::{self, Params};
 use acd_core::methods::Method;
 use acd_core::sizing::Objective;
 use acd_core::units::{Dim, UnitSystem};
 use acd_core::weights::{Adjust, RaymerClass, RoskamClass, WeightModel};
 use acd_core::{Project, Solution};
-use eframe::egui::{self, Color32};
-use egui_plot::{Legend, Line, LineStyle, Plot, PlotPoints, Points, VLine};
+use eframe::egui::{self, vec2, Align, Color32, CornerRadius, Id, Pos2, Rect, RichText, Sense, Stroke, UiBuilder};
 use std::path::PathBuf;
 use worker::{Request, Worker};
 
 const EXAMPLE: &str = include_str!("../../../examples/fighter.toml");
-const PALETTE: [Color32; 8] = [
-    Color32::from_rgb(78, 121, 167),
-    Color32::from_rgb(242, 142, 43),
-    Color32::from_rgb(89, 161, 79),
-    Color32::from_rgb(225, 87, 89),
-    Color32::from_rgb(176, 122, 161),
-    Color32::from_rgb(118, 183, 178),
-    Color32::from_rgb(237, 201, 72),
-    Color32::from_rgb(156, 117, 95),
-];
+const SIDEBAR_W: f32 = 310.0;
+const TAB_FADE_S: f64 = 0.14;
 
 /// Read-only view of the application state handed to each tab.
 pub struct Ctx<'a> {
@@ -40,10 +36,16 @@ pub struct Ctx<'a> {
     pub results: &'a [(Method, Solution)],
     pub units: UnitSystem,
     pub egui: &'a egui::Context,
+    /// Duration of the last completed solve (ms).
+    pub solve_ms: f64,
+    /// True while a solve is running in the worker.
+    pub solving: bool,
 }
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
+    Overview,
+    Editor,
     Diagram,
     Surface,
     Buildup,
@@ -54,13 +56,15 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Tab, &'static str); 7] = [
-        (Tab::Diagram, "Constraint diagram"),
-        (Tab::Surface, "3D weight surface"),
+    const ALL: [(Tab, &'static str); 9] = [
+        (Tab::Overview, "Overview"),
+        (Tab::Editor, "Editor"),
+        (Tab::Diagram, "Diagram"),
+        (Tab::Surface, "3D surface"),
         (Tab::Buildup, "Buildup"),
         (Tab::Pareto, "Trade study"),
         (Tab::Optimizer, "OpenMDAO"),
-        (Tab::Tools, "Analysis tools"),
+        (Tab::Tools, "Tools"),
         (Tab::Report, "Reports"),
     ];
 }
@@ -78,6 +82,13 @@ fn family(w: &WeightModel) -> Family {
         WeightModel::Raymer { .. } | WeightModel::RaymerCustom { .. } => Family::Raymer,
         _ => Family::Roskam,
     }
+}
+
+/// Full-width combo box with its caption above it (keeps long entries from pushing the label out of the sidebar).
+fn combo(ui: &mut egui::Ui, label: &str) -> egui::ComboBox {
+    ui.add_space(2.0);
+    ui.label(RichText::new(label).small().weak());
+    egui::ComboBox::from_id_salt(label).width(ui.available_width() - 6.0).truncate()
 }
 
 struct App {
@@ -99,6 +110,14 @@ struct App {
     mdo: tab_mdo::State,
     tools: tab_tools::State,
     report: tab_report::State,
+    overview: tab_overview::State,
+    editor: tab_editor::State,
+    help: help::State,
+    dark: bool,
+    sidebar_open: bool,
+    tab_since: f64,
+    solve_started: Option<std::time::Instant>,
+    fps: Option<(std::time::Instant, u32)>,
 }
 
 impl App {
@@ -111,8 +130,16 @@ impl App {
             Some("mdo") => Tab::Optimizer,
             Some("tools") => Tab::Tools,
             Some("report") => Tab::Report,
-            _ => Tab::Diagram,
+            Some("editor") => Tab::Editor,
+            Some("diagram") => Tab::Diagram,
+            _ => Tab::Overview,
         };
+        let dark = match std::env::var("ACD_THEME").as_deref() {
+            Ok("light") => false,
+            Ok("dark") => true,
+            _ => theme::load_pref().unwrap_or(true),
+        };
+        theme::apply(&cc.egui_ctx, dark);
         App {
             units: project.units,
             project,
@@ -132,6 +159,14 @@ impl App {
             mdo: Default::default(),
             tools: Default::default(),
             report: Default::default(),
+            overview: Default::default(),
+            editor: Default::default(),
+            help: Default::default(),
+            dark,
+            sidebar_open: std::env::var_os("ACD_NO_SIDEBAR").is_none(),
+            tab_since: f64::NEG_INFINITY,
+            solve_started: None,
+            fps: std::env::var_os("ACD_UI_FPS").map(|_| (std::time::Instant::now(), 0)),
         }
     }
 
@@ -167,6 +202,7 @@ impl App {
                 self.results = r.results;
                 self.last_solve_ms = r.elapsed.as_secs_f64() * 1e3;
                 self.solving = false;
+                self.solve_started = None;
             }
         }
     }
@@ -175,6 +211,7 @@ impl App {
         self.generation += 1;
         self.worker.post(Request { generation: self.generation, project: self.project.clone(), overlay: self.overlay.clone() });
         self.solving = true;
+        self.solve_started.get_or_insert_with(std::time::Instant::now);
         self.dirty = false;
     }
 
@@ -201,7 +238,7 @@ impl App {
                 }
             });
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.path_text).hint_text("path/to/project.toml").desired_width(170.0));
+                ui.add(egui::TextEdit::singleline(&mut self.path_text).hint_text("path/to/project.toml").desired_width(150.0));
                 if ui.button("Load").clicked() && !self.path_text.is_empty() {
                     self.load(PathBuf::from(self.path_text.clone()));
                 }
@@ -209,7 +246,7 @@ impl App {
                     self.save(PathBuf::from(self.path_text.clone()));
                 }
             });
-            egui::ComboBox::from_label("New from class").selected_text("choose…").show_ui(ui, |ui| {
+            combo(ui, "New from class").selected_text("choose…").show_ui(ui, |ui| {
                 for &c in library::classes() {
                     if ui.selectable_label(false, c.label()).clicked() {
                         match library::instantiate(c, &Params::default()) {
@@ -221,12 +258,12 @@ impl App {
             });
         });
         egui::CollapsingHeader::new("Setup").default_open(true).show(ui, |ui| {
-            egui::ComboBox::from_label("Units").selected_text(format!("{:?}", self.units)).show_ui(ui, |ui| {
+            combo(ui, "Units").selected_text(format!("{:?}", self.units)).show_ui(ui, |ui| {
                 ui.selectable_value(&mut self.units, UnitSystem::Si, "SI");
                 ui.selectable_value(&mut self.units, UnitSystem::Imperial, "Imperial");
             });
             let mut obj = self.project.objective;
-            egui::ComboBox::from_label("Minimize").selected_text(obj.label()).show_ui(ui, |ui| {
+            combo(ui, "Minimize").selected_text(obj.label()).show_ui(ui, |ui| {
                 ui.selectable_value(&mut obj, Objective::TakeoffWeight, "takeoff weight");
                 ui.selectable_value(&mut obj, Objective::EmptyWeight, "empty weight");
                 ui.selectable_value(&mut obj, Objective::FuelWeight, "fuel weight");
@@ -236,7 +273,7 @@ impl App {
                 ch = true;
             }
             let mut m = self.project.method;
-            egui::ComboBox::from_label("Method").selected_text(m.label()).show_ui(ui, |ui| {
+            combo(ui, "Method").selected_text(m.label()).show_ui(ui, |ui| {
                 for &x in Method::ALL.iter() {
                     ui.selectable_value(&mut m, x, x.label()).on_hover_text(x.citation());
                 }
@@ -260,13 +297,13 @@ impl App {
                 }
             });
             let mut kind = self.project.layout.kind;
-            egui::ComboBox::from_label("Layout").selected_text(kind.label()).show_ui(ui, |ui| {
+            combo(ui, "Layout").selected_text(kind.label()).show_ui(ui, |ui| {
                 for &k in Layout::all() {
                     ui.selectable_value(&mut kind, k, k.label()).on_hover_text(k.description());
                 }
             });
             let mut lift = self.project.layout.lift_system;
-            egui::ComboBox::from_label("Lift system").selected_text(lift.label()).show_ui(ui, |ui| {
+            combo(ui, "Lift system").selected_text(lift.label()).show_ui(ui, |ui| {
                 for &l in Layout::all_lift_systems() {
                     ui.selectable_value(&mut lift, l, l.label()).on_hover_text(l.description());
                 }
@@ -278,7 +315,7 @@ impl App {
             }
             let fam = family(&self.project.weight_model);
             let mut new_fam = fam;
-            egui::ComboBox::from_label("Weight model").selected_text(self.project.weight_model.label()).show_ui(ui, |ui| {
+            combo(ui, "Weight model").selected_text(self.project.weight_model.label()).show_ui(ui, |ui| {
                 ui.selectable_value(&mut new_fam, Family::Simple, "Simple");
                 ui.selectable_value(&mut new_fam, Family::Raymer, "Raymer (Table 3.1)");
                 ui.selectable_value(&mut new_fam, Family::Roskam, "Roskam Part I");
@@ -294,7 +331,7 @@ impl App {
             match &mut self.project.weight_model {
                 WeightModel::Raymer { class, composite, variable_sweep, .. } => {
                     let mut c = *class;
-                    egui::ComboBox::from_label("Raymer class").selected_text(c.label()).show_ui(ui, |ui| {
+                    combo(ui, "Raymer class").selected_text(c.label()).show_ui(ui, |ui| {
                         for &x in RaymerClass::all() {
                             ui.selectable_value(&mut c, x, x.label());
                         }
@@ -306,7 +343,7 @@ impl App {
                 }
                 WeightModel::Roskam { class, .. } => {
                     let mut c = *class;
-                    egui::ComboBox::from_label("Roskam class").selected_text(c.label()).show_ui(ui, |ui| {
+                    combo(ui, "Roskam class").selected_text(c.label()).show_ui(ui, |ui| {
                         for &x in RoskamClass::all() {
                             ui.selectable_value(&mut c, x, x.label());
                         }
@@ -342,137 +379,246 @@ impl App {
             self.dirty = true;
         }
     }
+}
 
-    fn diagram(&self, ui: &mut egui::Ui) {
-        let Some((_, s0)) = self.results.first() else { return };
-        let u = self.units;
-        let k = u.show(Dim::WingLoading, 1.0).0;
-        let (_, unit) = u.show(Dim::WingLoading, 1.0);
-        Plot::new("diagram")
-            .legend(Legend::default().position(egui_plot::Corner::LeftBottom))
-            .x_axis_label(format!("W/S ({unit})"))
-            .y_axis_label(s0.axis_label.clone())
-            .include_y(0.0)
-            .show(ui, |pu| {
-                for (mi, (m, s)) in self.results.iter().enumerate() {
-                    let tag = if mi == 0 { String::new() } else { format!(" [{}]", m.label()) };
-                    for (i, name) in s.constraint_names.iter().enumerate() {
-                        let pts: Vec<[f64; 2]> = s.curve.iter().filter_map(|c| c.per_constraint.get(i).copied().flatten().map(|v| [c.ws * k, v])).collect();
-                        let mut l = Line::new(format!("{name}{tag}"), PlotPoints::from(pts)).color(PALETTE[i % PALETTE.len()]);
-                        if mi > 0 {
-                            l = l.style(LineStyle::dashed_dense());
-                        }
-                        pu.line(l);
-                    }
-                    let env: Vec<[f64; 2]> = s.curve.iter().filter_map(|c| c.required.map(|v| [c.ws * k, v])).collect();
-                    let mut l = Line::new(format!("feasible above{tag}"), PlotPoints::from(env)).width(if mi == 0 { 3.0 } else { 2.0 }).color(if mi == 0 { Color32::from_rgb(40, 160, 70) } else { Color32::from_gray(190) });
-                    if mi > 0 {
-                        l = l.style(LineStyle::dashed_loose());
-                    }
-                    pu.line(l);
-                    let ws_hi = s.curve.last().map_or(f64::MAX, |c| c.ws);
-                    if mi == 0 {
-                        for (name, lim) in s.wing_loading_limits.iter().filter(|(_, l)| *l <= ws_hi * 1.0001) {
-                            pu.vline(VLine::new(name.clone(), lim * k).style(LineStyle::dashed_dense()));
-                        }
-                    }
-                    if let Some(d) = &s.design {
-                        pu.points(Points::new(format!("design point{tag}"), vec![[d.ws * k, d.loading]]).radius(if mi == 0 { 7.0_f32 } else { 5.0_f32 }).color(if mi == 0 { Color32::from_rgb(255, 220, 0) } else { Color32::LIGHT_GRAY }));
-                    }
-                }
-            });
+
+impl App {
+    fn goto(&mut self, t: Tab, now: f64) {
+        if t != self.tab {
+            self.tab = t;
+            self.tab_since = now;
+        }
     }
 
-    fn buildup(&self, ui: &mut egui::Ui) {
-        let u = self.units;
-        let Some((_, s)) = self.results.first() else { return };
-        for n in &s.notes {
-            ui.colored_label(Color32::from_rgb(230, 170, 60), n);
-        }
-        let Some(d) = &s.design else {
-            ui.label("No feasible design point. Relax a constraint or widen the sweep.");
-            return;
-        };
-        egui::Grid::new("dp").striped(true).show(ui, |ui| {
-            let mut row = |a: &str, b: String| {
-                ui.label(a);
-                ui.label(b);
-                ui.end_row();
-            };
-            row(&format!("Minimum {}", s.objective_label), u.fmt(Dim::Mass, d.objective));
-            row("Wing loading", u.fmt(Dim::WingLoading, d.ws));
-            row(&s.axis_label, format!("{:.3}", d.loading));
-            row("Wing area", u.fmt(Dim::Area, d.wing_area));
-            row("Active", d.active.join(", "));
-            row("Payload", u.fmt(Dim::Mass, d.sized.payload));
-            row("Fuel", u.fmt(Dim::Mass, d.sized.fuel));
-            row("Wing", u.fmt(Dim::Mass, d.sized.wing));
-            row("Engines", u.fmt(Dim::Mass, d.sized.engine));
-            row("Other empty", u.fmt(Dim::Mass, d.sized.fixed));
-            if d.sized.lift_system > 0.0 {
-                row("Lift system", u.fmt(Dim::Mass, d.sized.lift_system));
-            }
+    fn set_dark(&mut self, ctx: &egui::Context, dark: bool) {
+        self.dark = dark;
+        theme::apply(ctx, dark);
+        theme::save_pref(dark);
+    }
+
+    fn top_bar(&mut self, ctx: &egui::Context) {
+        let p = theme::pal(ctx);
+        let frame = egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, p.border));
+        egui::TopBottomPanel::top("top").exact_height(46.0).show_separator_line(false).frame(frame).show(ctx, |ui| {
+            ui.horizontal_centered(|ui| {
+                if theme::icon_button(ui, "menu", "Show or hide the sidebar", |pt, r, c, _| theme::paint_menu(pt, r, c)).clicked() {
+                    self.sidebar_open = !self.sidebar_open;
+                }
+                // Logo: accent tile with a constraint-curve glyph.
+                let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+                ui.painter().rect_filled(r, CornerRadius::same(6), p.accent);
+                let g = r.shrink(5.0);
+                let pts: Vec<Pos2> = (0..=10)
+                    .map(|i| {
+                        let t = i as f32 / 10.0;
+                        Pos2::new(g.left() + t * g.width(), g.bottom() - g.height() * (0.15 + 0.85 * (1.0 - t).powi(2)))
+                    })
+                    .collect();
+                ui.painter().add(egui::Shape::line(pts, Stroke::new(1.8_f32, Color32::WHITE)));
+                ui.label(RichText::new("Aircraft Constraint Designer").strong().size(15.0));
+                ui.add_space(6.0);
+                ui.label(RichText::new(&self.project.name).color(p.dim));
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let guide = egui::Button::new(RichText::new("? Guide").strong()).corner_radius(CornerRadius::same(14)).min_size(vec2(0.0, 26.0));
+                    if ui.add(guide).on_hover_text("Open the searchable guide").clicked() {
+                        self.help.open = !self.help.open;
+                    }
+                    let dark = self.dark;
+                    let tip = if dark { "Switch to the light theme" } else { "Switch to the dark theme" };
+                    if theme::icon_button(ui, "theme", tip, |pt, r, c, bg| theme::paint_theme(pt, r, c, bg, dark)).clicked() {
+                        self.set_dark(ctx, !dark);
+                    }
+                });
+            });
         });
-        ui.separator();
-        ui.label("Constraint margins at the design point");
-        for (n, v) in &d.per_constraint {
-            match v {
-                Some(v) => ui.label(format!("{n}: needs {v:.3} ({:+.1}% margin)", 100.0 * (d.loading - v) / d.loading)),
-                None => ui.label(format!("{n}: unreachable")),
-            };
+    }
+
+    /// Tab strip with an animated selection underline. Returns the clicked tab and the strip's rect.
+    fn tab_strip(&mut self, ctx: &egui::Context) -> (Option<Tab>, Rect) {
+        let p = theme::pal(ctx);
+        let frame = egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin::symmetric(10, 0)).stroke(Stroke::new(1.0_f32, p.border));
+        let mut clicked = None;
+        let out = egui::TopBottomPanel::top("tabs").exact_height(36.0).show_separator_line(false).frame(frame).show(ctx, |ui| {
+            let mut sel = Rect::NOTHING;
+            egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    for (t, label) in Tab::ALL {
+                        let selected = t == self.tab;
+                        let font = egui::FontId::proportional(13.5);
+                        let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), p.text);
+                        let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 26.0, 36.0), Sense::click());
+                        let h = ctx.animate_bool_with_time(Id::new(("tab-h", label)), resp.hovered() && !selected, 0.12);
+                        let bg = rect.shrink2(vec2(0.0, 5.0));
+                        ui.painter().rect_filled(bg, CornerRadius::same(6), p.card_hover.gamma_multiply(h));
+                        let col = if selected { p.text } else { p.dim.lerp_to_gamma(p.text, h) };
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, font, col);
+                        if selected {
+                            sel = rect;
+                        }
+                        if resp.clicked() {
+                            clicked = Some(t);
+                        }
+                    }
+                });
+                // Underline glides between tabs (animated edges, no layout change).
+                let l = ctx.animate_value_with_time(Id::new("ul-l"), sel.left() + 8.0, 0.16);
+                let r = ctx.animate_value_with_time(Id::new("ul-r"), sel.right() - 8.0, 0.16);
+                let y = sel.bottom() - 1.0;
+                ui.painter().rect_filled(Rect::from_min_max(Pos2::new(l, y - 2.5), Pos2::new(r.max(l + 1.0), y)), CornerRadius::same(2), p.accent);
+            });
+        });
+        (clicked, out.response.rect)
+    }
+
+    fn status_bar(&mut self, ctx: &egui::Context, busy: bool) {
+        let p = theme::pal(ctx);
+        let frame = egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, p.border));
+        egui::TopBottomPanel::bottom("status").exact_height(26.0).show_separator_line(false).frame(frame).show(ctx, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.label(RichText::new(&self.status).small().color(p.dim));
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+                    let state = if self.solving { "solving".to_string() } else { format!("solved in {:.1} ms", self.last_solve_ms) };
+                    ui.label(RichText::new(format!("{state} · {threads} threads")).small().color(p.dim));
+                    if ctx.animate_bool_with_time(Id::new("busy-ind"), busy, 0.15) > 0.01 {
+                        ui.add(egui::Spinner::new().size(12.0).color(p.accent));
+                    }
+                });
+            });
+        });
+    }
+
+    /// Thin indeterminate bar along the top of the tab strip while a slow solve runs.
+    fn busy_line(&self, ctx: &egui::Context, strip: Rect, busy: bool) {
+        let a = ctx.animate_bool_with_time(Id::new("busy-line"), busy, 0.2);
+        if a <= 0.01 {
+            return;
         }
-        if self.results.len() > 1 {
-            ui.separator();
-            ui.label("Methods compared");
-            for (m, s) in &self.results {
-                match &s.design {
-                    Some(d) => ui.label(format!("{}: {} at W/S {}, {} {:.3}", m.label(), u.fmt(Dim::Mass, d.objective), u.fmt(Dim::WingLoading, d.ws), s.axis_label, d.loading)),
-                    None => ui.label(format!("{}: no feasible design", m.label())),
-                };
-            }
+        let p = theme::pal(ctx);
+        let t = ctx.input(|i| i.time);
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::new("busy-layer")));
+        let w = strip.width();
+        let seg = w * 0.28;
+        let x = strip.left() + ((t * 0.9) % 1.0) as f32 * (w + seg) - seg;
+        let r = Rect::from_min_max(Pos2::new(x.max(strip.left()), strip.top()), Pos2::new((x + seg).min(strip.right()), strip.top() + 2.0));
+        painter.rect_filled(r, 0.0, p.accent.gamma_multiply(a));
+        ctx.request_repaint();
+    }
+
+    fn sidebar(&mut self, ctx: &egui::Context) {
+        let p = theme::pal(ctx);
+        let w = ctx.animate_value_with_time(Id::new("sidebar-w"), if self.sidebar_open { SIDEBAR_W } else { 0.0 }, 0.18);
+        if w < 2.0 {
+            return;
         }
+        let frame = egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin { left: 8, right: 0, top: 8, bottom: 0 }).stroke(Stroke::new(1.0_f32, p.border));
+        egui::SidePanel::left("controls").exact_width(w).resizable(false).show_separator_line(false).frame(frame).show(ctx, |ui| {
+            // Lay the content out at its full width and let the panel clip it while it slides.
+            let full = Rect::from_min_size(ui.max_rect().min, vec2(SIDEBAR_W - 8.0, ui.max_rect().height()));
+            let mut child = ui.new_child(UiBuilder::new().max_rect(full).layout(egui::Layout::top_down(Align::Min)));
+            child.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
+            child.set_opacity((w / SIDEBAR_W).clamp(0.0, 1.0));
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut child, |ui| {
+                ui.set_max_width(SIDEBAR_W - 26.0);
+                self.controls(ui);
+                ui.add_space(12.0);
+            });
+        });
     }
 }
 
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        let c = theme::palette(self.dark).bg;
+        egui::Rgba::from(c).to_array()
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some((t0, n)) = &mut self.fps {
+            *n += 1;
+            let dt = t0.elapsed().as_secs_f64();
+            if dt >= 1.0 {
+                eprintln!("ACD_UI_FPS: {n} frames in {dt:.2} s = {:.1} fps", *n as f64 / dt);
+                *t0 = std::time::Instant::now();
+                *n = 0;
+            }
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        let now = ctx.input(|i| i.time);
         self.poll_worker();
         if self.dirty {
             self.request_solve();
         }
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(&self.status);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-                    let state = if self.solving { "solving…".to_string() } else { format!("solved in {:.1} ms", self.last_solve_ms) };
-                    ui.label(format!("{state} · {threads} threads"));
-                });
-            });
-        });
-        egui::SidePanel::left("controls").min_width(300.0).show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| self.controls(ui));
-        });
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (t, label) in Tab::ALL {
-                    ui.selectable_value(&mut self.tab, t, label);
-                }
-            });
-            ui.separator();
-            if self.results.is_empty() {
-                ui.label("Solving…");
+        // Only show the busy indicators for solves that take noticeable time, so fast ones do not flicker.
+        let busy = self.solve_started.is_some_and(|t| t.elapsed().as_millis() > 120);
+        if self.solving && !busy {
+            ctx.request_repaint_after(std::time::Duration::from_millis(130));
+        }
+        help::show_guide(ctx, &mut self.help);
+        self.top_bar(ctx);
+        let (clicked, strip) = self.tab_strip(ctx);
+        if let Some(t) = clicked {
+            self.goto(t, now);
+        }
+        self.busy_line(ctx, strip, busy);
+        self.status_bar(ctx, busy);
+        self.sidebar(ctx);
+
+        let p = theme::pal(ctx);
+        let mut jump = None;
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(p.bg).inner_margin(egui::Margin::same(14))).show(ctx, |ui| {
+            // Quick fade-in on tab change; opacity only, so nothing moves.
+            let k = ((now - self.tab_since) / TAB_FADE_S).clamp(0.0, 1.0);
+            if k < 1.0 {
+                ui.set_opacity((0.25 + 0.75 * theme::ease_out_cubic(k)) as f32);
+                ctx.request_repaint();
+            }
+            if self.results.is_empty() && self.tab != Tab::Overview {
+                let w = ui.available_width();
+                theme::skeleton(ui, vec2(w, 40.0));
+                theme::skeleton(ui, vec2(w, (ui.available_height() - 20.0).max(80.0)));
                 return;
             }
             match self.tab {
-                Tab::Diagram => self.diagram(ui),
+                Tab::Overview => {
+                    let c = Ctx {
+                        project: &self.project,
+                        solution: self.results.first().map(|r| &r.1),
+                        results: &self.results,
+                        units: self.units,
+                        egui: ctx,
+                        solve_ms: self.last_solve_ms,
+                        solving: self.solving,
+                    };
+                    jump = tab_overview::show(&mut self.overview, ui, &c).map(|r| match r {
+                        tab_overview::TabRequest::Diagram => Tab::Diagram,
+                        tab_overview::TabRequest::Surface => Tab::Surface,
+                        tab_overview::TabRequest::Buildup => Tab::Buildup,
+                    });
+                }
+                Tab::Editor => {
+                    if tab_editor::show(&mut self.editor, ui, &mut self.project, self.units) {
+                        self.dirty = true;
+                    }
+                }
+                Tab::Diagram => tab_diagram::diagram(ui, &self.results, self.units),
                 Tab::Surface => {
+                    theme::caption(ui, "Height and colour show the objective over wing loading and thrust or power loading; only feasible designs are drawn. Drag to rotate, scroll to zoom.", "surface.reading");
                     let s = &self.results[0].1;
                     surface3d::show(ui, s, self.units, &mut self.view, &mut self.surface_pick);
                 }
-                Tab::Buildup => self.buildup(ui),
+                Tab::Buildup => tab_diagram::buildup(ui, &self.results, self.units),
                 _ => {
-                    let c = Ctx { project: &self.project, solution: self.results.first().map(|r| &r.1), results: &self.results, units: self.units, egui: ctx };
+                    let c = Ctx {
+                        project: &self.project,
+                        solution: self.results.first().map(|r| &r.1),
+                        results: &self.results,
+                        units: self.units,
+                        egui: ctx,
+                        solve_ms: self.last_solve_ms,
+                        solving: self.solving,
+                    };
                     match self.tab {
                         Tab::Pareto => tab_pareto::show(&mut self.pareto, ui, &c),
                         Tab::Optimizer => tab_mdo::show(&mut self.mdo, ui, &c),
@@ -483,12 +629,19 @@ impl eframe::App for App {
                 }
             }
         });
+        if let Some(t) = jump {
+            self.goto(t, now);
+        }
     }
 }
 
 fn main() -> eframe::Result {
+    let size = std::env::var("ACD_UI_SIZE")
+        .ok()
+        .and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?])))
+        .unwrap_or([1360.0, 820.0]);
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1360.0, 820.0]).with_title("Aircraft Constraint Designer"),
+        viewport: egui::ViewportBuilder::default().with_inner_size(size).with_min_inner_size([900.0, 600.0]).with_title("Aircraft Constraint Designer"),
         ..Default::default()
     };
     eframe::run_native("acd-ui", opts, Box::new(|cc| Ok(Box::new(App::new(cc)))))
