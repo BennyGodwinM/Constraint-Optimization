@@ -116,6 +116,31 @@
    "payload": 20000.0,
    "wing_mass_per_area": 55.0
   },
+  "mdo": {
+   "multistart": 8,
+   "objective": "takeoff_weight",
+   "optimizer": "SLSQP",
+   "parametric": [
+    {
+     "param": "constraints.0.distance",
+     "values": [
+      "3000 ft",
+      "3500 ft",
+      "4000 ft",
+      "4500 ft",
+      "5500 ft",
+      "6500 ft"
+     ]
+    }
+   ],
+   "pareto": {
+    "objectives": [
+     "takeoff_weight",
+     "installed"
+    ],
+    "points": 9
+   }
+  },
   "method": "mattingly",
   "mission": [
    {

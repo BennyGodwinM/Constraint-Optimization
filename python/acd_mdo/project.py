@@ -142,7 +142,7 @@ TOP_LEVEL = {
     "aero_buildup",
     "component_weights",
 }
-METHODS = ("mattingly", "torenbeek", "loftin", "raymer", "nicolai")
+METHODS = ("mattingly", "torenbeek", "loftin", "raymer", "nicolai", "roskam")
 STALL_CONFIGS = ("clean", "takeoff", "landing")
 LANDING_MODELS = ("simple", "mattingly")
 

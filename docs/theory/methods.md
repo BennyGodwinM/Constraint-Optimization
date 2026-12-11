@@ -22,11 +22,10 @@ equation for those too.
 | Loftin / Scholz | takeoff (Eq. 5.10), landing (Eqs. 5.5, 5.6) | {bdg-success}`implemented` (jets) |
 | Raymer | takeoff by the takeoff parameter (Ch. 5, Fig. 5.4 digitised, Eqs. 5.8/5.9), landing (Eq. 5.11) | {bdg-success}`implemented` (takeoff line fits are about 5 to 10 % accurate) |
 | Nicolai and Carichner | takeoff (Ch. 6, Eq. 6.3), landing (Eq. 6.5) | {bdg-success}`implemented` (jets; propellers use the master equation) |
-| Roskam Part I constraint set | | {bdg-warning}`planned` |
+| Roskam Part I | takeoff (FAR 23 props Eqs. 3.2 to 3.6, FAR 25 jets Eq. 3.8), landing (Eqs. 3.14, 3.16) | {bdg-success}`implemented` (climb, cruise and military ground run use the master equation) |
 
-Raymer and Nicolai & Carichner were implemented from their book text (equations checked on the rendered pages,
-with the page offsets noted in the code). Roskam Part I is in the project's reference list but its constraint
-set is not implemented yet; no coefficient is written from memory.
+Raymer, Nicolai & Carichner and Roskam Part I were implemented from their book text (equations checked on the
+rendered pages, with the page offsets noted in the code); no coefficient is written from memory.
 
 ## Mattingly, Heiser and Pratt: *Aircraft Engine Design* {bdg-success}`implemented`
 

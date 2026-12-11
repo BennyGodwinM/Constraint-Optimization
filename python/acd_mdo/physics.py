@@ -243,6 +243,10 @@ def _evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", la
         ev = _nicolai(c, aero, prop, ws)
         if ev is not None:
             return ev
+    elif method == "roskam":
+        ev = _roskam(c, aero, prop, ws)
+        if ev is not None:
+            return ev
     elif method != "mattingly":
         raise ValueError(f"unknown method {method}")
     return _mattingly(c, aero, prop, ws)
@@ -593,6 +597,44 @@ def _nicolai(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
             room = 0.0 * room + floor_room
         ev.required = 20.9 * x / room
         return ev
+    return None
+
+
+# Roskam, Airplane Design Part I, ch. 3 (acd-core methods/roskam.rs).
+ROSKAM_TOG = (4.9, 0.009)  # Eq. (3.4): s_TOG = 4.9 TOP23 + 0.009 TOP23^2
+ROSKAM_TO_OVER_TOG = 1.66  # Eq. (3.5)
+ROSKAM_TOFL_PER_TOP25 = 37.5  # Eq. (3.8)
+ROSKAM_LANDING_K_FAR23 = 0.5136  # Eq. (3.14), ft and kt
+ROSKAM_LANDING_K_FAR25 = 0.3 * 1.3 * 1.3  # Eq. (3.16) with V_A = 1.3 V_sL
+_MS_PER_KT = 0.514_444_4
+
+
+def _roskam(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
+    t = c["type"]
+    if t == "landing_roll":
+        # FAR 23 (props, Eq. 3.14) or FAR 25 (jets, Eq. 3.16): stall speed from the distance, then Eq. (3.1).
+        if c["distance"] <= 0.0:
+            return ConstraintEval("max_ws", float("nan"), impossible=True)
+        k = ROSKAM_LANDING_K_FAR23 if is_propeller(prop) else ROSKAM_LANDING_K_FAR25
+        vs = np.sqrt(c["distance"] * _FT / k) * _MS_PER_KT
+        rho = _atm(c, c["altitude"]).density
+        return ConstraintEval("max_ws", 0.5 * rho * vs**2 * aero["cl_max_landing"] / c["beta"])
+    if t == "takeoff_roll":
+        sigma = _atm(c, c["altitude"]).sigma
+        s_ft = c["distance"] * _FT
+        ws_psf = c["beta"] * ws * _PSF_PER_PA
+        if is_propeller(prop):
+            # Eqs. (3.4)/(3.6) solved for TOP23, then Eq. (3.2) for P/W.
+            k = ROSKAM_TO_OVER_TOG if c.get("obstacle_height") is not None else 1.0
+            a, b = ROSKAM_TOG[0] * k, ROSKAM_TOG[1] * k
+            top = (-a + np.sqrt(a * a + 4.0 * b * s_ft)) / (2.0 * b)
+            if _re(top) <= 0.0:
+                return ConstraintEval("loading", float("nan"), impossible=True)
+            return ConstraintEval("loading", ws_psf / (top * sigma * aero["cl_max_takeoff"]) * _WPN_PER_HP_LB)
+        top25 = s_ft / ROSKAM_TOFL_PER_TOP25
+        if _re(top25) <= 0.0:
+            return ConstraintEval("loading", float("nan"), impossible=True)
+        return ConstraintEval("loading", ws_psf / (top25 * sigma * aero["cl_max_takeoff"]))
     return None
 
 

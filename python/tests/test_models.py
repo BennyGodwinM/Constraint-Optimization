@@ -233,3 +233,35 @@ def test_jet_engine_cost_follows_raymer_eq_18_8():
     assert c["engine_unit"] == pytest.approx(book, rel=6e-3)  # the book's mks constants are rounded
     fps = 3112.0 * (0.043 * 60000.0 / 4.4482216152605 + 243.25 * 1.8 + 0.969 * 1500.0 * 1.8 - 2228.0)
     assert c["engine_unit"] == pytest.approx(fps, rel=1e-6)
+
+
+def test_roskam_method_matches_the_book_worked_examples(fighter, turboprop):
+    from acd_mdo import physics as ph
+
+    aero = {**ph.effective_aero(fighter), "cl_max_takeoff": 1.2, "cl_max_landing": 2.0}
+    ft = 3.2808399
+    # Sec. 3.2.4: FAR 25 field length 5000 ft at sigma 0.786, W/S 40 psf, CL 1.2 -> T/W 0.32.
+    jet = fighter["propulsion"]
+    ws40 = 40.0 * 47.880258
+    to = {"type": "takeoff_roll", "altitude": 2438.4, "distance": 5000.0 / ft, "beta": 1.0}
+    sigma = ph.isa(2438.4).sigma
+    tw = ph.evaluate(to, aero, jet, ws40 * 0.786 / sigma, "roskam").required
+    assert tw == pytest.approx(0.32, abs=0.005)
+    # Eq. (3.16): a 5000 ft landing field needs V_sL = 99.3 kt.
+    land = {"type": "landing_roll", "altitude": 0.0, "distance": 5000.0 / ft, "beta": 1.0}
+    w = ph.evaluate(land, aero, jet, 1.0, "roskam").required
+    vs_kt = np.sqrt(w / (0.5 * ph.isa(0.0).density * 2.0)) / 0.5144444
+    assert vs_kt == pytest.approx(99.3, abs=0.1)
+    # Sec. 3.2.2 (FAR 23): s_TO = 1500 ft at sigma 0.8616 gives TOP23 = 145.6; W/S 30 psf, CL 1.2 -> W/P = 5.0 lb/hp.
+    p, _ = turboprop
+    prop = p["propulsion"]
+    to23 = {"type": "takeoff_roll", "altitude": 1524.0, "distance": 1500.0 / ft, "beta": 1.0, "obstacle_height": 15.24}
+    sig = ph.isa(1524.0).sigma
+    pw = ph.evaluate(to23, aero, prop, 30.0 * 47.880258 * 0.8616 / sig, "roskam").required
+    assert (745.69987 / 4.448222) / pw == pytest.approx(5.0, abs=0.1)
+    assert ph.evaluate({**to, "distance": 0.0}, aero, jet, ws40, "roskam").impossible
+
+
+def test_roskam_method_optimises_a_project(fighter):
+    r = run({**fighter, "method": "roskam"}, {})
+    assert r["status"] == "optimal" and r["model"]["method"] == "roskam"

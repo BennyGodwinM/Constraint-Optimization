@@ -93,6 +93,31 @@
    "payload": 1800.0,
    "wing_mass_per_area": 32.0
   },
+  "mdo": {
+   "design_variables": [
+    {
+     "lower": 1.0,
+     "param": "geometry.aspect_ratio",
+     "upper": 8.0
+    },
+    {
+     "lower": 0.0,
+     "param": "geometry.sweep",
+     "upper": 55.0
+    },
+    {
+     "lower": 0.04,
+     "param": "geometry.thickness",
+     "upper": 0.12
+    }
+   ],
+   "geometry": {
+    "ar_exponent": 0.785,
+    "aspect_ratio": 3.5,
+    "sweep": 35.0,
+    "thickness": 0.06
+   }
+  },
   "method": "mattingly",
   "mission": [
    {

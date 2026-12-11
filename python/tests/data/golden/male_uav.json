@@ -82,6 +82,28 @@
    "payload": 250.0,
    "wing_mass_per_area": 14.0
   },
+  "mdo": {
+   "multistart": 8,
+   "objective": "takeoff_weight",
+   "parametric": [
+    {
+     "param": "mission.2.endurance",
+     "values": [
+      "12 h",
+      "18 h",
+      "24 h",
+      "30 h",
+      "36 h"
+     ]
+    },
+    {
+     "lower": 0.018,
+     "param": "aero.k1",
+     "points": 5,
+     "upper": 0.03
+    }
+   ]
+  },
   "method": "mattingly",
   "mission": [
    {
