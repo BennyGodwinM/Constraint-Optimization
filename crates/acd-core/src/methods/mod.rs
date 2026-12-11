@@ -67,7 +67,11 @@ pub fn evaluate(method: Method, c: &Constraint, aero: &Aero, prop: &Propulsion, 
         Method::Raymer => raymer::evaluate(c, aero, prop, ws),
         Method::Nicolai => nicolai::evaluate(c, aero, prop, ws),
     };
-    over.unwrap_or_else(|| c.evaluate(aero, prop, ws))
+    match over.unwrap_or_else(|| c.evaluate(aero, prop, ws)) {
+        // Less available thrust (part throttle or an engine out) raises the required sea-level loading.
+        Limit::Loading(l) => Limit::Loading(l / c.thrust_available_factor()),
+        other => other,
+    }
 }
 
 /// Method-aware version of [`crate::constraints::max_wing_loading`].

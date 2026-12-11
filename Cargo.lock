@@ -76,6 +76,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "acd-requirements"
+version = "0.1.1"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+ "toml",
+]
+
+[[package]]
 name = "acd-tools"
 version = "0.1.1"
 dependencies = [

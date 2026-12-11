@@ -194,6 +194,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Some(Limit::Loading(a)) = evaluate(&mk(1800.0), &aero, &prop, 6000.0) else { panic!() };
         let Some(Limit::Loading(b)) = evaluate(&mk(2600.0), &aero, &prop, 6000.0) else { panic!() };

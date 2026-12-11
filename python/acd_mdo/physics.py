@@ -201,7 +201,23 @@ def _finish(prop, beta, a, m, v, t_w, ev: ConstraintEval, track_lapse: bool = Fa
     return ev
 
 
+def thrust_available_factor(c: dict) -> float:
+    """``Constraint::thrust_available_factor``: part-throttle factor times (n - 1) / n with one engine out."""
+    n = c.get("engines_total")
+    oei = (n - 1) / n if n is not None and n >= 2 else 1.0
+    return c.get("thrust_factor", 1.0) * oei
+
+
 def evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", layout: dict | None = None) -> ConstraintEval:
+    """Evaluate ``c`` (see ``_evaluate``) and apply the constraint's available-thrust factor to loading results."""
+    ev = _evaluate(c, aero, prop, ws, method, layout)
+    f = thrust_available_factor(c)
+    if f != 1.0 and ev.kind == "loading" and not ev.impossible:
+        ev.required = ev.required / f
+    return ev
+
+
+def _evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", layout: dict | None = None) -> ConstraintEval:
     """Evaluate constraint ``c`` at takeoff wing loading ``ws`` (N/m2) under ``method``.
 
     Mirrors ``acd_core::methods::evaluate``: Torenbeek and Loftin override only the takeoff and

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub const WING_TC_EXPONENT: f64 = -0.4;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Inputs {
     /// Flight design gross weight `Wdg` (lb) and ultimate load factor `Nz`.
     pub w_dg: f64,

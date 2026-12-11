@@ -1,0 +1,58 @@
+# MIL-STD-3013 (2003) Table II: coefficient of friction by runway condition.
+schema = 1
+
+[[rule]]
+id = "friction.rolling_braking"
+topic = "friction"
+title = "Runway friction coefficients (default values)"
+statement = "Unbraked rolling coefficient of friction on a dry hard surface: 0.025 for bias-ply tires, 0.015 for radial tires. Braked: 0.30 without anti-skid, 0.38 with anti-skid; the maximum braking coefficient with anti-skid is 0.33 for brakes designed to a 10 ft/s2 deceleration capability. Flight-test values may replace these with the procuring activity's concurrence."
+basis = "spec"
+values = { mu_rolling_bias_ply = 0.025, mu_rolling_radial = 0.015, mu_braking_no_antiskid = 0.3, mu_braking_antiskid = 0.38, mu_braking_antiskid_brake_limited = 0.33 }
+source = [
+  { doc = "mil-std-3013", para = "3.2.14", quote = "The unbraked rolling coefficient of friction for a dry, hard surface for bias-ply tires is 0.025", pdf_page = 31 },
+  { doc = "mil-std-3013", para = "3.2.14", quote = "The total braking coefficient of friction for a dry, hard surface without the use of anti-skid is 0.30", pdf_page = 31 },
+]
+
+[[rule]]
+id = "friction.runway.dry"
+topic = "friction"
+title = "Runway friction, dry hard surface (Table II)"
+statement = "Design friction coefficients for a hard-surfaced runway with runway condition rating 23: rolling unbraked 0.025, braked 0.30, braked with anti-skid 0.38."
+basis = "spec"
+values = { rcr = 23, mu_rolling = 0.025, mu_braked = 0.3, mu_braked_antiskid = 0.38 }
+source = [
+  { doc = "mil-std-3013", para = "3.2.14.1", quote = "Dry 23 .025* .30 .38**", pdf_page = 31 },
+]
+
+[[rule]]
+id = "friction.runway.wet"
+topic = "friction"
+title = "Runway friction, wet hard surface (Table II)"
+statement = "Design friction coefficients for a hard-surfaced runway with runway condition rating 15: rolling unbraked 0.050, braked 0.20, braked with anti-skid 0.25."
+basis = "spec"
+values = { rcr = 15, mu_rolling = 0.05, mu_braked = 0.2, mu_braked_antiskid = 0.25 }
+source = [
+  { doc = "mil-std-3013", para = "3.2.14.1", quote = "Wet 15 .050 .20 .25", pdf_page = 31 },
+]
+
+[[rule]]
+id = "friction.runway.wet_snow"
+topic = "friction"
+title = "Runway friction, wet snow hard surface (Table II)"
+statement = "Design friction coefficients for a hard-surfaced runway with runway condition rating 11: rolling unbraked 0.090, braked 0.14, braked with anti-skid 0.18."
+basis = "spec"
+values = { rcr = 11, mu_rolling = 0.09, mu_braked = 0.14, mu_braked_antiskid = 0.18 }
+source = [
+  { doc = "mil-std-3013", para = "3.2.14.1", quote = "Wet Snow 11 .090 .14 .18", pdf_page = 31 },
+]
+
+[[rule]]
+id = "friction.runway.wet_ice"
+topic = "friction"
+title = "Runway friction, wet ice hard surface (Table II)"
+statement = "Design friction coefficients for a hard-surfaced runway with runway condition rating 7: rolling unbraked 0.050, braked 0.09, braked with anti-skid 0.12."
+basis = "spec"
+values = { rcr = 7, mu_rolling = 0.05, mu_braked = 0.09, mu_braked_antiskid = 0.12 }
+source = [
+  { doc = "mil-std-3013", para = "3.2.14.1", quote = "Wet Ice 7 .050 .09 .12", pdf_page = 31 },
+]
