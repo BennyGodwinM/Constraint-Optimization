@@ -37,6 +37,7 @@ from scipy.optimize import nnls
 from scipy.stats import qmc
 
 from . import physics as ph
+from . import progress
 from .model import (
     OBJ_SOURCE,
     SizingGroup,
@@ -640,11 +641,23 @@ def workers_for(o: dict, n_jobs: int) -> int:
 def run_jobs(jobs: list[dict], o: dict) -> list[dict]:
     """Run jobs in a process pool (or serially when that is faster), preserving order."""
     n = workers_for(o, len(jobs))
+    out = []
     if n <= 1 or len(jobs) < 2:
-        return [_job(j) for j in jobs]
+        for j in jobs:
+            out.append(_job(j))
+            progress.job_done(len(out), len(jobs))
+        return out
     ctx = mp.get_context("spawn")  # same behaviour on Windows, macOS and Linux
-    with ProcessPoolExecutor(max_workers=n, mp_context=ctx) as pool:
-        return list(pool.map(_job, jobs, chunksize=max(1, len(jobs) // (4 * n))))
+    pool = ProcessPoolExecutor(max_workers=n, mp_context=ctx)
+    try:
+        for r in pool.map(_job, jobs, chunksize=1 if progress.enabled() else max(1, len(jobs) // (4 * n))):
+            out.append(r)
+            progress.job_done(len(out), len(jobs))
+    except BaseException:
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    pool.shutdown()
+    return out
 
 
 def multistart(p, o, prob, start, best) -> dict:
@@ -771,13 +784,19 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
     if raw_options and raw_options.get("geometry") is not None:
         p = {**p, "geometry": normalise_geometry(raw_options["geometry"])}
     o = resolve_options(p, raw_options or {})
+    progress.set_total(2 + bool(o["multistart"] > 0) + bool(o["check_totals"]) + bool(o["parametric"]) + bool(o["pareto"]))
+    progress.stage("optimize")
     start = starting_point(p, o)
     prob = build(p, o, start)
     sol = _solve_robust(prob, p)
     best = {"objective": _val(prob, "objective")}
+    if o["multistart"] > 0:
+        progress.stage("multistart")
     ms = multistart(p, o, prob, start, best) if o["multistart"] > 0 else None
     viol = max_violation(prob, p)
     design = design_point(prob, p, o)
+    progress.emit("design", ws=design["ws"], loading=design["loading"], w0=design["w0"], status="feasible" if viol < 1e-6 else "infeasible")
+    progress.stage("analysis")
     analysis = analyse(p, o, prob, start)
     result = {
         "engine": {"name": "acd-mdo", "openmdao": openmdao.__version__, "numpy": np.__version__, "scipy": scipy.__version__},
@@ -805,10 +824,13 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
     if ms:
         result["multistart"] = ms
     if o["check_totals"]:
+        progress.stage("derivative check")
         result["derivative_check"] = derivative_check(prob, p)
     if o["parametric"]:
+        progress.stage("parametric study")
         result["parametric"] = parametric(p, o, prob, start)
     if o["pareto"]:
+        progress.stage("pareto front")
         result["pareto"] = {"objectives": o["pareto"]["objectives"], "points": pareto(p, o, start)}
     ref = compare_reference(p, design, reference)
     if ref is not None:

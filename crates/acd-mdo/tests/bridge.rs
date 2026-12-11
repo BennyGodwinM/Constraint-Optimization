@@ -3,8 +3,8 @@
 //! They need Python with the engine requirements installed. Without them the tests print a
 //! note and pass, unless `ACD_REQUIRE_ENGINE=1` (set in CI), which makes a missing engine fail.
 
-use acd_mdo::{doctor, options_from_toml, run, EngineConfig};
 use acd_core::{solve, Project};
+use acd_mdo::{doctor, options_from_toml, run, EngineConfig};
 
 const FIGHTER: &str = include_str!("../../../examples/fighter.toml");
 const TURBOPROP: &str = include_str!("../../../examples/turboprop_trainer.toml");
@@ -38,15 +38,29 @@ fn openmdao_matches_rust_optimum_for_both_examples() {
         let r = run(&p, opts, Some(&s), None, None, &EngineConfig::default()).unwrap();
         assert_eq!(r["status"], "optimal", "{}", r["summary_text"]);
         let w0 = r["design"]["w0"].as_f64().unwrap();
-        assert!((w0 - d.sized.w0).abs() / d.sized.w0 < 1e-6, "OpenMDAO {w0} vs Rust {}", d.sized.w0);
+        assert!(
+            (w0 - d.sized.w0).abs() / d.sized.w0 < 1e-6,
+            "OpenMDAO {w0} vs Rust {}",
+            d.sized.w0
+        );
         let ws = r["design"]["ws"].as_f64().unwrap();
         assert!((ws - d.ws).abs() / d.ws < 1e-4);
-        let parity = r["reference"]["physics_parity"]["objective_rel_diff"].as_f64().unwrap();
-        assert!(parity < 1e-12, "physics differ between Rust and Python: {parity}");
+        let parity = r["reference"]["physics_parity"]["objective_rel_diff"]
+            .as_f64()
+            .unwrap();
+        assert!(
+            parity < 1e-12,
+            "physics differ between Rust and Python: {parity}"
+        );
         assert_eq!(r["derivative_check"]["ok"], true);
         // Every constraint the Rust engine calls active must also be active in OpenMDAO.
         for name in &d.active {
-            let c = r["constraints"].as_array().unwrap().iter().find(|c| c["name"] == name.as_str()).unwrap();
+            let c = r["constraints"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["name"] == name.as_str())
+                .unwrap();
             assert_eq!(c["active"], true, "{name}");
         }
     }
@@ -60,10 +74,24 @@ fn mdo_table_drives_studies_and_outputs_are_written() {
     let p = Project::from_toml(TURBOPROP).unwrap();
     let opts = options_from_toml(TURBOPROP).unwrap();
     let dir = std::env::temp_dir().join(format!("acd-mdo-test-{}", std::process::id()));
-    let r = run(&p, opts, None, Some(&dir), Some("si"), &EngineConfig::default()).unwrap();
+    let r = run(
+        &p,
+        opts,
+        None,
+        Some(&dir),
+        Some("si"),
+        &EngineConfig::default(),
+    )
+    .unwrap();
     assert!(r["pareto"]["points"].as_array().unwrap().len() >= 5);
     assert_eq!(r["parametric"].as_array().unwrap().len(), 2);
-    for f in ["mdo.json", "mdo_report.html", "mdo_pareto.csv", "mdo_parametric.csv", "mdo_sensitivities.csv"] {
+    for f in [
+        "mdo.json",
+        "mdo_report.html",
+        "mdo_pareto.csv",
+        "mdo_parametric.csv",
+        "mdo_sensitivities.csv",
+    ] {
         assert!(dir.join(f).is_file(), "{f} missing");
     }
     let _ = std::fs::remove_dir_all(dir);
@@ -76,10 +104,26 @@ fn engine_errors_come_back_as_messages() {
     }
     let mut p = Project::from_toml(FIGHTER).unwrap();
     p.masses.engine_specific = 0.5;
-    let e = run(&p, serde_json::json!({}), None, None, None, &EngineConfig::default()).unwrap_err();
+    let e = run(
+        &p,
+        serde_json::json!({}),
+        None,
+        None,
+        None,
+        &EngineConfig::default(),
+    )
+    .unwrap_err();
     assert!(e.to_string().contains("no feasible point"), "{e}");
     let p = Project::from_toml(FIGHTER).unwrap();
-    let e = run(&p, serde_json::json!({ "optimizer": "magic" }), None, None, None, &EngineConfig::default()).unwrap_err();
+    let e = run(
+        &p,
+        serde_json::json!({ "optimizer": "magic" }),
+        None,
+        None,
+        None,
+        &EngineConfig::default(),
+    )
+    .unwrap_err();
     assert!(e.to_string().contains("optimizer must be"), "{e}");
 }
 
@@ -90,20 +134,136 @@ fn every_example_agrees_with_the_rust_engine() {
         return;
     }
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let mut names: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
+    let mut names: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .collect();
     names.sort();
-    assert!(names.len() >= 20, "expected the full example set, found {}", names.len());
+    assert!(
+        names.len() >= 20,
+        "expected the full example set, found {}",
+        names.len()
+    );
     for path in names {
         let text = std::fs::read_to_string(&path).unwrap();
         let p = Project::from_toml(&text).unwrap();
         let s = solve(&p);
         let Some(d) = s.design.as_ref() else { continue };
         let opts = serde_json::json!({ "check_totals": false, "sensitivities": false });
-        let r = run(&p, opts, Some(&s), None, None, &EngineConfig::default()).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let r = run(&p, opts, Some(&s), None, None, &EngineConfig::default())
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let w0 = r["design"]["w0"].as_f64().unwrap();
-        let tol = if matches!(p.weight_model, acd_core::weights::WeightModel::Simple) { 1e-6 } else { 1e-5 };
-        assert!((w0 - d.sized.w0).abs() / d.sized.w0 < tol, "{}: OpenMDAO {w0} vs Rust {}", path.display(), d.sized.w0);
-        let parity = r["reference"]["physics_parity"]["objective_rel_diff"].as_f64().unwrap();
-        assert!(parity < 1e-7, "{}: physics differ between Rust and Python: {parity}", path.display());
+        let tol = if matches!(p.weight_model, acd_core::weights::WeightModel::Simple) {
+            1e-6
+        } else {
+            1e-5
+        };
+        assert!(
+            (w0 - d.sized.w0).abs() / d.sized.w0 < tol,
+            "{}: OpenMDAO {w0} vs Rust {}",
+            path.display(),
+            d.sized.w0
+        );
+        let parity = r["reference"]["physics_parity"]["objective_rel_diff"]
+            .as_f64()
+            .unwrap();
+        assert!(
+            parity < 1e-7,
+            "{}: physics differ between Rust and Python: {parity}",
+            path.display()
+        );
     }
+}
+
+#[test]
+fn live_run_reports_progress_and_the_design_point() {
+    if !engine_available() {
+        return;
+    }
+    use std::sync::atomic::AtomicBool;
+    let p = Project::from_toml(FIGHTER).unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut events = Vec::new();
+    let opts = serde_json::json!({ "multistart": 3, "workers": 1 });
+    let r = acd_mdo::run_live(
+        &p,
+        opts,
+        None,
+        None,
+        None,
+        &EngineConfig::default(),
+        &cancel,
+        &mut |e| events.push(e),
+    )
+    .unwrap();
+    assert!(matches!(r["status"].as_str(), Some("optimal" | "feasible")));
+    let names: Vec<&str> = events
+        .iter()
+        .filter_map(|e| {
+            if let acd_mdo::Progress::Stage { name, .. } = e {
+                Some(name.as_str())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(names.first(), Some(&"optimize"));
+    assert!(names.contains(&"multistart") && names.contains(&"analysis"));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, acd_mdo::Progress::Iteration { ws: Some(_), .. })));
+    let ws = r["design"]["ws"].as_f64().unwrap();
+    let design_ws = events
+        .iter()
+        .find_map(|e| {
+            if let acd_mdo::Progress::Design { ws, .. } = e {
+                Some(*ws)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert!((ws - design_ws).abs() < 1e-9);
+    assert!(matches!(
+        events.last(),
+        Some(acd_mdo::Progress::Done { .. })
+    ));
+}
+
+#[test]
+fn live_run_can_be_cancelled_quickly() {
+    if !engine_available() {
+        return;
+    }
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
+    let p = Project::from_toml(FIGHTER).unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut cancelled_at: Option<Instant> = None;
+    let opts = serde_json::json!({ "multistart": 60, "workers": 2 });
+    let r = acd_mdo::run_live(
+        &p,
+        opts,
+        None,
+        None,
+        None,
+        &EngineConfig::default(),
+        &cancel,
+        &mut |e| {
+            if matches!(e, acd_mdo::Progress::Jobs { .. }) && cancelled_at.is_none() {
+                cancelled_at = Some(Instant::now());
+                cancel.store(true, Ordering::Relaxed);
+            }
+        },
+    );
+    assert!(matches!(r, Err(acd_mdo::MdoError::Cancelled)), "{r:?}");
+    assert!(
+        cancelled_at
+            .expect("jobs events arrived")
+            .elapsed()
+            .as_secs()
+            < 15
+    );
 }
