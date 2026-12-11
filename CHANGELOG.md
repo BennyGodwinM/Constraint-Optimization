@@ -17,6 +17,11 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
   chapter 20 (section 20.2.1 Eqs. 20.1 to 20.68 for conventional metal aircraft and 20.2.2 Eqs. 20.69 to
   20.81 for light utility aircraft); Torenbeek, *Advanced Aircraft Design* (2013) chapter 8 jet transport
   empty weight (Eqs. 8.1 to 8.10, SI inputs, plus the section 8.5 thrust and fuel relations). (v0.2.0)
+- Raymer method overlay (Aircraft Design: A Conceptual Approach, 6th ed., ch. 5): takeoff by the takeoff
+  parameter (curves digitised from Fig. 5.4) and landing by Eq. 5.11. Select it as `method = "raymer"`.
+  (v0.2.0)
+- Nicolai method overlay (Fundamentals of Aircraft and Airship Design Vol. 1, ch. 6): takeoff Eq. 6.3 and
+  landing Eq. 6.5. Select it as `method = "nicolai"`. (v0.2.0)
 - Releases are published automatically when a version bump merges to `main` (`auto-release.yml`): it
   creates the tag and GitHub Release from the CHANGELOG section and runs the Release workflow.
 

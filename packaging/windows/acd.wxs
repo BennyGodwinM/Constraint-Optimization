@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Windows installer (WiX v5). Built by packaging/windows/build-msi.ps1.
+  Variables (all passed with -d): Version (x.y.z), Source (the staged dist/acd folder).
+
+  Upgrades: UpgradeCode is fixed forever. Installing a newer MSI removes the older version first
+  (MajorUpgrade), and downgrades are refused with a message.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Aircraft Constraint Designer" Manufacturer="Benny Godwin M" Version="$(var.Version)"
+           UpgradeCode="6b0b1f3e-4c1d-4f3a-9a52-3f0f7d1e8c21" Scope="perMachine" Compressed="yes"
+           ProductCode="*">
+    <SummaryInformation Description="Aircraft constraint analysis and OpenMDAO optimization" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Aircraft Constraint Designer is already installed." />
+    <Icon Id="acd.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="acd.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/BennyGodwinM/Constraint-Optimization" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <ui:WixUI Id="WixUI_FeatureTree" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Aircraft Constraint Designer">
+        <!-- Files Include="dir\**" installs relative to the part before the wildcard, so each tree gets its own directory. -->
+        <Directory Id="ExamplesDir" Name="examples" />
+        <Directory Id="RuntimeDir" Name="runtime" />
+        <Directory Id="EngineDir" Name="engine" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="StartMenuDir" Name="Aircraft Constraint Designer" />
+    </StandardDirectory>
+
+    <!-- Program files: exes, docs, examples. -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.Source)\*.exe" />
+      <Files Include="$(var.Source)\*.md" />
+      <Files Include="$(var.Source)\LICENSE" />
+    </ComponentGroup>
+    <ComponentGroup Id="ExampleFiles" Directory="ExamplesDir">
+      <Files Include="$(var.Source)\examples\**" />
+    </ComponentGroup>
+
+    <!-- Private Python + OpenMDAO (runtime\ and engine\), found by acd-mdo next to the exes. -->
+    <ComponentGroup Id="RuntimeFiles" Directory="RuntimeDir">
+      <Files Include="$(var.Source)\runtime\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="EngineFiles" Directory="EngineDir">
+      <Files Include="$(var.Source)\engine\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="Shortcuts" Directory="StartMenuDir">
+      <Component Id="StartMenuShortcuts" Guid="b0a0c4d2-5e71-4a3b-8d0e-1c2f9a6d7e10">
+        <Shortcut Id="UiShortcut" Name="Aircraft Constraint Designer" Description="Constraint diagram and optimizer"
+                  Target="[INSTALLFOLDER]acd-ui.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="ConsoleShortcut" Name="ACD command prompt" Description="Command prompt with acd on PATH"
+                  Target="[SystemFolder]cmd.exe" Arguments="/k set &quot;PATH=[INSTALLFOLDER];%PATH%&quot; &amp;&amp; acd --help"
+                  WorkingDirectory="PersonalFolder" />
+        <Shortcut Id="ExamplesShortcut" Name="Example projects" Target="[INSTALLFOLDER]examples" />
+        <Shortcut Id="UninstallShortcut" Name="Uninstall Aircraft Constraint Designer"
+                  Target="[SystemFolder]msiexec.exe" Arguments="/x [ProductCode]" />
+        <RemoveFolder Id="RemoveStartMenuDir" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\BennyGodwinM\AircraftConstraintDesigner" Name="shortcuts"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="PathEntry" Directory="INSTALLFOLDER">
+      <Component Id="AddToPath" Guid="f3c1d7a8-92b4-4e0c-a5f6-0d8e3b7c1a22">
+        <Environment Id="PathEntryVar" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="yes" Permanent="no" />
+        <RegistryValue Root="HKLM" Key="Software\BennyGodwinM\AircraftConstraintDesigner" Name="path" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="Aircraft Constraint Designer" Level="1" AllowAbsent="no" Display="expand"
+             Description="The app, command-line tools and example projects.">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="ExampleFiles" />
+      <Feature Id="Engine" Title="OpenMDAO optimizer (bundled Python)" Level="1" AllowAbsent="yes"
+               Description="Private Python and OpenMDAO so the optimizer works without installing anything else.">
+        <ComponentGroupRef Id="RuntimeFiles" />
+        <ComponentGroupRef Id="EngineFiles" />
+      </Feature>
+      <Feature Id="StartMenu" Title="Start menu shortcuts" Level="1" AllowAbsent="yes">
+        <ComponentGroupRef Id="Shortcuts" />
+      </Feature>
+      <Feature Id="Path" Title="Add acd command-line tools to PATH" Level="1" AllowAbsent="yes"
+               Description="Lets you run acd and acd-mdo from any terminal. Open a new terminal after installing.">
+        <ComponentGroupRef Id="PathEntry" />
+      </Feature>
+    </Feature>
+  </Package>
+</Wix>
