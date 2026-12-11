@@ -3,8 +3,8 @@
 //! Everything slow (the Python doctor and the optimizer itself) runs on its own thread and
 //! reports back over an mpsc channel that is polled with `try_recv` each frame. Runs are
 //! latest-wins: each carries a generation number and a result whose generation is no longer
-//! current is dropped (this is also how "Cancel" works; the Python process is allowed to
-//! finish in the background, its answer is ignored).
+//! current is dropped. The optimizer runs through `acd_mdo::run_live`: stage, job count, objective
+//! trace and the design point found so far stream into the tab, and "Cancel" stops the engine.
 
 use crate::Ctx;
 use acd_core::units::{Dim, UnitSystem};
@@ -40,6 +40,20 @@ const BLUE: Color32 = Color32::from_rgb(78, 121, 167);
 enum Msg {
     Doctor(Result<Value, String>),
     Run { generation: u64, result: Result<Value, String>, seconds: f64 },
+    Progress { generation: u64, event: acd_mdo::Progress },
+}
+
+/// What the engine has reported so far for the running job.
+#[derive(Default, Clone)]
+struct Live {
+    stage: String,
+    stage_index: usize,
+    stage_total: usize,
+    iterations: u64,
+    objective: Option<f64>,
+    design: Option<(f64, f64, f64, String)>,
+    jobs: Option<(usize, usize)>,
+    best: Vec<f64>,
 }
 
 pub struct State {
@@ -81,6 +95,8 @@ pub struct State {
     run_requested: bool,
     tx: mpsc::Sender<Msg>,
     rx: mpsc::Receiver<Msg>,
+    live: Live,
+    cancel_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl State {
@@ -137,6 +153,8 @@ impl Default for State {
             run_requested: false,
             tx,
             rx,
+            live: Live::default(),
+            cancel_flag: Default::default(),
         }
     }
 }
@@ -194,10 +212,43 @@ impl State {
                         self.result = Some(result);
                     }
                 }
+                Msg::Progress { generation, event } => {
+                    if generation == self.generation {
+                        self.apply_progress(event);
+                    }
+                }
             }
         }
         if self.running || self.doctor_busy {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
+    fn apply_progress(&mut self, e: acd_mdo::Progress) {
+        use acd_mdo::Progress::*;
+        let l = &mut self.live;
+        match e {
+            Stage { name, index, total, .. } => {
+                l.stage = name;
+                l.stage_index = index;
+                l.stage_total = total;
+                l.jobs = None;
+            }
+            Iteration { n, objective, .. } => {
+                l.iterations = n;
+                l.objective = Some(objective);
+                if l.best.len() < 400 {
+                    l.best.push(objective);
+                } else {
+                    // keep the trace bounded: thin it by half
+                    let thinned: Vec<f64> = l.best.iter().step_by(2).copied().collect();
+                    l.best = thinned;
+                    l.best.push(objective);
+                }
+            }
+            Jobs { done, total, .. } => l.jobs = Some((done, total)),
+            Design { ws, loading, w0, status, .. } => l.design = Some((ws, loading, w0, status)),
+            _ => {}
         }
     }
 
@@ -220,6 +271,10 @@ impl State {
         self.running = true;
         self.started = Some(Instant::now());
         self.note.clear();
+        self.live = Live::default();
+        self.cancel_flag.store(true, std::sync::atomic::Ordering::SeqCst); // stop any earlier run
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.cancel_flag = cancel.clone();
         self.result_project = project.name.clone();
         let (tx, cfg, ctx) = (self.tx.clone(), self.engine_config(), ctx.clone());
         let (project, solution, options) = (project.clone(), solution.cloned(), self.options_json());
@@ -229,7 +284,12 @@ impl State {
             .name(format!("mdo-run-{generation}"))
             .spawn(move || {
                 let t0 = Instant::now();
-                let result = acd_mdo::run(&project, options, solution.as_ref(), out.as_deref(), Some(unit_name), &cfg).map_err(|e| e.to_string());
+                let (ptx, pctx) = (tx.clone(), ctx.clone());
+                let mut on_event = move |event: acd_mdo::Progress| {
+                    let _ = ptx.send(Msg::Progress { generation, event });
+                    pctx.request_repaint();
+                };
+                let result = acd_mdo::run_live(&project, options, solution.as_ref(), out.as_deref(), Some(unit_name), &cfg, &cancel, &mut on_event).map_err(|e| e.to_string());
                 let _ = tx.send(Msg::Run { generation, result, seconds: t0.elapsed().as_secs_f64() });
                 ctx.request_repaint();
             })
@@ -239,7 +299,8 @@ impl State {
     fn cancel(&mut self) {
         self.generation += 1;
         self.running = false;
-        self.note = "Run cancelled; its result will be ignored.".into();
+        self.cancel_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.note = "Run cancelled; the engine is stopping.".into();
     }
 }
 
@@ -485,10 +546,7 @@ fn results_panel(state: &State, ui: &mut egui::Ui, ctx: &Ctx) {
     match &state.result {
         None => {
             if state.running {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Optimizing in the background (the first run imports OpenMDAO and takes a few seconds)...");
-                });
+                live_panel(state, ui, u);
             } else {
                 ui.label("Press Run optimizer. The OpenMDAO engine re-solves the project with exact derivatives and reports the active constraints, Lagrange multipliers, KKT status and post-optimal sensitivities.");
             }
@@ -506,6 +564,34 @@ fn results_panel(state: &State, ui: &mut egui::Ui, ctx: &Ctx) {
             }
             result_view(r, state, ui, u);
         }
+    }
+}
+
+/// Progress while a run is in flight: stage, job count, the objective trace and the design point found so far.
+fn live_panel(state: &State, ui: &mut egui::Ui, u: UnitSystem) {
+    let l = &state.live;
+    ui.horizontal(|ui| {
+        ui.spinner();
+        if l.stage.is_empty() {
+            ui.label("Starting the engine (the first run imports OpenMDAO and takes a few seconds)...");
+        } else {
+            ui.label(RichText::new(format!("Stage {} of {}: {}", l.stage_index + 1, l.stage_total.max(1), l.stage)).strong());
+        }
+    });
+    if let Some((done, total)) = l.jobs {
+        ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).text(format!("{done} of {total} jobs")).animate(true));
+    }
+    if let Some(o) = l.objective {
+        ui.label(format!("Evaluations: {}   current objective: {}", l.iterations, sci(o)));
+    }
+    if let Some((ws, loading, w0, status)) = &l.design {
+        let (wv, wu) = u.show(Dim::WingLoading, *ws);
+        ui.label(format!("Design point so far ({status}): W/S {wv:.1} {wu}, loading {loading:.3}, takeoff mass {}", u.fmt(Dim::Mass, *w0)));
+    }
+    if l.best.len() > 1 {
+        use egui_plot::{Line, Plot, PlotPoints};
+        let pts: PlotPoints = l.best.iter().enumerate().map(|(i, v)| [i as f64, *v]).collect();
+        Plot::new("mdo_trace").height(120.0).allow_zoom(false).allow_drag(false).allow_scroll(false).show(ui, |p| p.line(Line::new("objective", pts)));
     }
 }
 
