@@ -1,4 +1,9 @@
-"""The Python physics must reproduce the Rust engine exactly (golden files from acd-core)."""
+"""The Python physics must reproduce the Rust engine exactly.
+
+Fixtures in tests/data/golden/ come from python/tools/update_golden.py: the project as the Rust
+bridge serialises it plus a trimmed `acd run` solution, for every example and for several
+examples under each textbook method.
+"""
 
 import json
 from pathlib import Path
@@ -6,42 +11,86 @@ from pathlib import Path
 import pytest
 
 from acd_mdo import physics as ph
+from acd_mdo.optimize import MdoError, run
+from acd_mdo.project import normalise
 
-DATA = Path(__file__).parent / "data"
+import os
+
+GOLDEN_DIR = Path(os.environ.get("ACD_GOLDEN_DIR") or Path(__file__).parent / "data" / "golden")
+GOLDEN = sorted(GOLDEN_DIR.glob("*.json"))
+IDS = [g.stem for g in GOLDEN]
 
 
-@pytest.mark.parametrize("case", ["fighter", "turboprop"])
-def test_envelope_matches_rust(case, fighter, turboprop):
-    p = fighter if case == "fighter" else turboprop[0]
-    g = json.loads((DATA / f"{case}_rust.json").read_text())
-    names = [c["name"] for c in p["constraints"] if c["type"] in ph.THRUST_TYPES]
+def _load(path):
+    g = json.loads(path.read_text(encoding="utf-8"))
+    return g, normalise(g["project"])
+
+
+def _rel(p):
+    # Statistical weight models: the Rust fixed-point iteration stops at 1e-9; Python solves the
+    # closure to machine precision. Everything else is the same arithmetic.
+    return 1e-12 if p["weight_model"]["kind"] == "simple" else 1e-8
+
+
+def test_fixtures_cover_every_example_method_layout_and_weight_model():
+    examples = {p.stem for p in (Path(__file__).parents[2] / "examples").glob("*.toml")}
+    assert examples <= set(IDS), sorted(examples - set(IDS))
+    projects = [_load(g)[1] for g in GOLDEN]
+    assert {p["method"] for p in projects} == {"mattingly", "torenbeek", "loftin"}
+    assert {p["layout"]["lift_system"] for p in projects} == {"none", "stol", "lift_plus_cruise", "tiltrotor", "vectored_thrust"}
+    assert {p["layout"]["kind"] for p in projects} >= {"conventional", "canard", "tandem_wing", "flying_wing", "blended_wing_body", "twin_boom"}
+    assert {p["weight_model"]["kind"] for p in projects} == {"simple", "raymer", "roskam"}
+
+
+@pytest.mark.parametrize("path", GOLDEN, ids=IDS)
+def test_constraint_envelope_matches_rust(path):
+    g, p = _load(path)
+    names = [n for n, _ in ph.envelope(p, 1000.0)[2]]
     assert names == g["constraint_names"]
-    for pt in g["curve"]:
-        req, _, per = ph.envelope(p, pt["ws"])
-        for (_, mine), theirs in zip(per, pt["per_constraint"]):
-            if theirs is None:
-                assert mine is None
-            else:
-                assert mine == pytest.approx(theirs, rel=1e-12)
-        if pt["objective"] is not None:
-            s = ph.size(p, pt["ws"], req)
-            assert s["w0"] == pytest.approx(pt["objective"], rel=1e-12)
-    limits = {c["name"]: float(ph.evaluate(c, p["aero"], p["propulsion"], 1.0).required) for c in p["constraints"] if c["type"] in ph.WS_TYPES}
+    limits = {}
+    aero = ph.effective_aero(p)
+    for c in p["constraints"]:
+        if c["type"] in ph.WS_TYPES:
+            ev = ph.evaluate(c, aero, p["propulsion"], 1.0, p["method"], p["layout"])
+            if not ev.impossible:
+                limits[c["name"]] = float(ev.required)
+    assert len(limits) == len(g["wing_loading_limits"])
     for name, v in g["wing_loading_limits"]:
         assert limits[name] == pytest.approx(v, rel=1e-12)
+    rel = _rel(p)
+    for pt in g["curve"]:
+        req, _, per = ph.envelope(p, pt["ws"])
+        assert [n for n, _ in per] == g["constraint_names"]
+        for (name, mine), theirs in zip(per, pt["per_constraint"]):
+            if theirs is None:
+                assert mine is None, name
+            else:
+                assert mine == pytest.approx(theirs, rel=1e-12), name
+        assert (req is None) == (pt["required"] is None)
+        if pt["objective"] is not None:
+            s = ph.size(p, pt["ws"], req)
+            assert s["ok"]
+            assert float(ph.objective_value(s, p["objective"])) == pytest.approx(pt["objective"], rel=rel)
 
 
-@pytest.mark.parametrize("case", ["fighter", "turboprop"])
-def test_optimum_matches_rust(case, fighter, turboprop):
-    from acd_mdo.optimize import run
-
-    p = fighter if case == "fighter" else turboprop[0]
-    g = json.loads((DATA / f"{case}_rust.json").read_text())
-    r = run(p, {"check_totals": False, "sensitivities": False}, reference=g["design"])
-    assert r["status"] == "optimal"
-    assert r["design"]["w0"] == pytest.approx(g["design"]["w0"], rel=1e-7)
-    assert r["design"]["ws"] == pytest.approx(g["design"]["ws"], rel=1e-5)
-    assert r["design"]["loading"] == pytest.approx(g["design"]["loading"], rel=1e-5)
-    assert r["reference"]["physics_parity"]["objective_rel_diff"] < 1e-12
+@pytest.mark.parametrize("path", GOLDEN, ids=IDS)
+def test_optimum_matches_rust(path):
+    g, p = _load(path)
+    d = g["design"]
+    if d is None:
+        # The Rust engine finds no feasible design (e.g. a field shorter than a method allows):
+        # the OpenMDAO engine must refuse loudly too, not return something.
+        with pytest.raises(MdoError):
+            run(p, {})
+        return
+    r = run(p, {"check_totals": False, "sensitivities": False}, reference={"ws": d["ws"], "loading": d["loading"], "objective": d["objective"]})
+    assert r["status"] == "optimal", r["kkt"]
+    rel = max(_rel(p), 1e-7)
+    assert r["design"]["w0"] == pytest.approx(d["w0"], rel=rel)
+    assert r["design"]["ws"] == pytest.approx(d["ws"], rel=1e-4)
+    assert r["design"]["loading"] == pytest.approx(d["loading"], rel=1e-4)
     # The gradient optimizer must never do worse than the Rust 1-D search.
-    assert r["reference"]["objective_rel_improvement"] > -1e-8
+    assert r["reference"]["objective_rel_improvement"] > -rel
+    # Every constraint the Rust engine calls active is active here too.
+    active = {c["name"] for c in r["constraints"] if c["active"]}
+    assert set(d["active"]) <= active

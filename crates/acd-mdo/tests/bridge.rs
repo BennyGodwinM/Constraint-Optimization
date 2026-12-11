@@ -82,3 +82,28 @@ fn engine_errors_come_back_as_messages() {
     let e = run(&p, serde_json::json!({ "optimizer": "magic" }), None, None, None, &EngineConfig::default()).unwrap_err();
     assert!(e.to_string().contains("optimizer must be"), "{e}");
 }
+
+/// Every example, through the real bridge: OpenMDAO and the Rust engine must agree.
+#[test]
+fn every_example_agrees_with_the_rust_engine() {
+    if !engine_available() {
+        return;
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut names: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
+    names.sort();
+    assert!(names.len() >= 20, "expected the full example set, found {}", names.len());
+    for path in names {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let p = Project::from_toml(&text).unwrap();
+        let s = solve(&p);
+        let Some(d) = s.design.as_ref() else { continue };
+        let opts = serde_json::json!({ "check_totals": false, "sensitivities": false });
+        let r = run(&p, opts, Some(&s), None, None, &EngineConfig::default()).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let w0 = r["design"]["w0"].as_f64().unwrap();
+        let tol = if matches!(p.weight_model, acd_core::weights::WeightModel::Simple) { 1e-6 } else { 1e-5 };
+        assert!((w0 - d.sized.w0).abs() / d.sized.w0 < tol, "{}: OpenMDAO {w0} vs Rust {}", path.display(), d.sized.w0);
+        let parity = r["reference"]["physics_parity"]["objective_rel_diff"].as_f64().unwrap();
+        assert!(parity < 1e-7, "{}: physics differ between Rust and Python: {parity}", path.display());
+    }
+}

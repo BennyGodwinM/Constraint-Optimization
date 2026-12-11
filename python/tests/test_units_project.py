@@ -33,13 +33,17 @@ def test_defaults_are_filled(fighter):
     assert fighter["aero"]["k2"] == 0.0
 
 
-def test_rust_json_form_is_accepted(fighter):
-    # The Rust bridge sends the serde form: plain SI numbers and nulls for absent options.
-    raw = json.loads(json.dumps(fighter))
-    raw["constraints"][3]["speed"] = None
-    again = project.normalise(raw)
-    assert again["constraints"][3]["mach"] == 1.2
-    assert again["masses"] == fighter["masses"]
+def test_rust_wire_format_equals_toml_for_every_example():
+    """The bridge sends the serde form of the project (SI numbers, nulls); it must normalise to
+    exactly what the TOML file does."""
+    import tomllib
+    from pathlib import Path
+
+    golden = Path(__file__).parent / "data" / "golden"
+    for toml_path in sorted((Path(__file__).parents[2] / "examples").glob("*.toml")):
+        from_toml = project.normalise(tomllib.loads(toml_path.read_text(encoding="utf-8")))
+        wire = json.loads((golden / f"{toml_path.stem}.json").read_text(encoding="utf-8"))["project"]
+        assert project.normalise(wire) == from_toml, toml_path.name
 
 
 @pytest.mark.parametrize(
@@ -51,14 +55,49 @@ def test_rust_json_form_is_accepted(fighter):
         (lambda r: r["constraints"][0].update(distance="1500 kg"), "not a length"),
         (lambda r: r["propulsion"].update(kind="rocket"), "propulsion.kind"),
         (lambda r: r["sweep"].update(ws_min=200, ws_max=100), "ws_min < ws_max"),
-        (lambda r: r["constraints"][3].update(mach=None, speed=None), "needs 'mach' or 'speed'"),
+        (lambda r: r["constraints"][3].pop("mach"), "needs 'mach' or 'speed'"),
+        (lambda r: r.update(method="raymer"), "method 'raymer' is not supported"),
+        (lambda r: r.update(weight_model={"kind": "raymer", "class": "zeppelin"}), "weight_model.class"),
+        (lambda r: r.update(weight_model={"kind": "roskam_custom", "a": 0.1, "b": -1}), "needs b > 0"),
+        (lambda r: r.update(layout="spaceship"), "layout.kind"),
+        (lambda r: r.update(layout={"lift_system": "warp"}), "layout.lift_system"),
+        (lambda r: r.update(layout={"cd0_factor": -1}), "must be positive"),
     ],
 )
-def test_invalid_projects_are_rejected(fighter, mutate, message):
-    raw = json.loads(json.dumps(fighter))
-    mutate(raw)
+def test_invalid_projects_are_rejected(fighter_raw, mutate, message):
+    mutate(fighter_raw)
     with pytest.raises(project.ProjectError, match=message):
-        project.normalise(raw)
+        project.normalise(fighter_raw)
+
+
+@pytest.mark.parametrize(
+    "mutate, field",
+    [
+        (lambda r: r.update(future_feature=1), "future_feature"),
+        (lambda r: r["aero"].update(cl_alpha=5.7), "cl_alpha"),
+        (lambda r: r["propulsion"].update(bypass_ratio=5), "bypass_ratio"),
+        (lambda r: r["masses"].update(crew=2), "crew"),
+        (lambda r: r["mission"][0].update(speed_schedule=1), "speed_schedule"),
+        (lambda r: r["constraints"][0].update(flap_setting=20), "flap_setting"),
+        (lambda r: r["sweep"].update(adaptive=True), "adaptive"),
+        (lambda r: r.update(layout={"kind": "canard", "wingspan": 12.0}), "wingspan"),
+        (lambda r: r.update(weight_model={"kind": "raymer", "class": "jet_fighter", "fudge": 1}), "fudge"),
+    ],
+)
+def test_unsupported_fields_fail_loudly_naming_the_field(fighter_raw, mutate, field):
+    """A project field the engine does not model must never be silently dropped: the result
+    would differ from the Rust engine without any sign of it."""
+    mutate(fighter_raw)
+    with pytest.raises(project.ProjectError, match=f"unsupported field.*'{field}'"):
+        project.normalise(fighter_raw)
+
+
+def test_every_example_is_fully_supported():
+    import tomllib
+    from pathlib import Path
+
+    for toml_path in sorted((Path(__file__).parents[2] / "examples").glob("*.toml")):
+        project.load(toml_path)  # raises on any unsupported field
 
 
 def test_parameters_cover_every_numeric_input(fighter):

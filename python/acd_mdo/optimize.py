@@ -164,11 +164,14 @@ def scan(p: dict, n: int = 200, ws_bounds=None) -> list[dict]:
 
 def check_requirements(p: dict) -> None:
     """Fail early, with a clear message, for conditions no design can meet."""
+    aero = ph.effective_aero(p)
     for c in p["constraints"]:
-        if c["type"] in ph.THRUST_TYPES and c["type"] != "takeoff_roll":
-            ev = ph.evaluate(c, p["aero"], p["propulsion"], p["sweep"]["ws_min"])
-            if float(ev.detail["alpha"]) <= 0.0:
-                raise MdoError(f"constraint '{c['name']}': the engine model gives no thrust at this altitude and Mach (lapse {float(ev.detail['alpha']):.3g})")
+        ev = ph.evaluate(c, aero, p["propulsion"], p["sweep"]["ws_min"], p["method"], p["layout"])
+        if ev.kind == "max_ws" and ev.impossible:
+            raise MdoError(f"constraint '{c['name']}': the {p['method']} method cannot meet this requirement (e.g. landing field too short for its approach-speed relation)")
+        if c["type"] in ph.THRUST_TYPES and c["type"] != "takeoff_roll" and "alpha" in ev.detail:
+            if float(np.real(ev.detail["alpha"])) <= 0.0:
+                raise MdoError(f"constraint '{c['name']}': the engine model gives no thrust at this altitude and Mach (lapse {float(np.real(ev.detail['alpha'])):.3g})")
 
 
 def starting_point(p: dict, o: dict) -> dict:
@@ -233,7 +236,7 @@ def build(p: dict, o: dict, start: dict, extra_constraints: dict | None = None) 
     for name, n in (("g_loading", len(thrust_constraints(p))), ("g_wing_loading", len(wing_loading_constraints(p))), ("g_aux", len(aux_labels(p)))):
         if n:
             m.add_constraint(name, upper=0.0)
-    m.add_constraint("denominator", lower=ph.DENOM_MIN * 1.5)
+    m.add_constraint("denominator", lower=ph.DENOM_MIN * 1.001)
     for name, (lo, hi) in (extra_constraints or {}).items():
         m.add_constraint(name, lower=lo, upper=hi, ref=refs[_obj_key(name)] if _obj_key(name) else 1.0)
     with warnings.catch_warnings():
@@ -342,7 +345,7 @@ def max_violation(prob: om.Problem, p: dict) -> float:
         v = max(v, float(np.max(_vec(prob, "g_wing_loading"))))
     if aux_labels(p):
         v = max(v, float(np.max(_vec(prob, "g_aux"))))
-    v = max(v, ph.DENOM_MIN * 1.5 - _val(prob, "denominator"))
+    v = max(v, ph.DENOM_MIN * 1.001 - _val(prob, "denominator"))
     return max(v, 0.0)
 
 
@@ -360,7 +363,7 @@ def _constraint_rows(p: dict, prob: om.Problem):
     for k, (i, lab) in enumerate(aux_labels(p)):
         rows.append((f"{p['constraints'][i]['name']} [{lab.replace('_', ' ')}]", "reachability", "g_aux", k, 1.0, _vec(prob, "g_aux")[k]))
     d = _val(prob, "denominator")
-    rows.append(("weight closure", "closure", "denominator", 0, -1.0, (ph.DENOM_MIN * 1.5 - d)))
+    rows.append(("weight closure", "closure", "denominator", 0, -1.0, (ph.DENOM_MIN * 1.001 - d)))
     return rows
 
 
@@ -527,6 +530,7 @@ def design_point(prob: om.Problem, p: dict, o: dict) -> dict:
         "wing": _val(prob, "wing"),
         "engine": _val(prob, "engine"),
         "fixed": _val(prob, "fixed"),
+        "lift_system": _val(prob, "lift_system"),
         "empty": _val(prob, "empty"),
         "wing_area": _val(prob, "wing_area"),
         "installed": _val(prob, "installed"),
@@ -752,6 +756,12 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
         "axis_label": ph.axis_label(p["propulsion"]),
         "optimizer": o["optimizer"],
         "objective_spec": o["objective"],
+        "model": {
+            "method": p["method"],
+            "layout": p["layout"]["kind"],
+            "lift_system": p["layout"]["lift_system"],
+            "weight_model": p["weight_model"]["kind"] + (f" ({p['weight_model']['class']})" if p["weight_model"].get("class") else ""),
+        },
         "status": "optimal" if (viol < 1e-6 and analysis["kkt"]["satisfied"]) else ("feasible" if viol < 1e-6 else "infeasible"),
         "solver": sol,
         "design": design,

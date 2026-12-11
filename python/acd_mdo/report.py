@@ -21,13 +21,18 @@ def _obj(r: dict, key: str, value: float, u: str) -> str:
 def summary(r: dict, units: str | None = None) -> str:
     u = units or r["units"]
     d = r["design"]
+    mdl = r.get("model", {})
     lines = [
         f"{r['project']}: OpenMDAO {r['engine']['openmdao']}, {r['optimizer']}, status {r['status'].upper()}",
+        f"  model          {mdl.get('method', 'mattingly')} method, {mdl.get('layout', 'conventional')} layout"
+        + (f" with {mdl['lift_system'].replace('_', ' ')} lift" if mdl.get("lift_system", "none") != "none" else "")
+        + f", {mdl.get('weight_model', 'simple')} weights",
         f"  objective      " + ", ".join(f"{k} = {_obj(r, k, v, u)}" for k, v in d["objective"].items()),
         f"  W/S            {fmt(u, 'wing_loading', d['ws'])}",
         f"  {r['axis_label']:<14} {d['loading']:.4f}",
         f"  wing area      {fmt(u, 'area', d['wing_area'])}",
-        f"  buildup        payload {fmt(u, 'mass', d['payload'])} | fuel {fmt(u, 'mass', d['fuel'])} | wing {fmt(u, 'mass', d['wing'])} | engine {fmt(u, 'mass', d['engine'])} | other {fmt(u, 'mass', d['fixed'])}",
+        f"  buildup        payload {fmt(u, 'mass', d['payload'])} | fuel {fmt(u, 'mass', d['fuel'])} | wing {fmt(u, 'mass', d['wing'])} | engine {fmt(u, 'mass', d['engine'])} | other {fmt(u, 'mass', d['fixed'])}"
+        + (f" | lift system {fmt(u, 'mass', d['lift_system'])}" if d.get("lift_system") else ""),
     ]
     for k, v in d["design_variables"].items():
         lines.append(f"  {k:<14} {v:.5g}")
@@ -126,6 +131,7 @@ def html_report(r: dict, units: str | None = None) -> str:
         "th{background:#f6f6f6}.ok{color:#1a7f37}.bad{color:#b42318}.legend{font-size:12px;margin:4px 0 16px}.lg{margin-right:14px;white-space:nowrap}"
         ".lg i{display:inline-block;width:14px;height:3px;margin-right:5px;vertical-align:middle}code{background:#f3f3f3;padding:1px 4px}</style></head><body>",
         f"<h1>{html.escape(r['project'])}</h1>",
+        f"<p>{html.escape(', '.join(f'{k.replace(chr(95), chr(32))}: {v}' for k, v in r.get('model', {}).items()))}</p>",
         f"<p>OpenMDAO {r['engine']['openmdao']} · {r['optimizer']} · status <b class='{'ok' if r['status'] == 'optimal' else 'bad'}'>{r['status']}</b> · {1000 * r['seconds']:.0f} ms</p>",
         "<h2>Design point</h2>",
         _table(
@@ -145,7 +151,7 @@ def html_report(r: dict, units: str | None = None) -> str:
         "<h2>Weight buildup</h2>",
         _table(
             ["Item", "Mass", "Fraction of W0"],
-            [[k.capitalize(), fmt(u, "mass", d[k]), f"{d[k] / d['w0']:.3f}"] for k in ("payload", "fuel", "wing", "engine", "fixed")]
+            [[k.replace("_", " ").capitalize(), fmt(u, "mass", d[k]), f"{d[k] / d['w0']:.3f}"] for k in ("payload", "fuel", "wing", "engine", "fixed", "lift_system") if k != "lift_system" or d.get(k)]
             + [["Takeoff", fmt(u, "mass", d["w0"]), "1.000"]],
         ),
         "<h2>Mission</h2>",

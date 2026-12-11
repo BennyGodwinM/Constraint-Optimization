@@ -62,7 +62,7 @@ MASS_DEFAULTS = {"fixed_fraction": 0.25, "wing_mass_per_area": 35.0, "engine_spe
 OBJECTIVES = ("takeoff_weight", "empty_weight", "fuel_weight", "wing_area", "installed")
 
 # Non-numeric fields that are never parameters.
-_STRUCTURAL = {"name", "type", "kind", "lapse", "military"}
+_STRUCTURAL = {"name", "type", "kind", "lapse", "military", "class", "composite", "variable_sweep", "lift_system", "source"}
 
 
 def _num(where: str, key: str, value, dim: str | None):
@@ -90,18 +90,210 @@ def _fill(where: str, raw: dict, spec: dict, dims: dict) -> dict:
     return out
 
 
+# ---------------------------------------------------------------------------------------
+# Strict input checking. The Rust engine keeps growing; any field this engine does not model
+# must fail loudly with its name, never be ignored (a silently ignored field gives a result
+# that differs from the Rust one without warning).
+
+TOP_LEVEL = {"name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model", "layout", "mission", "constraints", "sweep", "mdo"}
+METHODS = ("mattingly", "torenbeek", "loftin")
+
+
+def _strict(where: str, raw: dict, allowed) -> None:
+    extra = sorted(set(raw) - set(allowed))
+    if extra:
+        raise ProjectError(
+            f"{where}: unsupported field(s) {', '.join(repr(k) for k in extra)}. The OpenMDAO engine does not model "
+            "them yet, so its result would differ from the Rust engine; remove them or update python/acd_mdo."
+        )
+
+
+# Raymer 6th ed. Table 3.1: (A_imperial, A_metric for W0 in kg, C), as in acd-core weights.rs.
+RAYMER_CLASSES = {
+    "sailplane_unpowered": (0.86, 0.83, -0.05),
+    "sailplane_powered": (0.91, 0.88, -0.05),
+    "homebuilt_metal_wood": (1.19, 1.11, -0.09),
+    "homebuilt_composite": (1.15, 1.07, -0.09),
+    "ga_single_engine": (2.36, 2.05, -0.18),
+    "ga_twin_engine": (1.51, 1.40, -0.10),
+    "agricultural": (0.74, 0.72, -0.03),
+    "twin_turboprop": (0.96, 0.92, -0.05),
+    "flying_boat": (1.09, 1.05, -0.05),
+    "jet_trainer": (1.59, 1.47, -0.10),
+    "jet_fighter": (2.34, 2.11, -0.13),
+    "military_cargo_bomber": (0.93, 0.88, -0.07),
+    "jet_transport": (1.02, 0.97, -0.06),
+    "uav_tactical_ucav": (1.67, 1.47, -0.16),
+    "uav_high_altitude": (2.75, 2.39, -0.18),
+    "uav_small": (0.97, 0.93, -0.06),
+}
+# Roskam Part I Table 2.15: (A, B), weights in lb.
+ROSKAM_CLASSES = {
+    "twin_engine_propeller": (0.0966, 1.0298),
+    "business_jet": (0.2678, 0.9979),
+    "regional_turboprop": (0.3774, 0.9647),
+    "transport_jet": (0.0833, 1.0383),
+    "trainer_piston_prop": (0.5627, 0.8761),
+    "trainer_turboprop": (-1.4041, 1.4660),
+    "fighter_jet_external_load": (0.5091, 0.9505),
+    "fighter_jet_clean": (0.1362, 1.0116),
+    "flying_boat_amphibian": (0.1703, 1.0083),
+    "supersonic_cruise": (0.4221, 0.9876),
+}
+_ADJUST = ("reference_loading", "reference_wing_loading")
+
+
+def _opt_num(where, raw, key):
+    v = raw.get(key)
+    return None if v is None else _num(where, key, v, None)
+
+
+def normalise_weight_model(raw) -> dict:
+    if raw is None:
+        raw = {"kind": "simple"}
+    if isinstance(raw, str):
+        raw = {"kind": raw}
+    if not isinstance(raw, dict):
+        raise ProjectError("weight_model must be a table")
+    kind = raw.get("kind", "simple")
+    w = "weight_model"
+    if kind == "simple":
+        _strict(w, raw, {"kind"})
+        return {"kind": "simple"}
+    if kind in ("raymer", "raymer_custom"):
+        if kind == "raymer":
+            _strict(w, raw, {"kind", "class", "composite", "variable_sweep", *_ADJUST})
+            if raw.get("class") not in RAYMER_CLASSES:
+                raise ProjectError(f"weight_model.class must be one of {sorted(RAYMER_CLASSES)}")
+            _, a, c = RAYMER_CLASSES[raw["class"]]
+        else:
+            _strict(w, raw, {"kind", "a", "c", "composite", "variable_sweep", *_ADJUST})
+            a, c = _num(w, "a", raw.get("a"), None), _num(w, "c", raw.get("c"), None)
+            if not (a > 0 and c <= 0):
+                raise ProjectError("raymer_custom needs a > 0 and c <= 0")
+        return {
+            "kind": "raymer",
+            "class": raw.get("class"),
+            "a": float(a),
+            "c": float(c),
+            "composite": bool(raw.get("composite", False)),
+            "variable_sweep": bool(raw.get("variable_sweep", False)),
+            **{k: _opt_num(w, raw, k) for k in _ADJUST},
+        }
+    if kind in ("roskam", "roskam_custom"):
+        if kind == "roskam":
+            _strict(w, raw, {"kind", "class", *_ADJUST})
+            if raw.get("class") not in ROSKAM_CLASSES:
+                raise ProjectError(f"weight_model.class must be one of {sorted(ROSKAM_CLASSES)}")
+            a, b = ROSKAM_CLASSES[raw["class"]]
+        else:
+            _strict(w, raw, {"kind", "a", "b", *_ADJUST})
+            a, b = _num(w, "a", raw.get("a"), None), _num(w, "b", raw.get("b"), None)
+            if not b > 0:
+                raise ProjectError("roskam_custom needs b > 0")
+        return {"kind": "roskam", "class": raw.get("class"), "a": float(a), "b": float(b), **{k: _opt_num(w, raw, k) for k in _ADJUST}}
+    raise ProjectError(f"weight_model.kind '{kind}' is not supported (simple, raymer, raymer_custom, roskam, roskam_custom)")
+
+
+# Layout defaults, as in acd-core layout.rs (LayoutKind::deltas). Missing keys are 1.0 (0.0 for delta_cd0).
+LAYOUT_KINDS = {
+    "conventional": {},
+    "canard": {"k1_factor": 1.05, "cl_max_clean_factor": 0.95, "cl_max_takeoff_factor": 0.97, "cl_max_landing_factor": 0.97, "fixed_fraction_factor": 0.98},
+    "tandem_wing": {"cd0_factor": 1.03, "k1_factor": 0.95, "cl_max_clean_factor": 1.055, "cl_max_takeoff_factor": 0.98, "cl_max_landing_factor": 0.98, "fixed_fraction_factor": 0.97, "wing_mass_factor": 1.05},
+    "flying_wing": {"cd0_factor": 0.41, "k1_factor": 1.57, "cl_max_clean_factor": 0.90, "cl_max_takeoff_factor": 0.80, "cl_max_landing_factor": 0.80, "fixed_fraction_factor": 0.80, "wing_mass_factor": 0.90, "empty_weight_factor": 0.93},
+    "blended_wing_body": {"cd0_factor": 0.47, "k1_factor": 1.32, "cl_max_clean_factor": 0.90, "cl_max_takeoff_factor": 0.85, "cl_max_landing_factor": 0.85, "fixed_fraction_factor": 0.85, "wing_mass_factor": 1.0, "empty_weight_factor": 0.97},
+    "twin_boom": {"cd0_factor": 1.06, "fixed_fraction_factor": 1.04, "empty_weight_factor": 1.02},
+}
+LIFT_SYSTEMS = ("none", "stol", "lift_plus_cruise", "tiltrotor", "vectored_thrust")
+DELTA_KEYS = ("cd0_factor", "k1_factor", "cl_max_clean_factor", "cl_max_takeoff_factor", "cl_max_landing_factor", "delta_cd0", "fixed_fraction_factor", "wing_mass_factor", "empty_weight_factor")
+LIFT_KEYS = ("hover_margin", "disk_loading", "figure_of_merit", "lift_power_specific", "stol_distance")
+LIFT_DEFAULTS = {"hover_margin": 1.2, "disk_loading": 500.0, "figure_of_merit": 0.7, "lift_power_specific": 2000.0, "stol_distance": 300.0}
+
+
+def normalise_layout(raw) -> tuple[dict, list[dict]]:
+    """Resolve a layout like ``Layout::resolve``. Returns (layout, extra constraints)."""
+    if raw is None:
+        raw = {}
+    if isinstance(raw, str):
+        raw = {"kind": raw}
+    if not isinstance(raw, dict):
+        raise ProjectError("layout must be a name or a table")
+    _strict("layout", raw, {"kind", "lift_system", *DELTA_KEYS, *LIFT_KEYS, "lift_system_fraction"})
+    kind = raw.get("kind", "conventional")
+    if kind not in LAYOUT_KINDS:
+        raise ProjectError(f"layout.kind must be one of {sorted(LAYOUT_KINDS)}")
+    lift = raw.get("lift_system", "none")
+    if lift not in LIFT_SYSTEMS:
+        raise ProjectError(f"layout.lift_system must be one of {list(LIFT_SYSTEMS)}")
+    for k in (*DELTA_KEYS, *LIFT_KEYS):
+        if k != "delta_cd0" and raw.get(k) is not None and not _num("layout", k, raw[k], None) > 0:
+            raise ProjectError(f"layout.{k} must be positive")
+    if raw.get("figure_of_merit") is not None and raw["figure_of_merit"] > 1.0:
+        raise ProjectError("layout.figure_of_merit must be at most 1")
+    lsf = raw.get("lift_system_fraction")
+    if lsf is not None and not (0.0 <= _num("layout", "lift_system_fraction", lsf, None) < 0.6):
+        raise ProjectError("layout.lift_system_fraction must be in [0, 0.6)")
+
+    d = {k: (0.0 if k == "delta_cd0" else 1.0) for k in DELTA_KEYS}
+    d.update(LAYOUT_KINDS[kind])
+    lp = {k: float(raw[k]) if raw.get(k) is not None else LIFT_DEFAULTS[k] for k in LIFT_KEYS}
+    fraction = 0.0
+    extra = []
+    if lift == "stol":
+        d["cl_max_takeoff_factor"] *= 1.30
+        d["cl_max_landing_factor"] *= 1.30
+        d["delta_cd0"] += 0.004
+        fraction = 0.02
+        dist = lp["stol_distance"]
+        extra = [
+            {"type": "takeoff_roll", "name": f"STOL takeoff roll {dist:.0f} m (layout)", "altitude": 0.0, "distance": dist, "mu": 0.04, "liftoff_speed_factor": 1.2, "rotation_time": 1.0, "beta": 1.0, "cdr": 0.0, "source": "layout"},
+            {"type": "landing_roll", "name": f"STOL landing roll {dist:.0f} m (layout)", "altitude": 0.0, "distance": dist, "decel_g": 0.4, "touchdown_speed_factor": 1.15, "beta": 1.0, "cdr": 0.0, "source": "layout"},
+        ]
+    elif lift == "lift_plus_cruise":
+        d["delta_cd0"] += 0.010
+        fraction = None  # hover power / lift_power_specific + 0.03, computed in physics (depends on parameters)
+    elif lift == "tiltrotor":
+        d["delta_cd0"] += 0.006
+        fraction = 0.06
+        extra = [{"type": "hover_floor", "name": "Hover power from disk loading (layout)", "beta": 1.0, "cdr": 0.0, "source": "layout"}]
+    elif lift == "vectored_thrust":
+        d["delta_cd0"] += 0.002
+        fraction = 0.03
+        extra = [{"type": "hover_floor", "name": "Hover thrust margin (layout)", "beta": 1.0, "cdr": 0.0, "source": "layout"}]
+    for k in DELTA_KEYS:
+        if raw.get(k) is not None:
+            d[k] = float(raw[k])
+    if lsf is not None:
+        fraction = float(lsf)
+    layout = {"kind": kind, "lift_system": lift, **d, "lift_system_fraction": fraction}
+    # Lift parameters that still matter after resolution become parameters (sensitivities).
+    if lift in ("lift_plus_cruise", "tiltrotor", "vectored_thrust"):
+        layout["hover_margin"] = lp["hover_margin"]
+    if lift in ("lift_plus_cruise", "tiltrotor"):
+        layout["disk_loading"] = lp["disk_loading"]
+        layout["figure_of_merit"] = lp["figure_of_merit"]
+    if lift == "lift_plus_cruise":
+        layout["lift_power_specific"] = lp["lift_power_specific"]
+    return layout, extra
+
+
 def normalise(raw: dict) -> dict:
     """Return a validated, SI, defaults-filled copy of a raw project dict."""
     if not isinstance(raw, dict):
         raise ProjectError("project must be a table")
+    _strict("project", raw, TOP_LEVEL)
     p: dict = {"name": str(raw.get("name", "unnamed")), "units": str(raw.get("units", "si")).lower()}
     if p["units"] not in ("si", "imperial"):
         raise ProjectError("units must be 'si' or 'imperial'")
     p["objective"] = str(raw.get("objective", "takeoff_weight"))
     if p["objective"] not in OBJECTIVES[:3]:
         raise ProjectError(f"objective must be one of {OBJECTIVES[:3]}")
+    p["method"] = str(raw.get("method", "mattingly"))
+    if p["method"] not in METHODS:
+        raise ProjectError(f"method '{p['method']}' is not supported (one of {', '.join(METHODS)})")
 
     aero_raw = raw.get("aero") or {}
+    _strict("aero", aero_raw, (*AERO_REQUIRED, *AERO_DEFAULTS))
     aero = {}
     for k in AERO_REQUIRED:
         if k not in aero_raw:
@@ -117,6 +309,7 @@ def normalise(raw: dict) -> dict:
     kind = prop_raw.get("kind")
     if kind not in PROPULSION_DEFAULTS:
         raise ProjectError(f"propulsion.kind must be one of {sorted(PROPULSION_DEFAULTS)}")
+    _strict("propulsion", prop_raw, {"kind", *PROPULSION_DEFAULTS[kind]})
     prop = {"kind": kind}
     for k, d in PROPULSION_DEFAULTS[kind].items():
         v = prop_raw.get(k, d)
@@ -131,6 +324,7 @@ def normalise(raw: dict) -> dict:
     p["propulsion"] = prop
 
     m_raw = raw.get("masses") or {}
+    _strict("masses", m_raw, {"payload", *MASS_DEFAULTS})
     if "payload" not in m_raw:
         raise ProjectError("masses is missing 'payload'")
     masses = {"payload": _num("masses", "payload", m_raw["payload"], "mass")}
@@ -143,6 +337,7 @@ def normalise(raw: dict) -> dict:
         t = s.get("type")
         if t not in SEGMENT_FIELDS:
             raise ProjectError(f"mission[{i}].type must be one of {sorted(SEGMENT_FIELDS)}")
+        _strict(f"mission[{i}] ({t})", s, {"type", "name", *SEGMENT_FIELDS[t]})
         seg = {"type": t, "name": str(s.get("name", f"segment {i}"))}
         seg.update(_fill(f"mission[{i}]", s, SEGMENT_FIELDS[t], SEGMENT_DIMS))
         if t == "cruise" and seg["mach"] is None and seg["speed"] is None:
@@ -157,6 +352,7 @@ def normalise(raw: dict) -> dict:
         t = c.get("type")
         if t not in CONSTRAINT_FIELDS:
             raise ProjectError(f"constraints[{i}].type must be one of {sorted(CONSTRAINT_FIELDS)}")
+        _strict(f"constraints[{i}] ({t})", c, {"type", "name", "beta", "cdr", *CONSTRAINT_FIELDS[t]})
         con = {"type": t, "name": str(c.get("name", f"constraint {i}"))}
         con.update(_fill(f"constraints[{i}]", c, CONSTRAINT_FIELDS[t], CONSTRAINT_DIMS))
         con["beta"] = _num(f"constraints[{i}]", "beta", c.get("beta", 1.0), None)
@@ -167,7 +363,12 @@ def normalise(raw: dict) -> dict:
             raise ProjectError(f"constraint '{con['name']}' needs 'mach' or 'speed'")
         p["constraints"].append(con)
 
+    p["weight_model"] = normalise_weight_model(raw.get("weight_model"))
+    p["layout"], extra = normalise_layout(raw.get("layout"))
+    p["constraints"].extend(extra)
+
     sw = raw.get("sweep") or {}
+    _strict("sweep", sw, {"ws_min", "ws_max", "n_ws", "n_loading", "loading_max"})
     sweep = {k: _num("sweep", k, sw[k], dims) for k, dims in SWEEP_DIMS.items() if k in sw}
     if len(sweep) != 2:
         raise ProjectError("sweep needs ws_min and ws_max")
@@ -208,7 +409,7 @@ def request(data: dict) -> tuple[dict, dict]:
 def parameters(p: dict) -> dict[str, float]:
     """All numeric scalars of a normalised project, keyed by dotted path."""
     out: dict[str, float] = {}
-    for sec in ("aero", "propulsion", "masses"):
+    for sec in ("aero", "propulsion", "masses", "layout", "weight_model"):
         for k, v in p[sec].items():
             if k not in _STRUCTURAL and isinstance(v, float):
                 out[f"{sec}.{k}"] = v
@@ -229,6 +430,8 @@ def param_dim(p: dict, path: str) -> str | None:
         return SEGMENT_DIMS.get(key)
     if parts[0] == "masses":
         return MASS_DIMS.get(key)
+    if path == "weight_model.reference_wing_loading":
+        return "wing_loading"
     return None
 
 
@@ -248,6 +451,9 @@ def with_params(p: dict, values: dict) -> dict:
         "aero": dict(p["aero"]),
         "propulsion": dict(p["propulsion"]),
         "masses": dict(p["masses"]),
+        "method": p["method"],
+        "layout": dict(p["layout"]),
+        "weight_model": dict(p["weight_model"]),
         "mission": [dict(s) for s in p["mission"]],
         "constraints": [dict(c) for c in p["constraints"]],
         "sweep": p["sweep"],

@@ -142,6 +142,25 @@ pub fn options_from_toml(text: &str) -> Result<serde_json::Value, MdoError> {
     serde_json::to_value(mdo).map_err(|e| MdoError::Options(e.to_string()))
 }
 
+/// The JSON request the engine receives (useful for debugging and for parity fixtures).
+pub fn request(
+    project: &Project,
+    options: serde_json::Value,
+    reference: Option<&Solution>,
+    out: Option<&Path>,
+    units: Option<&str>,
+) -> serde_json::Value {
+    let req = Request {
+        project,
+        options,
+        reference: reference.and_then(|s| s.design.as_ref()).map(|d| Reference { ws: d.ws, loading: d.loading, objective: d.objective }),
+        out: out.map(|p| p.display().to_string()),
+        units,
+        summary: true,
+    };
+    serde_json::to_value(&req).unwrap_or(serde_json::Value::Null)
+}
+
 /// Run the OpenMDAO engine. `reference` is the Rust solution, used for a parity check.
 pub fn run(
     project: &Project,
@@ -152,15 +171,7 @@ pub fn run(
     cfg: &EngineConfig,
 ) -> Result<serde_json::Value, MdoError> {
     let (mut cmd, py) = command(cfg)?;
-    let req = Request {
-        project,
-        options,
-        reference: reference.and_then(|s| s.design.as_ref()).map(|d| Reference { ws: d.ws, loading: d.loading, objective: d.objective }),
-        out: out.map(|p| p.display().to_string()),
-        units,
-        summary: true,
-    };
-    let body = serde_json::to_vec(&req).map_err(|e| MdoError::Output(e.to_string()))?;
+    let body = serde_json::to_vec(&request(project, options, reference, out, units)).map_err(|e| MdoError::Output(e.to_string()))?;
     let mut child = cmd
         .args(["-m", "acd_mdo", "--stdin"])
         .stdin(Stdio::piped())
