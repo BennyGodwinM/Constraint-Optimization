@@ -9,9 +9,13 @@
 //!   Eqs. 15.46 to 15.59 (general aviation).
 //! * [`raymer_transport`]: section 15.3.2, Eqs. 15.25 to 15.45 (cargo/transport).
 //! * [`raymer_fighter`]: section 15.3.1, Eqs. 15.1 to 15.24 (fighter/attack).
+//! * [`nicolai`]: Nicolai and Carichner, *Fundamentals of Aircraft and Airship Design* Vol. 1, chapter 20,
+//!   section 20.2.1 (Eqs. 20.1 to 20.68, conventional metal aircraft) and 20.2.2 (Eqs. 20.69 to 20.81,
+//!   light utility aircraft).
 //! * [`roskam_part5`]: Roskam, *Airplane Design Part V*, chapter 5, Eqs. 5.2 to 5.43 (structure weights
 //!   for twin propeller, jet transport and fighter airplanes).
 
+pub mod nicolai;
 pub mod raymer_fighter;
 pub mod raymer_ga;
 pub mod raymer_transport;
