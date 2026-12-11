@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -33,6 +34,17 @@ def _write_outputs(result: dict, out: Path, units: str | None) -> list[str]:
     return list(files)
 
 
+def _leave(code: int, live: bool) -> int:
+    """Exit code for the stdin protocol. In live mode the process ends right here: the cancel listener thread is
+    blocked reading stdin, and on Windows interpreter shutdown can wait on it (and on pool workers) indefinitely,
+    which would leave the caller waiting on a process that has already produced its answer."""
+    if live:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="acd_mdo", description="OpenMDAO optimization for acd project files")
     ap.add_argument("project", nargs="?", help="project .toml (or a bridge request .json)")
@@ -41,6 +53,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--units", choices=["si", "imperial"], help="display units (default: the project's)")
     ap.add_argument("--json", action="store_true", help="print the full result JSON instead of the summary")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override an [mdo] option, e.g. --set multistart=8 --set optimizer=COBYLA")
+    ap.add_argument(
+        "--live",
+        action="store_true",
+        help="with --stdin: first line is the request, then stream ACD-PROGRESS events on stderr; 'cancel' on stdin stops the run",
+    )
     ap.add_argument("--version", action="store_true", help="print engine and library versions as JSON")
     a = ap.parse_args(argv)
     warnings.simplefilter("ignore")
@@ -73,8 +90,15 @@ def main(argv: list[str] | None = None) -> int:
     from .project import ProjectError, load, request
 
     if a.stdin:
+        from . import progress
+
         try:
-            data = json.loads(sys.stdin.read())
+            if a.live:
+                data = json.loads(sys.stdin.readline())
+                progress.enable()
+                progress.listen_for_cancel()
+            else:
+                data = json.loads(sys.stdin.read())
             p, opts = request(data)
             result = run(p, opts, data.get("reference"))
             if data.get("out"):
@@ -85,9 +109,18 @@ def main(argv: list[str] | None = None) -> int:
                 result["summary_text"] = summary(result, data.get("units"))
         except (ProjectError, MdoError, ValueError, KeyError) as e:
             json.dump({"error": str(e)}, sys.stdout)
-            return 2
+            sys.stdout.write("\n")
+            return _leave(2, a.live)
+        except Exception:
+            if progress.cancelled():  # OpenMDAO may wrap the Cancelled raised inside a component
+                json.dump({"error": "cancelled", "cancelled": True}, sys.stdout)
+                sys.stdout.write("\n")
+                return _leave(3, a.live)
+            raise
+        progress.emit("done")
         json.dump(result, sys.stdout)
-        return 0
+        sys.stdout.write("\n")  # one line: the Rust bridge reads exactly one line (see live.rs)
+        return _leave(0, a.live)
 
     if not a.project:
         ap.error("give a project file or --stdin")

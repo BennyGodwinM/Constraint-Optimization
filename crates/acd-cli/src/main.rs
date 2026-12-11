@@ -34,7 +34,7 @@ enum Cmd {
         /// Comma-separated output formats: pdf, xlsx, html, json, csv (or all). Written to --out (default ./report).
         #[arg(long)]
         format: Option<String>,
-        /// Include a trade study in the PDF/XLSX reports: comma-separated objectives (w0, empty, fuel, area, thrust).
+        /// Include a trade study in the PDF/XLSX reports: comma-separated objectives (w0, empty, fuel, area, thrust, cost).
         #[arg(long)]
         pareto: Option<String>,
     },

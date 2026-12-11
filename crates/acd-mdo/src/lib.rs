@@ -12,6 +12,9 @@
 //! tree's `python/` folder.
 
 pub mod cli;
+pub mod live;
+
+pub use live::{run_live, Progress};
 
 use acd_core::solve::Solution;
 use acd_core::Project;
@@ -34,6 +37,8 @@ pub enum MdoError {
     Output(String),
     #[error("invalid [mdo] options: {0}")]
     Options(String),
+    #[error("the optimizer run was cancelled")]
+    Cancelled,
 }
 
 /// Where to find Python and the engine. `None` fields use the search order above.
@@ -61,7 +66,9 @@ struct Request<'a> {
 }
 
 fn exe_dir() -> Option<PathBuf> {
-    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
 /// The source tree's `python/` folder, for development builds only: release builds must not
@@ -93,7 +100,10 @@ pub fn find_python(cfg: &EngineConfig) -> Option<PathBuf> {
     }
     for name in ["python3", "python"] {
         let ok = Command::new(name)
-            .args(["-c", "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"])
+            .args([
+                "-c",
+                "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)",
+            ])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
@@ -123,7 +133,10 @@ pub fn find_engine(cfg: &EngineConfig) -> Option<PathBuf> {
     if let Some(d) = exe_dir() {
         cands.extend(d.ancestors().skip(1).take(4).map(|a| a.join("python")));
     }
-    cands.into_iter().find(|d| has(d)).map(|d| d.canonicalize().unwrap_or(d))
+    cands
+        .into_iter()
+        .find(|d| has(d))
+        .map(|d| d.canonicalize().unwrap_or(d))
 }
 
 fn command(cfg: &EngineConfig) -> Result<(Command, String), MdoError> {
@@ -135,14 +148,20 @@ fn command(cfg: &EngineConfig) -> Result<(Command, String), MdoError> {
         path.push(old);
     }
     let mut cmd = Command::new(&py);
-    cmd.env("PYTHONPATH", path).env("PYTHONDONTWRITEBYTECODE", "1").env("PYTHONIOENCODING", "utf-8").env("OPENMDAO_REPORTS", "0");
+    cmd.env("PYTHONPATH", path)
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("OPENMDAO_REPORTS", "0");
     Ok((cmd, py.display().to_string()))
 }
 
 /// Extract the `[mdo]` table of a project file as JSON (empty object if absent).
 pub fn options_from_toml(text: &str) -> Result<serde_json::Value, MdoError> {
     let v: toml::Value = toml::from_str(text).map_err(|e| MdoError::Options(e.to_string()))?;
-    let mdo = v.get("mdo").cloned().unwrap_or(toml::Value::Table(Default::default()));
+    let mdo = v
+        .get("mdo")
+        .cloned()
+        .unwrap_or(toml::Value::Table(Default::default()));
     serde_json::to_value(mdo).map_err(|e| MdoError::Options(e.to_string()))
 }
 
@@ -157,7 +176,13 @@ pub fn request(
     let req = Request {
         project,
         options,
-        reference: reference.and_then(|s| s.design.as_ref()).map(|d| Reference { ws: d.ws, loading: d.loading, objective: d.objective }),
+        reference: reference
+            .and_then(|s| s.design.as_ref())
+            .map(|d| Reference {
+                ws: d.ws,
+                loading: d.loading,
+                objective: d.objective,
+            }),
         out: out.map(|p| p.display().to_string()),
         units,
         summary: true,
@@ -175,7 +200,8 @@ pub fn run(
     cfg: &EngineConfig,
 ) -> Result<serde_json::Value, MdoError> {
     let (mut cmd, py) = command(cfg)?;
-    let body = serde_json::to_vec(&request(project, options, reference, out, units)).map_err(|e| MdoError::Output(e.to_string()))?;
+    let body = serde_json::to_vec(&request(project, options, reference, out, units))
+        .map_err(|e| MdoError::Output(e.to_string()))?;
     let mut child = cmd
         .args(["-m", "acd_mdo", "--stdin"])
         .stdin(Stdio::piped())
@@ -183,13 +209,32 @@ pub fn run(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| MdoError::Spawn(py.clone(), e))?;
-    child.stdin.take().expect("piped stdin").write_all(&body).map_err(|e| MdoError::Spawn(py.clone(), e))?;
-    let out = child.wait_with_output().map_err(|e| MdoError::Spawn(py, e))?;
+    child
+        .stdin
+        .take()
+        .expect("piped stdin")
+        .write_all(&body)
+        .map_err(|e| MdoError::Spawn(py.clone(), e))?;
+    let out = child
+        .wait_with_output()
+        .map_err(|e| MdoError::Spawn(py, e))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let value: serde_json::Value = serde_json::from_str(stdout.trim()).map_err(|_| {
         let err = String::from_utf8_lossy(&out.stderr);
-        let tail: String = err.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
-        MdoError::Engine(if tail.is_empty() { format!("exit status {}", out.status) } else { tail })
+        let tail: String = err
+            .lines()
+            .rev()
+            .take(12)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\n");
+        MdoError::Engine(if tail.is_empty() {
+            format!("exit status {}", out.status)
+        } else {
+            tail
+        })
     })?;
     if let Some(e) = value.get("error").and_then(|e| e.as_str()) {
         return Err(MdoError::Engine(e.to_string()));
@@ -200,13 +245,23 @@ pub fn run(
 /// Versions of Python, OpenMDAO, NumPy and SciPy the engine would use, plus the paths found.
 pub fn doctor(cfg: &EngineConfig) -> Result<serde_json::Value, MdoError> {
     let (mut cmd, py) = command(cfg)?;
-    let out = cmd.args(["-m", "acd_mdo", "--version"]).output().map_err(|e| MdoError::Spawn(py.clone(), e))?;
+    let out = cmd
+        .args(["-m", "acd_mdo", "--version"])
+        .output()
+        .map_err(|e| MdoError::Spawn(py.clone(), e))?;
     if !out.status.success() {
-        return Err(MdoError::Engine(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        return Err(MdoError::Engine(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ));
     }
-    let mut v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| MdoError::Output(e.to_string()))?;
+    let mut v: serde_json::Value =
+        serde_json::from_slice(&out.stdout).map_err(|e| MdoError::Output(e.to_string()))?;
     v["python_path"] = serde_json::Value::String(py);
-    v["engine_path"] = serde_json::Value::String(find_engine(cfg).map(|p| p.display().to_string()).unwrap_or_default());
+    v["engine_path"] = serde_json::Value::String(
+        find_engine(cfg)
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+    );
     Ok(v)
 }
 
@@ -216,7 +271,8 @@ mod tests {
 
     #[test]
     fn mdo_table_is_extracted_and_absent_table_is_empty() {
-        let v = options_from_toml("name = 'x'\n[mdo]\noptimizer = 'COBYLA'\nmultistart = 4\n").unwrap();
+        let v =
+            options_from_toml("name = 'x'\n[mdo]\noptimizer = 'COBYLA'\nmultistart = 4\n").unwrap();
         assert_eq!(v["optimizer"], "COBYLA");
         assert_eq!(v["multistart"], 4);
         let e = options_from_toml("name = 'x'\n").unwrap();

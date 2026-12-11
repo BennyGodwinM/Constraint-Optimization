@@ -28,6 +28,7 @@ jobs:
           $env:ACD_GOLDEN_DIR = "$env:RUNNER_TEMP/golden"
           python -m pytest python/tests/test_parity.py -q
       - name: Rust bridge tests (acd-mdo crate calls the Python engine)
+        timeout-minutes: 15
         run: cargo test -p acd-mdo -- --nocapture
         env:
           ACD_REQUIRE_ENGINE: "1"
