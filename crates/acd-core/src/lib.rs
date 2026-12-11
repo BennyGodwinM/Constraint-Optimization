@@ -3,6 +3,7 @@ pub mod aero_buildup;
 pub mod atmosphere;
 pub mod component_weights;
 pub mod constraints;
+pub mod cost;
 pub mod layout;
 pub mod methods;
 pub mod mission;

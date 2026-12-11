@@ -9,8 +9,12 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Added
+- Cost objective for trade studies: Raymer's modified DAPCA IV (Ch. 18, Eqs. 18.1 to 18.9) as `acd pareto --objectives w0,cost` and a Cost choice on the Trade study tab, reading the same `[mdo.cost]` options as the Python engine. The cost is a ranking number in 2012 dollars.
+
 ### Added (v0.2.0)
 - Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
+
 ### Fixed
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
   a stray empty `scipy` wheel or `__pycache__` folders (#75).
