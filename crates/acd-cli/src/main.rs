@@ -67,12 +67,15 @@ enum Cmd {
         /// Takeoff distance, e.g. "1500 ft".
         #[arg(long)]
         takeoff: Option<String>,
-        /// Apply a requirements set to the class project; `mil3013` (MIL-STD-3013 case definitions) or `far25` (FAR 25 climb cases; see --engines).
+        /// Apply a requirements set to the class project; `mil3013` (MIL-STD-3013 case definitions) `far25` (FAR 25 climb cases; see --engines) or `far23` (legacy FAR 23 climb cases; add --turbine for turbine airplanes).
         #[arg(long)]
         requirements: Option<String>,
         /// Engine count for `--requirements far25` (2 to 4; default 2).
         #[arg(long, default_value_t = 2)]
         engines: u32,
+        /// Turbine airplane for `--requirements far23` (adds the 5,000 ft hot-day cases).
+        #[arg(long)]
+        turbine: bool,
         /// Landing distance, e.g. "2500 ft".
         #[arg(long)]
         landing: Option<String>,
@@ -132,7 +135,7 @@ fn run(cli: Cli) -> Result<(), String> {
             }
             Ok(())
         }
-        Cmd::New { class, out, payload, range, takeoff, landing, name, requirements, engines } => {
+        Cmd::New { class, out, payload, range, takeoff, landing, name, requirements, engines, turbine } => {
             let c = AircraftClass::from_id(&class).ok_or_else(|| format!("unknown class '{class}' (run `acd classes`)"))?;
             let mut params = Params::parse(payload.as_deref(), range.as_deref(), takeoff.as_deref(), landing.as_deref())
                 .map_err(|e| e.to_string())?;
@@ -143,7 +146,8 @@ fn run(cli: Cli) -> Result<(), String> {
                 let a = match set.to_ascii_lowercase().as_str() {
                     "mil3013" => acd_core::requirements::apply_mil3013(&mut p, c.id()),
                     "far25" => acd_core::requirements::apply_far25(&mut p, engines),
-                    _ => return Err(format!("unknown requirements set '{set}' (available: mil3013, far25)")),
+                    "far23" => acd_core::requirements::apply_far23(&mut p, turbine),
+                    _ => return Err(format!("unknown requirements set '{set}' (available: mil3013, far25, far23)")),
                 }
                 .map_err(|e| e.to_string())?;
                 if let Some(w) = &a.warning {

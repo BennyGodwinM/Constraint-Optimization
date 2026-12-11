@@ -10,6 +10,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ## [Unreleased]
 
 ### Added
+- `acd new --class <c> --requirements far23 [--turbine]` and an editor menu entry add the legacy FAR 23 climb cases (23.65 climb 1:12, 23.77 balked landing 1:30, and for turbines the 5,000 ft / 81 F cases). Engine-out rules are not added.
 - `acd new --class <c> --requirements far25 --engines <2-4>` and a matching editor menu add the FAR 25 climb cases (second segment, en-route, approach climb, landing climb) with the gradients for the engine count.
 
 ## [0.2.0] - Methods, requirements library and component weights
