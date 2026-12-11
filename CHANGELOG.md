@@ -16,6 +16,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
 
 ### Fixed
+- Obstacle-clearance takeoff with a liftoff speed below 1.15 Vs was always reported impossible; the transition is now flown at no less than 1.15 Vs.
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
   a stray empty `scipy` wheel or `__pycache__` folders (#75).
 - The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
@@ -32,6 +33,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - `acd pareto | head` exits quietly on a closed pipe (#74).
 
 ### Added
+- `acd new --class <c> --requirements mil3013` and an "Apply MIL-STD-3013 definitions" menu in the editor's Constraints card: takeoff (50 ft obstacle, 1.10 Vs liftoff), landing, ceilings (rate of climb), maximum speed and sustained turn are replaced by the specification's definitions, keeping your distances, altitudes and Mach numbers. If that leaves no feasible design, the message says which takeoff distance first works.
 - Buildup tab: methods-compared table with objective bars and deltas against the primary method (#14, v0.2.0).
 
 - Tier 2 drag polar buildup module (`acd_core::aero_buildup`, Python mirror `acd_mdo.aero_buildup`): component skin
