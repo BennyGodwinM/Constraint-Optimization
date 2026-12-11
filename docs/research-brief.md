@@ -64,8 +64,45 @@ replacing it. Relevant for the later commercial (FAR/CS 25) mode:
   alternative x-axis.
 * Approximation for minimum thrust for given TOFL: Eqs. 9.19 and 9.20.
 
-Planned: `Method::Torenbeek` for takeoff and OEI constraints, once equations are
-transcribed and checked page by page.
+Implemented as `Method::Torenbeek`, see section 2b.
+
+## 2b. Method overlays (implemented in `acd_core::methods`)
+
+`Project.method` (TOML `method = "mattingly" | "torenbeek" | "loftin"`, default Mattingly) selects
+the formulation used by `solve`. `solve_methods(&project, &[Method])` solves several methods in
+parallel (rayon) and returns `(Method, Solution)` pairs with per-constraint curves for overlay.
+A method overrides only the constraint kinds its book defines; every other kind falls back to the
+Mattingly master equation, so each method gives a complete diagram.
+
+**Mattingly** (unchanged): master equation, Case 5/6 takeoff roll (Eqs. 2.23 to 2.26).
+
+**Torenbeek** (Advanced Aircraft Design 2013, ch. 9, read from the PDF):
+* Takeoff (`TakeoffRoll`, `distance` taken as TOFL): Eq. 9.19 with `kD` from Eq. 9.13 solved by
+  fixed-point iteration, `W/(b^2 pi E) = (W/S) k1`, `kT = 0.85` (Eq. 9.9 text), `h_TO = 21 m`
+  (42 m = `2 h_TO`), `N_eng = 2` (not in the project file; `Params`). Lapse evaluated at `V2`
+  with `CL2 = 0.786 CLmax` (Eq. 9.5 text). Eq. 9.20 (simplified) and Eq. 9.7 (second-segment OEI
+  climb) exist as tested functions; 9.7 has no constraint kind yet. Mu, rotation time and
+  lift-off factor are not used by this method.
+* Landing (`LandingRoll`, `distance` taken as the factored LFL): Eq. 9.25 inverted for `V_APP`,
+  then Eq. 9.26 `W_L/S <= 0.335 rho V_APP^2 CLmax`, `W_L = beta W_TO`, density at the constraint altitude.
+* Propeller aircraft use the master equation for takeoff.
+
+**Loftin / Scholz** (Scholz, Aircraft Design, HAW Hamburg, ch. 5, reproducing Loftin 1980;
+statistical jet regressions): landing Eqs. 5.5/5.6 with `kL = 0.107 kg/m^3` (`beta` is
+`m_ML/m_MTO`); takeoff Eq. 5.10 with `kTO = 2.34 m^3/kg` (thrust loading directly at sea-level
+static, no lapse). Second segment / missed approach Eqs. 5.14, 5.22 to 5.24 are not wired
+(no engine-out gradient constraint kind).
+
+**Differences.** Mattingly integrates a physical ground roll with friction and drag; Torenbeek
+sizes a combined run plus air distance to 21 m and so depends on span loading and `N_eng`;
+Loftin is a pure statistic and ignores drag and aerodynamics other than `CLmax`. Expect the
+takeoff curves to differ most. Landing limits differ in the speed model: Mattingly uses constant
+deceleration from touchdown speed, Torenbeek includes the air distance and approach speed.
+
+**Not implemented: Raymer (6th ed. ch. 5), Nicolai & Carichner Vol. 1, Roskam Part I.** The Drive
+connector refuses downloads over 10 MB and text extraction stops at page 80, so those chapters
+could not be read; no coefficients were taken from memory. They can be added as new `Method`
+variants once the chapters are available.
 
 ## 3. Roadmap and open items
 

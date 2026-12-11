@@ -1,6 +1,7 @@
 //! Aircraft constraint-diagram and sizing engine.
 pub mod atmosphere;
 pub mod constraints;
+pub mod methods;
 pub mod mission;
 pub mod project;
 pub mod propulsion;
@@ -10,4 +11,5 @@ pub mod solve;
 pub mod units;
 
 pub use project::Project;
-pub use solve::{solve, Solution};
+pub use methods::Method;
+pub use solve::{solve, solve_methods, Solution};

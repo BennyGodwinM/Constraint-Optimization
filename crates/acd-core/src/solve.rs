@@ -1,6 +1,6 @@
 //! Constraint-diagram sweep and minimum-objective design-point search.
 
-use crate::constraints::{boundary, max_wing_loading};
+use crate::methods::{boundary, max_wing_loading, Method};
 use crate::project::Project;
 use crate::sizing::{size, Sized};
 use rayon::prelude::*;
@@ -58,15 +58,27 @@ fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
     (0..n).map(|i| a + (b - a) * i as f64 / (n - 1) as f64).collect()
 }
 
+/// Solve with the method stored in the project (`p.method`).
 pub fn solve(p: &Project) -> Solution {
-    let (ws_cap, cap_driver) = max_wing_loading(&p.constraints, &p.aero, &p.propulsion);
+    solve_with(p, p.method)
+}
+
+/// Evaluate the same project under several methods in parallel, for overlaying on one diagram.
+/// Results are in the order of `methods`; each solution has its own per-constraint curves.
+pub fn solve_methods(p: &Project, methods: &[Method]) -> Vec<(Method, Solution)> {
+    methods.par_iter().map(|&m| (m, solve_with(p, m))).collect()
+}
+
+/// Solve under an explicit method (ignoring `p.method`).
+pub fn solve_with(p: &Project, method: Method) -> Solution {
+    let (ws_cap, cap_driver) = max_wing_loading(method, &p.constraints, &p.aero, &p.propulsion);
     let ws_hi = p.sweep.ws_max.0.min(ws_cap);
     let ws_grid = linspace(p.sweep.ws_min.0, ws_hi.max(p.sweep.ws_min.0 * 1.0001), p.sweep.n_ws);
 
     let names: Vec<String> = p
         .constraints
         .iter()
-        .filter(|c| matches!(c.evaluate(&p.aero, &p.propulsion, 1000.0), crate::constraints::Limit::Loading(_) | crate::constraints::Limit::Impossible))
+        .filter(|c| matches!(crate::methods::evaluate(method, c, &p.aero, &p.propulsion, 1000.0), crate::constraints::Limit::Loading(_) | crate::constraints::Limit::Impossible))
         .map(|c| c.name.clone())
         .collect();
 
@@ -79,7 +91,7 @@ pub fn solve(p: &Project) -> Solution {
     let curve: Vec<CurvePoint> = ws_grid
         .par_iter()
         .map(|&ws| {
-            let b = boundary(&p.constraints, &p.aero, &p.propulsion, ws);
+            let b = boundary(method, &p.constraints, &p.aero, &p.propulsion, ws);
             CurvePoint {
                 ws,
                 required: b.required,
@@ -111,7 +123,7 @@ pub fn solve(p: &Project) -> Solution {
 
     // Minimum along the boundary, refined with golden-section search.
     let f = |ws: f64| -> f64 {
-        let b = boundary(&p.constraints, &p.aero, &p.propulsion, ws);
+        let b = boundary(method, &p.constraints, &p.aero, &p.propulsion, ws);
         eval_obj(ws, b.required).unwrap_or(f64::INFINITY)
     };
     let best_i = curve
@@ -146,7 +158,7 @@ pub fn solve(p: &Project) -> Solution {
         let ws = 0.5 * (a + b);
         // Keep the grid optimum if refinement somehow did worse.
         let ws = if f(ws) <= curve[i].objective.unwrap_or(f64::INFINITY) { ws } else { ws_grid[i] };
-        let bd = boundary(&p.constraints, &p.aero, &p.propulsion, ws);
+        let bd = boundary(method, &p.constraints, &p.aero, &p.propulsion, ws);
         let req = bd.required?;
         let sized = size(&p.masses, &p.mission, &p.aero, ws, req)?;
         let active = bd
@@ -178,7 +190,7 @@ pub fn solve(p: &Project) -> Solution {
         wing_loading_limits: p
             .constraints
             .iter()
-            .filter_map(|c| match c.evaluate(&p.aero, &p.propulsion, 1.0) {
+            .filter_map(|c| match crate::methods::evaluate(method, c, &p.aero, &p.propulsion, 1.0) {
                 crate::constraints::Limit::MaxWingLoading(w) => Some((c.name.clone(), w)),
                 _ => None,
             })

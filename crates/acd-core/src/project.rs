@@ -32,6 +32,9 @@ pub struct Project {
     pub units: UnitSystem,
     #[serde(default)]
     pub objective: Objective,
+    /// Textbook formulation used by `solve` (default Mattingly).
+    #[serde(default)]
+    pub method: crate::methods::Method,
     pub aero: Aero,
     pub propulsion: Propulsion,
     pub masses: Masses,
