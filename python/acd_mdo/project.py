@@ -30,7 +30,7 @@ class ProjectError(ValueError):
 
 
 # Dimension of each quantity-valued field (others are dimensionless).
-CONSTRAINT_DIMS = {"altitude": "length", "speed": "speed", "rate": "speed", "ps": "speed", "distance": "length"}
+CONSTRAINT_DIMS = {"altitude": "length", "speed": "speed", "rate": "speed", "ps": "speed", "distance": "length", "obstacle_height": "length"}
 SEGMENT_DIMS = {"range": "length", "altitude": "length", "speed": "speed", "sfc": "sfc", "endurance": "time"}
 MASS_DIMS = {"payload": "mass"}
 SWEEP_DIMS = {"ws_min": "wing_loading", "ws_max": "wing_loading"}
@@ -40,8 +40,8 @@ CONSTRAINT_FIELDS = {
     "turn": {"altitude": None, "mach": "opt", "speed": "opt", "n": None},
     "climb": {"altitude": None, "mach": "opt", "speed": "opt", "rate": None},
     "specific_excess_power": {"altitude": None, "mach": "opt", "speed": "opt", "n": None, "ps": None},
-    "takeoff_roll": {"altitude": None, "distance": None, "mu": 0.04, "liftoff_speed_factor": 1.2, "rotation_time": 3.0},
-    "landing_roll": {"altitude": None, "distance": None, "decel_g": 0.4, "touchdown_speed_factor": 1.15},
+    "takeoff_roll": {"altitude": None, "distance": None, "mu": 0.04, "liftoff_speed_factor": 1.2, "rotation_time": 3.0, "obstacle_height": "opt"},
+    "landing_roll": {"altitude": None, "distance": None, "decel_g": 0.4, "touchdown_speed_factor": 1.15, "free_roll_time": 3.0, "braking_mu": 0.4, "reverse_thrust": 0.0, "chute_cd": 0.0},
     "stall": {"altitude": None, "speed": None},
 }
 SEGMENT_FIELDS = {
@@ -62,7 +62,7 @@ MASS_DEFAULTS = {"fixed_fraction": 0.25, "wing_mass_per_area": 35.0, "engine_spe
 OBJECTIVES = ("takeoff_weight", "empty_weight", "fuel_weight", "wing_area", "installed")
 
 # Non-numeric fields that are never parameters.
-_STRUCTURAL = {"name", "type", "kind", "lapse", "military", "class", "composite", "variable_sweep", "lift_system", "source", "configuration", "ref_aspect_ratio", "ref_sweep", "ref_thickness"}
+_STRUCTURAL = {"name", "type", "kind", "lapse", "military", "class", "composite", "variable_sweep", "lift_system", "source", "configuration", "model", "ref_aspect_ratio", "ref_sweep", "ref_thickness"}
 
 
 def _num(where: str, key: str, value, dim: str | None):
@@ -98,6 +98,13 @@ def _fill(where: str, raw: dict, spec: dict, dims: dict) -> dict:
 TOP_LEVEL = {"name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model", "layout", "mission", "constraints", "sweep", "mdo"}
 METHODS = ("mattingly", "torenbeek", "loftin")
 STALL_CONFIGS = ("clean", "takeoff", "landing")
+LANDING_MODELS = ("simple", "mattingly")
+
+
+def _flag(where: str, key: str, value) -> bool:
+    if not isinstance(value, bool):
+        raise ProjectError(f"{where}.{key} must be true or false")
+    return value
 
 
 def _strict(where: str, raw: dict, allowed) -> None:
@@ -346,20 +353,28 @@ def normalise(raw: dict) -> dict:
         p["mission"].append(seg)
 
     cons = raw.get("constraints") or []
-    if not cons:
-        raise ProjectError("at least one constraint is required")
+    if not any(c.get("enabled", True) for c in cons):
+        raise ProjectError("at least one enabled constraint is required")
     p["constraints"] = []
     for i, c in enumerate(cons):
         t = c.get("type")
         if t not in CONSTRAINT_FIELDS:
             raise ProjectError(f"constraints[{i}].type must be one of {sorted(CONSTRAINT_FIELDS)}")
-        _strict(f"constraints[{i}] ({t})", c, {"type", "name", "beta", "cdr", *CONSTRAINT_FIELDS[t], *(("configuration",) if t == "stall" else ())})
+        _strict(f"constraints[{i}] ({t})", c, {"type", "name", "beta", "cdr", "delta_isa", "enabled", *CONSTRAINT_FIELDS[t], *(("configuration",) if t == "stall" else ()), *(("model",) if t == "landing_roll" else ())})
+        if not _flag(f"constraints[{i}]", "enabled", c.get("enabled", True)):
+            continue
         con = {"type": t, "name": str(c.get("name", f"constraint {i}"))}
         con.update(_fill(f"constraints[{i}]", c, CONSTRAINT_FIELDS[t], CONSTRAINT_DIMS))
         if t == "stall":
             con["configuration"] = c.get("configuration", "clean")
             if con["configuration"] not in STALL_CONFIGS:
                 raise ProjectError(f"constraints[{i}].configuration must be one of {list(STALL_CONFIGS)}")
+        if t == "landing_roll":
+            con["model"] = c.get("model", "simple")
+            if con["model"] not in LANDING_MODELS:
+                raise ProjectError(f"constraints[{i}].model must be one of {list(LANDING_MODELS)}")
+        if "delta_isa" in c:
+            con["delta_isa"] = _num(f"constraints[{i}]", "delta_isa", c["delta_isa"], None)
         con["beta"] = _num(f"constraints[{i}]", "beta", c.get("beta", 1.0), None)
         con["cdr"] = _num(f"constraints[{i}]", "cdr", c.get("cdr", 0.0), None)
         if not (0 < con["beta"] <= 1.2):
