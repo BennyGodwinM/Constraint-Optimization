@@ -15,7 +15,8 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
   equations; Roskam Part V chapter 5 structure weights (Eqs. 5.2 to 5.43: wing, empennage, fuselage,
   nacelles, landing gear for twin propeller, jet transport and fighter classes); Nicolai and Carichner
   chapter 20 (section 20.2.1 Eqs. 20.1 to 20.68 for conventional metal aircraft and 20.2.2 Eqs. 20.69 to
-  20.81 for light utility aircraft); Torenbeek set follows. (v0.2.0)
+  20.81 for light utility aircraft); Torenbeek, *Advanced Aircraft Design* (2013) chapter 8 jet transport
+  empty weight (Eqs. 8.1 to 8.10, SI inputs, plus the section 8.5 thrust and fuel relations). (v0.2.0)
 - Releases are published automatically when a version bump merges to `main` (`auto-release.yml`): it
   creates the tag and GitHub Release from the CHANGELOG section and runs the Release workflow.
 
