@@ -52,11 +52,18 @@ def summary(r: dict, units: str | None = None) -> str:
     if "multistart" in r:
         m = r["multistart"]
         lines.append(f"  multistart     {m['feasible']}/{m['starts']} feasible, {m['distinct_optima']} distinct optima")
+    if "baseline" in r and r["baseline"]["improvement"] is not None:
+        b = r["baseline"]["improvement"]
+        lines.append(f"  vs start geom. objective {100 * abs(b):.2f}% {'lower (better)' if b >= 0 else 'higher (worse)'} than the {r['baseline']['label']}")
     if "reference" in r and r["reference"].get("available"):
         ref = r["reference"]
         imp = ref["objective_rel_improvement"]
-        same = imp is not None and abs(imp) < 1e-6 and ref["ws_rel_diff"] < 1e-4
-        lines.append("  vs Rust        " + ("same optimum as the Rust engine (objective within 1e-6)" if same else f"objective {100 * imp:+.4f}% vs Rust, W/S differs {100 * ref['ws_rel_diff']:.3f}%"))
+        if imp is None:
+            lines.append("  vs Rust        not comparable (the geometry model replaces the fixed drag polar and wing weight the Rust engine uses)")
+        else:
+            same = abs(imp) < 1e-6 and ref["ws_rel_diff"] < 1e-4
+            txt = "same optimum as the Rust engine (objective within 1e-6)" if same else f"objective {100 * abs(imp):.4f}% {'lower (better)' if imp >= 0 else 'higher (worse)'} than Rust, W/S differs {100 * ref['ws_rel_diff']:.3f}%"
+            lines.append("  vs Rust        " + txt)
     lines.append(f"  time           {1000 * r['seconds']:.0f} ms")
     return "\n".join(lines)
 
@@ -226,7 +233,7 @@ def html_report(r: dict, units: str | None = None) -> str:
                     ["Rust design W/S", fmt(u, "wing_loading", ref["rust"]["ws"])],
                     ["Required loading at Rust point, relative difference", _g(pp["required_loading_rel_diff"], 3)],
                     ["Objective at Rust point, relative difference", _g(pp["objective_rel_diff"], 3)],
-                    ["OpenMDAO objective improvement over Rust", f"{100 * ref['objective_rel_improvement']:+.5f} %"],
+                    ["OpenMDAO objective improvement over Rust (positive = lower objective)", "not comparable (geometry model on)" if ref["objective_rel_improvement"] is None else f"{100 * ref['objective_rel_improvement']:+.5f} %"],
                 ],
             )
         )

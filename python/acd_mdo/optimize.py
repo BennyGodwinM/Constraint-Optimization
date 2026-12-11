@@ -187,7 +187,7 @@ def starting_point(p: dict, o: dict) -> dict:
     best = min(ok, key=lambda q: _blend(q["sized"], o["objective"], refs))
     refs = {k: abs(ph.objective_value(best["sized"], k)) or 1.0 for k in OBJ_SOURCE}
     max_req = max(q["required"] for q in pts if q["required"] is not None)
-    return {"ws": best["ws"], "loading": best["required"], "refs": refs, "max_required": max_req, "scan": pts}
+    return {"ws": best["ws"], "loading": best["required"], "sized": best["sized"], "refs": refs, "max_required": max_req, "scan": pts}
 
 
 # ---------------------------------------------------------------------------------------
@@ -754,14 +754,18 @@ def compare_reference(p: dict, design: dict, reference: dict | None) -> dict | N
     rust_obj = reference.get("objective")
     py_at_rust = float(ph.objective_value(sized, obj_name))
     ours = float(ph.objective_value({**design, "w0": design["w0"]}, obj_name))
+    # With the geometry model on, drag polar and wing weight come from the geometry, which the Rust
+    # reference (fixed CD0/K) does not model, so the two objectives are not like for like.
+    comparable = not p.get("geometry")
     return {
         "available": True,
+        "comparable": comparable,
         "rust": {"ws": ws_r, "loading": l_r, "objective": rust_obj},
         "physics_parity": {
             "required_loading_rel_diff": abs(req - l_r) / l_r if req else None,
             "objective_rel_diff": abs(py_at_rust - rust_obj) / abs(rust_obj) if rust_obj else None,
         },
-        "objective_rel_improvement": (rust_obj - ours) / abs(rust_obj) if rust_obj else None,
+        "objective_rel_improvement": (rust_obj - ours) / abs(rust_obj) if rust_obj and comparable else None,
         "ws_rel_diff": abs(design["ws"] - ws_r) / ws_r,
     }
 
@@ -813,6 +817,10 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
     ref = compare_reference(p, design, reference)
     if ref is not None:
         result["reference"] = ref
+    if p.get("geometry"):
+        b = float(ph.objective_value(start["sized"], p["objective"]))
+        ours = float(ph.objective_value(design, p["objective"]))
+        result["baseline"] = {"label": "start geometry at its best wing loading", "objective": b, "improvement": (b - ours) / abs(b) if b else None}
     result["seconds"] = time.perf_counter() - t0
     return _clean(result)
 
