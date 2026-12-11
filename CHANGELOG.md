@@ -9,6 +9,10 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Fixed
+- Windows release: the bundled Python could not import the engine (the embeddable build ignores
+  `PYTHONPATH`), which failed the packaging step. The engine folder is now listed in the `._pth` file.
+
 ## [0.1.0] - Constraint diagram MVP
 
 First release: Windows only, free and open source (MIT).
