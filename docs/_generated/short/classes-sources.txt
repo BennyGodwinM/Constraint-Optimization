@@ -1,0 +1,49 @@
+fighter       Fighter / attack
+              Air-to-Air Fighter: takeoff, landing, supercruise, Mach 1.8, 5 g turns, acceleration; hi-lo-hi style combat mission.
+                [read] Requirements, betas, CD0/K1, CLmax, TR: Mattingly, Heiser & Pratt, Aircraft Engine Design 2e, Ch.1 RFP and Table 2.E1 / Sec. 2.4.3
+                [read] Warm-up/takeoff/landing fuel fractions: Roskam, Airplane Design Part I, Table 2.1 (fighters)
+                [read] Turbofan SFC: Raymer, Aircraft Design 6th ed., Table 3.3
+                [placeholder] Payload, mass fractions, combat/supersonic leg fuel: typical starting values
+trainer       Military jet trainer
+              Jet trainer: field performance, stall, maximum speed, moderate turn and Ps, ceiling.
+                [read] Trainer fuel fractions: Roskam Part I Table 2.1 (military trainers)
+                [read] Turbofan SFC: Raymer, Aircraft Design 6th ed., Table 3.3
+                [placeholder] All performance requirements, aero, masses, mission legs: no trainer specification was read
+transport     Transport / tanker / cargo
+              Jet transport / tanker / cargo: long cruise, field length, top-of-climb. One-engine-out not modelled.
+                [read] Transport fuel fractions: Roskam Part I Table 2.1 (transport jets)
+                [read] High-bypass SFC: Raymer, Aircraft Design 6th ed., Table 3.3
+                [placeholder] All requirements, aero, masses, range: no airlift specification or FAR 25 text was read
+bomber        Bomber / strike
+              Bomber / strike: hi-lo-hi style mission with low-level dash.
+                [read] Patrol/bomb/transport fuel fractions: Roskam Part I Table 2.1
+                [read] High-bypass SFC: Raymer, Aircraft Design 6th ed., Table 3.3
+                [placeholder] Mission legs, requirements, aero, masses: no bomber specification was read
+patrol        Maritime patrol / ASW
+              Maritime patrol / ASW turboprop: transit, long on-station loiter, low-level search.
+                [read] Patrol fuel fractions, L/D ranges: Roskam Part I Tables 2.1 and 2.2
+                [read] Turboprop cbhp: Raymer, Aircraft Design 6th ed., Table 3.4
+                [placeholder] Mission legs, requirements, aero, masses: no patrol specification was read
+uas-tactical  UAS, tactical
+              Tactical UAS, piston propeller: long loiter, short field.
+                [read] UAV class definitions: Nicolai & Carichner, Fundamentals of Aircraft and Airship Design Vol.1, Table 1.2
+                [read] Piston cbhp, propeller efficiency: Raymer, Aircraft Design 6th ed., Table 3.4
+                [read] Single-engine fuel fractions: Roskam, Airplane Design Part I, Table 2.1
+                [placeholder] Everything else: no UAS requirement document was read
+uas-male      UAS, MALE
+              MALE UAS, turboprop: 24 h loiter at medium altitude.
+                [read] UAV class definitions: Nicolai & Carichner, Fundamentals of Aircraft and Airship Design Vol.1, Table 1.2
+                [read] Turboprop cbhp, propeller efficiency: Raymer, Aircraft Design 6th ed., Table 3.4
+                [read] Turboprop fuel fractions (regional TBP row): Roskam, Airplane Design Part I, Table 2.1
+                [placeholder] Everything else: no MALE requirement document was read
+uas-hale      UAS, HALE
+              HALE UAS, high-bypass turbofan: very high altitude, 20 h loiter.
+                [read] UAV class definitions: Nicolai & Carichner, Fundamentals of Aircraft and Airship Design Vol.1, Table 1.2
+                [read] High-bypass SFC: Raymer, Aircraft Design 6th ed., Table 3.3
+                [read] Fuel fractions (business-jet row): Roskam, Airplane Design Part I, Table 2.1
+                [placeholder] Everything else: no HALE requirement document was read
+light         Light aircraft / utility
+              Light utility, single piston engine: field length, stall, cruise, climb, ceiling.
+                [read] Single-engine fuel fractions and L/D: Roskam Part I Tables 2.1 and 2.2
+                [read] Piston cbhp, propeller efficiency: Raymer, Aircraft Design 6th ed., Table 3.4
+                [placeholder] Requirements, aero, masses: FAR 23 text was not read; no compliance is claimed
