@@ -23,10 +23,40 @@ specific excess power and ceiling. Propeller aircraft use `P/W = (T/W) V / eta`.
 
 The code inverts this in closed form for T/W and checks it by numeric integration of V dV/ds in a
 unit test. alpha is evaluated at 0.7 V_TO (the book uses one representative mean value; its worked
-example uses M = 0.1). The obstacle-clearance case (Eqs. 2.27 to 2.30) is not implemented yet.
+example uses M = 0.1).
 
-**Wing-loading limits:** stall speed and landing roll (touchdown speed from average
-deceleration, `V_stall = V_TD/1.15`).
+*Obstacle clearance (optional `obstacle_height`, Eqs. 2.26 to 2.30).* With a height, `distance` is the
+total `S_G + S_R + S_TR + S_CL` (case A, Fig. 2.7a) or `S_G + S_R + S_obs` (case B, Fig. 2.7b).
+Transition radius `R = V_TO^2 / (g (n - 1))` with `n = 0.8 k^2` (CL = 0.8 CLmax); climb angle from
+`sin(theta) = alpha T_SL/(beta W_TO) - q CD / (beta W/S)` with CD at CL = 0.8 CLmax and alpha at V_TO;
+`S_TR = R sin(theta)` (2.27), `h_TR = R (1 - cos(theta))` (2.29), `S_CL = (h_obs - h_TR)/tan(theta)` (2.28) when
+`h_obs > h_TR`, else `S_obs = R sin(theta_obs)`, `cos(theta_obs) = 1 - h_obs/R` (2.30; OCR re-derived).
+Because theta depends on T/W, the required T_SL/W_TO is found by scanning up from the lift-off limit to
+the first loading that meets the distance and bisecting (80 steps); no solution below T/W = 20 gives
+`Impossible`. Without `obstacle_height` the result is bit-identical to the earlier ground roll plus rotation.
+
+**Non-standard day.** Constraint altitudes are pressure altitudes; the optional `delta_isa` (K) per
+constraint sets `T = T_ISA(h) + delta_isa`, `p = p_ISA(h)`, `rho = p/(R T)`, so theta, sigma and the
+speed of sound follow, and the engine lapse (`Propulsion::alpha_atm`) sees the hot-day theta0. It applies
+to every altitude-bearing constraint and to the Torenbeek and Loftin overrides. Check: 2000 ft PA, 100 F
+gives delta_ISA = 26.7 K, delta = 0.9298, theta = 1.0796, sigma = 0.8613, rho = 0.002047 slug/ft3, all
+matching the AAF example (test `hot_day_matches_book_aaf_example`).
+
+**Wing-loading limits:** stall speed and landing roll. `LandingRoll` has two models.
+`simple` (default, unchanged): touchdown speed from an average deceleration, `V_stall = V_TD/k_TD`.
+`mattingly` (Case 7, Eqs. 2.31 to 2.37): `S_L = S_FR + S_B`, `S_FR = t_FR V_TD` (2.37), `V_TD = k_TD V_stall`,
+`S_B = beta (W/S)/(rho g psi_L) ln{1 + psi_L k_TD^2 / (CLmax (mu_B + T_rev/W))}` (2.33) with
+`psi_L = CD + CDR + CD_chute - mu_B CL`, CD at CL = 0.8 CLmax/k_TD^2 (the book's estimate). Reverse
+thrust is the given ratio `reverse_thrust = (-alpha) T_SL/(beta W_TO)` (so the result stays a pure
+wing-loading limit) and the drag chute is `chute_cd` referred to wing area. The quadratic
+`a ws + b sqrt(ws) = S_L` is solved for the largest W_TO/S. AAF check (kTD 1.15, tFR 3 s, mu_B 0.18,
+beta 0.56, CD_chute 0.5348, 1500 ft, hot day): 70.58 lbf/ft2 with chute (book 70.6), 50.80 without
+(book 50.8). Takeoff table: T/W 0.399, 0.798, 1.196, 1.592, 2.005 at W/S 15.5, 46.4, 68.7, 86.9, 103
+lbf/ft2 (book 0.4, 0.8, 1.2, 1.6, 2.0).
+
+Not implemented: the approach distance over an obstacle `S_A` (Eq. 2.35, OCR too garbled to verify;
+the AAF example omits it), a chute sized in absolute area (needs wing area), and switching the fighter
+class preset to the Mattingly landing model (it would change existing results).
 
 **Lapse models (verified against Mattingly Sec. 2.3.2, Eqs. 2.52 to 2.55):** high-bypass,
 low-bypass mixed-flow (maximum and military power) and turbojet (maximum and military), each with the

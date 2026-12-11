@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). Versions map to the GitHub milestones listed in
+[RELEASING.md](RELEASING.md).
+
+Every pull request that changes behaviour a user can see adds a line under **Unreleased**.
+
+## [Unreleased]
+
+### Fixed
+- Windows release: the bundled Python could not import the engine (the embeddable build ignores
+  `PYTHONPATH`), which failed the packaging step. The engine folder is now listed in the `._pth` file.
+
+## [0.1.0] - Constraint diagram MVP
+
+First release: Windows only, free and open source (MIT).
+
+### Added
+- `acd-core`: constraint-diagram engine on the Mattingly master equation (ISA atmosphere, jet and
+  propeller lapse models, cruise, turn, climb, specific excess power, takeoff roll, landing roll
+  and stall constraints with clean, takeoff and landing configurations), parallel wing-loading
+  sweep, weight surface and minimum-weight design point.
+- Method overlays: Mattingly, Torenbeek and Loftin constraint formulations.
+- Aircraft class templates (fighter, trainer, transport, bomber, patrol, tactical/MALE/HALE UAS,
+  light) with a requirement library, and layout models (canard, tandem, flying wing, blended wing
+  body, twin boom, STOL, VTOL variants).
+- Statistical empty-weight models (Raymer, Roskam) beside the simple fractions model.
+- `acd` command line: run a project, export results, Pareto studies and tool runs.
+- `acd-ui` desktop app: live sliders, background solve, method overlay, 3D weight surface with
+  point picking, trade study, report and optimizer tabs.
+- `acd-report`: PDF and Excel buildup reports, plus HTML, JSON and CSV.
+- `acd-mdo` and the Python/OpenMDAO engine: gradient-based optimization, multistart, Pareto
+  fronts, parametric studies, post-optimal sensitivities and a parity check against the Rust solver.
+- `acd-tools`: adapters for ASWING, DUST, MBDyn, MYSTRAN and CalculiX.
+- Wing geometry (aspect ratio, sweep, thickness) as optimizer design variables with exact gradients,
+  Korn wave drag and geometry-scaled weights (scalings flagged for verification against Raymer).
+- Hot-day, landing-roll and obstacle-clearance takeoff physics in the Rust engine.
+- In-app help: topic table, tooltips, searchable guide window, themes.
+- Validation suite against Mattingly and Sadraey worked examples, and a performance budget
+  (16 ms single-thread live solve) enforced in CI.
+- Windows release pipeline that bundles a private Python/OpenMDAO runtime.
+- Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
+
+[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/BennyGodwinM/Constraint-Optimization/releases/tag/v0.1.0

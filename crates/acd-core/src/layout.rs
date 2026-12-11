@@ -438,15 +438,19 @@ impl Layout {
                 let dist = self.lift.stol_distance.unwrap_or(DEFAULT_STOL_DISTANCE);
                 extra.push(Constraint {
                     name: format!("STOL takeoff roll {:.0} m (layout)", dist),
-                    kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(dist), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 1.0 },
+                    kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(dist), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 1.0, obstacle_height: None },
                     beta: 1.0,
                     cdr: 0.0,
+                    delta_isa: 0.0,
+                    enabled: true,
                 });
                 extra.push(Constraint {
                     name: format!("STOL landing roll {:.0} m (layout)", dist),
-                    kind: ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(dist), decel_g: 0.4, touchdown_speed_factor: 1.15 },
+                    kind: ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(dist), decel_g: 0.4, touchdown_speed_factor: 1.15, model: Default::default(), free_roll_time: 3.0, braking_mu: 0.4, reverse_thrust: 0.0, chute_cd: 0.0 },
                     beta: 1.0,
                     cdr: 0.0,
+                    delta_isa: 0.0,
+                    enabled: true,
                 });
             }
             LiftSystem::LiftPlusCruise => {

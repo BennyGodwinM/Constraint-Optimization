@@ -77,7 +77,7 @@ class _ParamComp(om.ExplicitComponent):
 class ConstraintComp(_ParamComp):
     def initialize(self):
         super().initialize()
-        self.options["prefixes"] = ("aero.", "propulsion.", "constraints.", "layout.")
+        self.options["prefixes"] = ("aero.", "propulsion.", "constraints.", "layout.", "geometry.")
 
     def setup(self):
         p = self.options["project"]
@@ -129,7 +129,7 @@ class ConstraintComp(_ParamComp):
 class MissionComp(_ParamComp):
     def initialize(self):
         super().initialize()
-        self.options["prefixes"] = ("aero.", "mission.", "masses.fuel_reserve_factor", "layout.")
+        self.options["prefixes"] = ("aero.", "mission.", "masses.fuel_reserve_factor", "layout.", "geometry.")
 
     def setup(self):
         p = self.options["project"]
@@ -163,7 +163,7 @@ class WeightComp(_ParamComp):
 
     def initialize(self):
         super().initialize()
-        self.options["prefixes"] = ("masses.", "layout.", "weight_model.")
+        self.options["prefixes"] = ("masses.", "layout.", "weight_model.", "geometry.")
 
     def setup(self):
         self.add_input("ws", val=3000.0, units="N/m**2")

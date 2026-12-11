@@ -49,7 +49,7 @@ def test_rust_wire_format_equals_toml_for_every_example():
 @pytest.mark.parametrize(
     "mutate, message",
     [
-        (lambda r: r.update(constraints=[]), "at least one constraint"),
+        (lambda r: r.update(constraints=[]), "at least one (enabled )?constraint"),
         (lambda r: r["aero"].update(cd0=-1), "positive"),
         (lambda r: r["constraints"][0].update(beta=3.0), "unreasonable beta"),
         (lambda r: r["constraints"][0].update(distance="1500 kg"), "not a length"),

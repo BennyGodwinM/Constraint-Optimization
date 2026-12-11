@@ -36,6 +36,9 @@ def summary(r: dict, units: str | None = None) -> str:
     ]
     for k, v in d["design_variables"].items():
         lines.append(f"  {k:<14} {v:.5g}")
+    g = d.get("geometry")
+    if g:
+        lines.append(f"  geometry       AR {g['aspect_ratio']:.3g} | sweep {g['sweep']:.3g} deg | t/c {g['thickness']:.3g} | span {fmt(u, 'length', g['span'])} | CD0 {g['cd0']:.4f} | K1 {g['k1']:.4f}")
     act = [c for c in r["constraints"] if c["active"]]
     lines.append("  active         " + (", ".join(f"{c['name']} (λ={c['multiplier']:.4g})" for c in act) or "none (unconstrained minimum)"))
     k = r["kkt"]
