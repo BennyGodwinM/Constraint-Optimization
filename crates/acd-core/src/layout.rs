@@ -441,12 +441,14 @@ impl Layout {
                     kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(dist), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 1.0 },
                     beta: 1.0,
                     cdr: 0.0,
+                    enabled: true,
                 });
                 extra.push(Constraint {
                     name: format!("STOL landing roll {:.0} m (layout)", dist),
                     kind: ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(dist), decel_g: 0.4, touchdown_speed_factor: 1.15 },
                     beta: 1.0,
                     cdr: 0.0,
+                    enabled: true,
                 });
             }
             LiftSystem::LiftPlusCruise => {

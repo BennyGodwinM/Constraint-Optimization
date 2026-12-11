@@ -73,7 +73,7 @@ impl Project {
     /// Apply the layout to the aero model and constraint list.
     pub fn resolve(&self) -> Resolved {
         let layout = self.layout.resolve(&self.propulsion);
-        let mut constraints = self.constraints.clone();
+        let mut constraints: Vec<Constraint> = self.constraints.iter().filter(|c| c.enabled).cloned().collect();
         constraints.extend(layout.extra_constraints.iter().cloned());
         Resolved { aero: layout.apply_aero(&self.aero), constraints, layout }
     }
@@ -86,8 +86,8 @@ impl Project {
 
     pub fn validate(&self) -> Result<(), ProjectError> {
         let bad = |m: &str| Err(ProjectError::Invalid(m.to_string()));
-        if self.constraints.is_empty() {
-            return bad("at least one constraint is required");
+        if !self.constraints.iter().any(|c| c.enabled) {
+            return bad("at least one enabled constraint is required");
         }
         if self.sweep.ws_min.0 <= 0.0 || self.sweep.ws_max.0 <= self.sweep.ws_min.0 {
             return bad("sweep needs 0 < ws_min < ws_max");
