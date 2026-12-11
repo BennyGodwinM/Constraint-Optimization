@@ -1,6 +1,7 @@
 use acd_core::report::{curve_csv, html, surface_csv};
 use acd_core::units::{Dim, UnitSystem};
 use acd_core::{solve, Project};
+mod pareto_cmd;
 use clap::{Parser, Subcommand, ValueEnum};
 use std::{fs, path::PathBuf, process::ExitCode};
 
@@ -28,7 +29,15 @@ enum Cmd {
         /// Write report.html, solution.json, curve.csv and surface.csv into this directory.
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Comma-separated output formats: pdf, xlsx, html, json, csv (or all). Written to --out (default ./report).
+        #[arg(long)]
+        format: Option<String>,
+        /// Include a trade study in the PDF/XLSX reports: comma-separated objectives (w0, empty, fuel, area, thrust).
+        #[arg(long)]
+        pareto: Option<String>,
     },
+    /// Multi-objective trade study (Pareto front and weighted-sum sweep).
+    Pareto(pareto_cmd::ParetoArgs),
     /// Check a project file without solving it.
     Check { project: PathBuf },
     /// Print the bundled example project to stdout.
@@ -56,12 +65,13 @@ fn run(cli: Cli) -> Result<(), String> {
             print!("{}", include_str!("../../../examples/fighter.toml"));
             Ok(())
         }
+        Cmd::Pareto(a) => pareto_cmd::run(a),
         Cmd::Check { project } => {
             let p = load(&project)?;
             println!("ok: '{}' with {} constraints and {} mission segments", p.name, p.constraints.len(), p.mission.len());
             Ok(())
         }
-        Cmd::Run { project, units, out } => {
+        Cmd::Run { project, units, out, format, pareto } => {
             let p = load(&project)?;
             let u = match units {
                 Some(Units::Si) => UnitSystem::Si,
@@ -90,7 +100,8 @@ fn run(cli: Cli) -> Result<(), String> {
                     );
                 }
             }
-            if let Some(dir) = out {
+            let out_dir = out.clone();
+            if let Some(dir) = out.filter(|_| format.is_none()) {
                 fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 let w = |name: &str, text: String| fs::write(dir.join(name), text).map_err(|e| e.to_string());
                 w("report.html", html(&p, &s, u))?;
@@ -98,6 +109,24 @@ fn run(cli: Cli) -> Result<(), String> {
                 w("curve.csv", curve_csv(&s))?;
                 w("surface.csv", surface_csv(&s))?;
                 println!("wrote report.html, solution.json, curve.csv, surface.csv to {}", dir.display());
+            }
+            if let Some(list) = format {
+                let formats = acd_report::Format::parse_list(&list).map_err(|e| e.to_string())?;
+                let dir = out_dir.unwrap_or_else(|| PathBuf::from("report"));
+                let pr = match &pareto {
+                    Some(o) => {
+                        let objs: Vec<String> = o.split(',').map(String::from).collect();
+                        Some(pareto_cmd::parse_objectives(&objs).map(|m| acd_core::pareto::pareto_front(&p, &s, &m, None))?)
+                    }
+                    None => None,
+                };
+                let mut input = acd_report::ReportInput::new(&p, &s, u);
+                if let Some(r) = &pr {
+                    input = input.with_pareto(r);
+                }
+                for f in acd_report::write_all(&input, &formats, &dir).map_err(|e| e.to_string())? {
+                    println!("wrote {}", f.display());
+                }
             }
             Ok(())
         }

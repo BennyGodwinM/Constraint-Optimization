@@ -14,3 +14,4 @@ acd-core = { path = "../acd-core" }
 clap.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+acd-report = { path = "../acd-report" }

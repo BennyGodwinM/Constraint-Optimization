@@ -2,6 +2,7 @@
 pub mod atmosphere;
 pub mod constraints;
 pub mod mission;
+pub mod pareto;
 pub mod project;
 pub mod propulsion;
 pub mod report;
