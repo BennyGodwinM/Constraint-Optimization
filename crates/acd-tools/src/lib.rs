@@ -1,0 +1,221 @@
+//! Hooks for driving external higher-fidelity analysis programs from the sizing result.
+//!
+//! Nothing here runs automatically: every run is an explicit call
+//! ([`run_blocking`] or [`jobs::JobManager::submit`]). Each run uses its own temp directory.
+//! See `docs/external-tools.md`.
+
+pub mod error;
+pub mod jobs;
+pub mod model;
+pub mod parse;
+pub mod result;
+pub mod runner;
+pub mod settings;
+pub mod tool;
+pub mod tools;
+
+pub use error::ToolError;
+pub use jobs::{JobEvent, JobHandle, JobManager};
+pub use model::AircraftModel;
+pub use result::ToolResult;
+pub use runner::Stream;
+pub use settings::{ModelInputs, ScanRule, ToolConfig, ToolSettings};
+pub use tool::{detect, Deck, Detection, Tool, Verification};
+
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::path::PathBuf;
+use std::str::FromStr;
+use std::sync::atomic::AtomicBool;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolId {
+    Aswing,
+    Dust,
+    Mbdyn,
+    Mystran,
+    Calculix,
+}
+
+impl ToolId {
+    pub const ALL: [ToolId; 5] = [
+        ToolId::Aswing,
+        ToolId::Dust,
+        ToolId::Mbdyn,
+        ToolId::Mystran,
+        ToolId::Calculix,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            ToolId::Aswing => "aswing",
+            ToolId::Dust => "dust",
+            ToolId::Mbdyn => "mbdyn",
+            ToolId::Mystran => "mystran",
+            ToolId::Calculix => "calculix",
+        }
+    }
+}
+
+impl fmt::Display for ToolId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl FromStr for ToolId {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "aswing" => Ok(ToolId::Aswing),
+            "dust" => Ok(ToolId::Dust),
+            "mbdyn" => Ok(ToolId::Mbdyn),
+            "mystran" => Ok(ToolId::Mystran),
+            "calculix" | "ccx" => Ok(ToolId::Calculix),
+            _ => Err(format!(
+                "unknown tool '{s}' (aswing, dust, mbdyn, mystran, calculix)"
+            )),
+        }
+    }
+}
+
+/// The tool implementation for an id.
+pub fn tool_for(id: ToolId) -> Box<dyn Tool> {
+    match id {
+        ToolId::Aswing => Box::new(tools::aswing::Aswing),
+        ToolId::Dust => Box::new(tools::dust::Dust),
+        ToolId::Mbdyn => Box::new(tools::mbdyn::Mbdyn),
+        ToolId::Mystran => Box::new(tools::mystran::Mystran),
+        ToolId::Calculix => Box::new(tools::calculix::Calculix),
+    }
+}
+
+/// Detect all tools (PATH search plus configured paths).
+pub fn detect_all(settings: &ToolSettings, probe_version: bool) -> Vec<Detection> {
+    let dirs = tool::path_dirs();
+    ToolId::ALL
+        .iter()
+        .map(|&id| detect(&*tool_for(id), settings.config(id), &dirs, probe_version))
+        .collect()
+}
+
+/// Events emitted while a run progresses.
+#[derive(Clone, Debug)]
+pub enum RunEvent {
+    Workdir(PathBuf),
+    StepStarted(String),
+    Log(Stream, String),
+}
+
+fn unique_dir(root: &std::path::Path, id: ToolId) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    root.join(format!(
+        "acd-{}-{}-{}-{}",
+        id,
+        std::process::id(),
+        t,
+        N.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
+/// Run one tool end to end on the calling thread: detect, write deck, run steps, parse.
+/// Use [`JobManager`] to do this on worker threads.
+pub fn run_blocking(
+    id: ToolId,
+    model: &AircraftModel,
+    settings: &ToolSettings,
+    cancel: &AtomicBool,
+    mut on_event: impl FnMut(RunEvent),
+) -> Result<ToolResult, ToolError> {
+    let cfg = settings.config(id);
+    if !cfg.enabled {
+        return Err(ToolError::Disabled(id));
+    }
+    let t = tool_for(id);
+    let (_, exe) = tool::find_executable(
+        t.executable_names(),
+        cfg.path.as_deref(),
+        &tool::path_dirs(),
+    );
+    let exe = exe.ok_or(ToolError::NotFound(id))?;
+    let deck = t.build_deck(model, cfg)?;
+    if deck.first_incomplete() {
+        return Err(ToolError::TemplateIncomplete(id, tool::FILL_MARKER));
+    }
+    let root = settings
+        .work_root
+        .clone()
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = unique_dir(&root, id);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| ToolError::io(format!("creating {}", dir.display()), e))?;
+    on_event(RunEvent::Workdir(dir.clone()));
+    deck.write_to(&dir)?;
+
+    let started = std::time::Instant::now();
+    let total = std::time::Duration::from_secs(cfg.timeout_s.max(1));
+    let mut log: Vec<String> = Vec::new();
+    for step in &deck.steps {
+        on_event(RunEvent::StepStarted(step.label.clone()));
+        let program = match &step.program {
+            tool::Program::Main => exe.clone(),
+            tool::Program::Sibling(name) => {
+                let d = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+                tool::find_executable(&[name.as_str()], None, &[d])
+                    .1
+                    .ok_or_else(|| {
+                        ToolError::Settings(format!("'{name}' not found next to {}", exe.display()))
+                    })?
+            }
+        };
+        let remaining = total.saturating_sub(started.elapsed());
+        let mut args = step.args.clone();
+        if step.program == tool::Program::Main {
+            args.extend(cfg.extra_args.iter().cloned());
+        }
+        let spec = runner::RunSpec {
+            program,
+            args,
+            cwd: dir.clone(),
+            stdin: step.stdin.clone(),
+            timeout: remaining,
+        };
+        let out = runner::run_process(&spec, cancel, |s, l| {
+            on_event(RunEvent::Log(s, l.to_string()))
+        })?;
+        log.extend(out.log.iter().cloned());
+        let _ = std::fs::write(dir.join("acd-run.log"), log.join("\n"));
+        match out.ending {
+            runner::Ending::TimedOut => return Err(ToolError::Timeout(id, cfg.timeout_s)),
+            runner::Ending::Cancelled => return Err(ToolError::Cancelled(id)),
+            runner::Ending::Exited(Some(0)) => {}
+            runner::Ending::Exited(code) => {
+                let tail = log
+                    .iter()
+                    .rev()
+                    .take(15)
+                    .rev()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                return Err(ToolError::ExitStatus {
+                    tool: id,
+                    code,
+                    tail,
+                });
+            }
+        }
+    }
+    let mut res = t.parse_results(&dir, &log, model)?;
+    for (name, v) in parse::scan_log(&log, &cfg.scan) {
+        res.set_named(&name, v);
+    }
+    res.workdir = dir;
+    res.elapsed_s = started.elapsed().as_secs_f64();
+    res.log_tail = log.iter().rev().take(20).rev().cloned().collect();
+    Ok(res)
+}

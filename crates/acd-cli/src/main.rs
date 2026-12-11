@@ -1,6 +1,7 @@
 use acd_core::report::{curve_csv, html, surface_csv};
 use acd_core::units::{Dim, UnitSystem};
 use acd_core::{solve, Project};
+mod tools_cmd;
 use clap::{Parser, Subcommand, ValueEnum};
 use std::{fs, path::PathBuf, process::ExitCode};
 
@@ -33,6 +34,8 @@ enum Cmd {
     Check { project: PathBuf },
     /// Print the bundled example project to stdout.
     Example,
+    /// Detect and run external analysis tools (ASWING, DUST, MBDyn, MYSTRAN, CalculiX).
+    Tools(tools_cmd::ToolsArgs),
 }
 
 fn load(path: &PathBuf) -> Result<Project, String> {
@@ -56,6 +59,7 @@ fn run(cli: Cli) -> Result<(), String> {
             print!("{}", include_str!("../../../examples/fighter.toml"));
             Ok(())
         }
+        Cmd::Tools(a) => tools_cmd::run(a),
         Cmd::Check { project } => {
             let p = load(&project)?;
             println!("ok: '{}' with {} constraints and {} mission segments", p.name, p.constraints.len(), p.mission.len());
