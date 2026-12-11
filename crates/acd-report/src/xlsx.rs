@@ -215,6 +215,36 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         sh.insert_chart(11, 0, &chart)?;
     }
 
+    // ---- Component weight buildup
+    if let Some(b) = &s.component_weights {
+        let sh = wb.add_worksheet();
+        sh.set_name("Component weights")?;
+        sh.write_with_format(0, 0, format!("{} - component weight buildup ({})", s.name, b.method), &f.title)?;
+        headers(sh, 2, &["Component".into(), "Weight (lb)".into(), "Fraction of total".into(), "Source".into()], &f)?;
+        let total = b.total_lb();
+        let n = b.components.len() as u32;
+        let total_row = 3 + n;
+        let mut row = 3u32;
+        for g in b.grouped() {
+            for c in g.rows {
+                sh.write(row, 0, format!("{}: {}", g.label, c.name))?;
+                sh.write_with_format(row, 1, c.lb, &f.dec1)?;
+                sh.write_formula_with_format(row, 2, Formula::new(format!("=B{}/$B${}", row + 1, total_row + 1)).set_result(format!("{}", c.lb / total)), &f.pct)?;
+                sh.write(row, 3, c.source.as_str())?;
+                row += 1;
+            }
+        }
+        sh.write_with_format(total_row, 0, "Total", &f.bold)?;
+        sh.write_formula_with_format(total_row, 1, Formula::new(format!("=SUM(B4:B{})", total_row)).set_result(format!("{total}")), &f.dec1)?;
+        if let Some(d) = &s.design {
+            let e = d.sized.empty / 0.453_592_37;
+            sh.write(total_row + 1, 0, "Sized empty weight (lb)")?;
+            sh.write_with_format(total_row + 1, 1, e, &f.dec1)?;
+            sh.write_formula_with_format(total_row + 1, 2, Formula::new(format!("=B{}/B{}", total_row + 1, total_row + 2)).set_result(format!("{}", total / e)), &f.pct)?;
+        }
+        sh.set_column_width(0, 44.0)?.set_column_width(1, 14.0)?.set_column_width(2, 16.0)?.set_column_width(3, 30.0)?;
+    }
+
     // ---- Mission
     if let Some(d) = &s.design {
         let sh = wb.add_worksheet();
