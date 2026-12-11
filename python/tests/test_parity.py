@@ -95,3 +95,15 @@ def test_optimum_matches_rust(path):
     # Every constraint the Rust engine calls active is active here too.
     active = {c["name"] for c in r["constraints"] if c["active"]}
     assert set(d["active"]) <= active
+
+
+def test_geometry_run_reports_baseline_not_rust_delta():
+    from pathlib import Path
+
+    from acd_mdo.optimize import run
+    from acd_mdo.project import load
+
+    p, o = load(Path(__file__).resolve().parents[2] / "examples" / "mdo_geometry_fighter.toml")
+    r = run(p, o, {"ws": 100.0, "loading": 0.5, "objective": 1000.0})
+    assert r["reference"]["comparable"] is False and r["reference"]["objective_rel_improvement"] is None
+    assert r["baseline"]["improvement"] > 0
