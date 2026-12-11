@@ -1,0 +1,61 @@
+//! Tier 2 component weight buildups (Class II), kept apart from the statistical empty-weight
+//! fractions in [`crate::weights`].
+//!
+//! Each submodule is one published method and returns a [`Buildup`]: a list of named components
+//! in pounds, grouped (structure, propulsion, systems, equipment). Equations are transcribed
+//! from the books; the source and equation number of every line is in the code.
+//!
+//! * [`raymer_ga`]: Raymer, *Aircraft Design: A Conceptual Approach*, 6th ed., section 15.3.3,
+//!   Eqs. 15.46 to 15.59 (general aviation).
+
+pub mod raymer_ga;
+
+use serde::{Deserialize, Serialize};
+
+/// Component group in the buildup report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Group {
+    Structure,
+    Propulsion,
+    Systems,
+    Equipment,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Component {
+    pub name: String,
+    pub group: Group,
+    /// Weight in pounds (the books' unit). Convert at the boundary.
+    pub lb: f64,
+    /// Equation reference, e.g. "Raymer Eq. 15.46".
+    pub source: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Buildup {
+    pub method: String,
+    pub components: Vec<Component>,
+}
+
+impl Buildup {
+    pub fn new(method: &str) -> Self {
+        Buildup { method: method.into(), components: Vec::new() }
+    }
+
+    pub fn push(&mut self, name: &str, group: Group, lb: f64, source: &str) {
+        self.components.push(Component { name: name.into(), group, lb, source: source.into() });
+    }
+
+    pub fn total_lb(&self) -> f64 {
+        self.components.iter().map(|c| c.lb).sum()
+    }
+
+    pub fn group_lb(&self, g: Group) -> f64 {
+        self.components.iter().filter(|c| c.group == g).map(|c| c.lb).sum()
+    }
+
+    pub fn get(&self, name: &str) -> Option<f64> {
+        self.components.iter().find(|c| c.name == name).map(|c| c.lb)
+    }
+}
