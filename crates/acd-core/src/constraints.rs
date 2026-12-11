@@ -183,9 +183,21 @@ pub struct Constraint {
     /// pressure altitude: p from ISA at that altitude, T = T_ISA + delta_isa, rho = p/(R T).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub delta_isa: f64,
+    /// Fraction of the available thrust (or power) this condition may use, for example 0.9 for a
+    /// part-throttle setting. Default 1.0 (the propulsion model's full setting). Scales the required loading by 1/factor.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub thrust_factor: f64,
+    /// Engine count for one-engine-inoperative conditions: the surviving engines give `(n - 1) / n`
+    /// of the thrust. `None` (default) means all engines operate. Needs `n >= 2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engines_total: Option<u32>,
     /// Disabled constraints are kept in the project but ignored by `Project::resolve` and the solver.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub enabled: bool,
+}
+
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
 }
 
 fn yes() -> bool {
@@ -229,6 +241,15 @@ pub fn thrust_to_weight_inst(
 }
 
 impl Constraint {
+    /// Combined thrust multiplier: `thrust_factor` times `(n - 1) / n` when one of `n` engines is out.
+    pub fn thrust_available_factor(&self) -> f64 {
+        let oei = match self.engines_total {
+            Some(n) if n >= 2 => (n - 1) as f64 / n as f64,
+            _ => 1.0,
+        };
+        self.thrust_factor * oei
+    }
+
     /// True for constraints that cap wing loading (stall, landing roll) rather than set a thrust loading.
     pub fn is_wing_loading_limit(&self) -> bool {
         matches!(self.kind, ConstraintKind::Stall { .. } | ConstraintKind::LandingRoll { .. })
@@ -584,6 +605,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         }
     }
 
@@ -619,6 +642,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Limit::MaxWingLoading(a1) = mk(50.0).evaluate(&a, &p, 1.0) else { panic!() };
         let Limit::MaxWingLoading(a2) = mk(100.0).evaluate(&a, &p, 1.0) else { panic!() };
@@ -637,6 +662,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Limit::Loading(short) = mk(300.0).evaluate(&a, &p, 4000.0) else { panic!() };
         let Limit::Loading(long) = mk(600.0).evaluate(&a, &p, 4000.0) else { panic!() };
@@ -657,6 +684,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Limit::Loading(t_sl) = c.evaluate(&a, &p, ws) else { panic!() };
         let atm = isa(0.0);
@@ -688,6 +717,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let w = |cfg| match mk(cfg).evaluate(&a, &p, 1.0) {
             Limit::MaxWingLoading(w) => w,
@@ -724,6 +755,8 @@ mod tests {
             cdr: 0.05 * 2.0 / 1.44,
             delta_isa: aaf_delta_isa(),
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         }
     }
 
@@ -774,6 +807,8 @@ mod tests {
             cdr: 0.18 * 0.8 * 2.0 / 1.15f64.powi(2), // cancels -mu_B CL as the book assumes
             delta_isa: aaf_delta_isa(),
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Limit::MaxWingLoading(w) = mk(0.5348).evaluate(&a, &p, 1.0) else { panic!() };
         assert!((w / LBF_FT2 - 70.6).abs() < 0.5, "with chute {}", w / LBF_FT2);
@@ -799,6 +834,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         }
     }
 
@@ -854,6 +891,8 @@ mod tests {
             cdr: 0.0,
             delta_isa,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         }
     }
 
@@ -945,5 +984,26 @@ mod tests {
         // an obstacle that cannot be cleared in a very short field is reported impossible
         let c = mk_takeoff(0.0, 200.0, Some(15.24));
         assert_eq!(c.evaluate(&a, &p, 3500.0), Limit::Impossible);
+    }
+}
+
+#[cfg(test)]
+mod thrust_factor_tests {
+    use super::*;
+
+    #[test]
+    fn one_engine_out_doubles_requirement_for_twin() {
+        let base = crate::project::Project::from_toml(include_str!("../../../examples/fighter.toml")).unwrap();
+        let mut c = base.constraints[3].clone();
+        let aero = base.aero.clone();
+        let l0 = crate::methods::evaluate(crate::methods::Method::Mattingly, &c, &aero, &base.propulsion, 3000.0);
+        c.engines_total = Some(2);
+        let l1 = crate::methods::evaluate(crate::methods::Method::Mattingly, &c, &aero, &base.propulsion, 3000.0);
+        if let (Limit::Loading(a), Limit::Loading(b)) = (l0, l1) {
+            assert!((b / a - 2.0).abs() < 1e-12);
+        } else {
+            panic!("expected loadings");
+        }
+        assert!((c.thrust_available_factor() - 0.5).abs() < 1e-12);
     }
 }

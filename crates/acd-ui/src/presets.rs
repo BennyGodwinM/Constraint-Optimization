@@ -48,6 +48,7 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ("layout_vstol_vectored", "Layout: V/STOL vectored thrust", include_str!("../../../examples/layout_vstol_vectored.toml")),
     ("layout_vtol_lift_plus_cruise", "Layout: VTOL lift + cruise", include_str!("../../../examples/layout_vtol_lift_plus_cruise.toml")),
     ("layout_vtol_tiltrotor", "Layout: VTOL tiltrotor", include_str!("../../../examples/layout_vtol_tiltrotor.toml")),
+    ("component_weights_gaa", "Component weights: Raymer GA", include_str!("../../../examples/component_weights_gaa.toml")),
     ("weights_raymer", "Weights: Raymer statistical", include_str!("../../../examples/weights_raymer.toml")),
     ("weights_roskam", "Weights: Roskam Class I", include_str!("../../../examples/weights_roskam.toml")),
 ];

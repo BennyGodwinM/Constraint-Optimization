@@ -460,7 +460,7 @@ mod tests {
             "layout.flying_wing", "layout.blended_wing_body", "layout.twin_boom", "lift.none", "lift.stol", "lift.lift_plus_cruise",
             "lift.tiltrotor", "lift.vectored_thrust", "weights.simple", "weights.raymer", "weights.roskam", "pareto.trade_study",
             "mdo.openmdao", "tools.analysis", "tools.verified", "report.export", "units.system", "surface.reading",
-            "diagram.reading", "buildup.reading", "glossary",
+            "diagram.reading", "buildup.reading", "buildup.components", "glossary",
         ];
         for k in need {
             assert!(topic(k).is_some(), "missing {k}");
