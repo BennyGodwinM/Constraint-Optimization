@@ -8,6 +8,7 @@ pub mod propulsion;
 pub mod report;
 pub mod sizing;
 pub mod solve;
+pub mod library;
 pub mod units;
 
 pub use project::Project;
