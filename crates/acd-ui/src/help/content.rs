@@ -664,6 +664,18 @@ pub const TOPICS: &[Topic] = &[
         doc: RB,
         ..E
     },
+    Topic {
+        key: "method.nicolai",
+        title: "Nicolai method",
+        summary: "Nicolai and Carichner's takeoff-parameter and landing-parameter sizing.",
+        equation: "Takeoff: S_TO = 20.9 (W/S)/(sigma CLmax (T/W)) + 69.6 sqrt((W/S)/(sigma CLmax)), Eq. 6.3 (ft, psf), 50 ft obstacle, mu = 0.03\nLanding: S_L = 79.4 (W/S)/(sigma CLmax) + 50/tan(theta_app), Eq. 6.5, theta_app = 3 deg",
+        effect: "Takeoff gives a static T/W directly from W/S and CLmax. Propeller takeoff, cruise, climb, turn, Ps and stall use the master equation.",
+        pitfalls: "The takeoff fit assumes a jet, a 50 ft obstacle and a rolling friction of 0.03, so mu and obstacle inputs are ignored. Distances shorter than 69.6 sqrt(W/S/(sigma CLmax)) cannot be met at any thrust and are reported as impossible.",
+        source: "Nicolai and Carichner, Fundamentals of Aircraft and Airship Design, Vol. 1, Ch. 6, Eqs. 6.3 and 6.5.",
+        related: &["method.mattingly", "method.raymer", "method.torenbeek"],
+        doc: RB,
+        ..E
+    },
     // ---- Layouts ---------------------------------------------------------------------
     Topic {
         key: "layout.conventional",
