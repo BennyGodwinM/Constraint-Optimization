@@ -1,0 +1,87 @@
+# MIL-STD-3013 (2003) landing definitions and ground rules.
+schema = 1
+
+[[rule]]
+id = "landing.approach_speed_land"
+topic = "landing"
+title = "Approach speed (land-based)"
+statement = "Approach speed is the flight-path speed at which the aircraft clears a 50 ft height on approach: the highest of 120% of the out-of-ground-effect power-off stall speed in the approach configuration with gear down, 105% of the air minimum control speed, and the speed with a 2.5% climb gradient potential, gear up, approach configuration, takeoff thrust (multi-engine: critical engine inoperative)."
+basis = "spec"
+values = { obstacle_height = "50 ft", stall_speed_factor = 1.2, vmca_factor = 1.05, min_climb_gradient = "2.5 %" }
+source = [
+  { doc = "mil-std-3013", para = "3.8.1.1", quote = "a speed that corresponds to 120-percent (120%) of the out-of-ground effect power-off stall speed in the", pdf_page = 39 },
+  { doc = "mil-std-3013", para = "3.8.1.1", quote = "the minimum speed at which the air vehicle has a climb gradient potential of 2.5-percent (0.025), with gear", pdf_page = 39 },
+]
+
+[[rule]]
+id = "landing.touchdown_speed_land"
+topic = "landing"
+title = "Touchdown speed (land operations)"
+statement = "Touchdown speed is the highest of 110% of the out-of-ground-effect power-off stall speed in the landing configuration, the speed set by the in-ground-effect lift coefficient at the maximum attainable angle of attack with the main gear oleo fully compressed, and the flight-control-limited minimum speed."
+basis = "spec"
+values = { stall_speed_factor = 1.1 }
+source = [
+  { doc = "mil-std-3013", para = "3.8.2.1", quote = "a speed that corresponds to 110-percent (110%) of the out-of-ground effect power-off stall speed in the", pdf_page = 40 },
+]
+
+[[rule]]
+id = "landing.distance_definitions"
+topic = "landing"
+title = "Landing distance definitions"
+statement = "Total landing distance is the landing air run from the 50 ft obstacle to touchdown plus the ground roll from touchdown to full stop. Ground roll has a transition segment (touchdown to the braking configuration) and a braking segment. Computed for zero wind on a dry, hard-surfaced runway (RCR 23) with no slope unless specified."
+basis = "spec"
+values = { obstacle_height = "50 ft", runway_rcr = 23, wind = "0 kn" }
+source = [
+  { doc = "mil-std-3013", para = "3.8.5", quote = "Total landing distance is defined as the sum of the landing air run distance and", pdf_page = 42 },
+  { doc = "mil-std-3013", para = "3.8.3", quote = "ground roll distance is computed for zero wind on a dry, hard-surfaced runway (RCR = 23) with no slope", pdf_page = 42 },
+]
+
+[[rule]]
+id = "landing.approach_speed_carrier"
+topic = "landing"
+title = "Approach speed (carrier-based)"
+statement = "Computed on a 4 deg glide slope, 89.8 F day, zero wind, in the landing configuration; the approach speed is the highest of: speed allowing 0.155 g level-flight acceleration within 2.5 s of throttle movement, 110% of the power-on stall speed (thrust for level flight at 115% of the power-off landing stall speed), a pilot-visibility speed, the stability-and-control minimum, and a 50 ft glide-path correction in 5 s."
+classes = ["all"]
+basis = "spec"
+values = { glide_slope = "4 deg", temperature = "89.8 degF", accel_capability = "0.155 g", accel_time = "2.5 s", power_on_stall_factor = 1.1 }
+source = [
+  { doc = "mil-std-3013", para = "3.8.1.2", quote = "the approach speed is the highest of the airspeeds defined by the following", pdf_page = 39 },
+  { doc = "mil-std-3013", para = "3.8.1.2", quote = "one-hundred-ten-percent (110%) of the power-on stall speed using the thrust (power) required for level", pdf_page = 39 },
+]
+
+[[rule]]
+id = "landing.touchdown_speed_carrier"
+topic = "landing"
+title = "Carrier touchdown speed"
+statement = "For design purposes, carrier touchdown speed is 105% of the carrier approach speed."
+basis = "spec"
+values = { approach_speed_factor = 1.05 }
+source = [
+  { doc = "mil-std-3013", para = "3.8.2.2", quote = "105-percent (105%) of carrier approach speed (Vpa)", pdf_page = 40 },
+]
+
+[[rule]]
+id = "landing.waveoff"
+topic = "landing"
+title = "Carrier waveoff criteria"
+statement = "Waveoff from glide slope (0.7 s pilot delay, then Intermediate/Maximum thrust) and from above glide slope must reach zero sink within 3.0 s with 3.0 kn/s longitudinal acceleration on an 89.8 F day, without exceeding 0.9 CLmax. Bolter: throttles advanced 0.5 s after main-gear touchdown, longitudinal control 1.0 s after touchdown, angle of attack between the approach value and +3 deg but below 0.9 CLmax, 50 ft altitude reached before the angle-deck round-down criteria are lost."
+classes = ["all"]
+basis = "spec"
+values = { pilot_delay = "0.7 s", time_to_zero_sink = "3.0 s", long_accel = "3.0 kn/s", temperature = "89.8 degF", cl_limit_fraction = 0.9, bolter_throttle_delay = "0.5 s", bolter_control_delay = "1.0 s", bolter_alpha_margin = "3 deg" }
+source = [
+  { doc = "mil-std-3013", para = "3.8.2.2.2.1", quote = "a time to zero sink speed not greater than 3.0 sec with a longitudinal acceleration of 3.0 kts/sec on a", pdf_page = 41 },
+  { doc = "mil-std-3013", para = "3.8.2.2.4.1", quote = "The throttles are advanced to Intermediate/Maximum thrust (power) 0.5 sec after the main landing gear", pdf_page = 42 },
+]
+
+[[rule]]
+id = "landing.vertical_landing"
+topic = "landing"
+title = "Vertical landing (V/STOL)"
+statement = "Maximum vertical landing weight: a landing from a hover at 50 ft with a 4 ft/s descent out of ground effect (5 ft/s maximum in ground effect before touchdown), and a waveoff from a 12 ft decision height arresting a 4 ft/s descent at 5 ft wheel height. Thrust reserve for control: pitch 3 deg, roll 6 deg, yaw 4 deg single-axis in 1 s (2/3/3 deg simultaneous), and stationkeeping in a 40 kn headwind or 15 kn wind from the most critical direction."
+classes = ["all"]
+basis = "spec"
+values = { hover_height = "50 ft", descent_rate_oge = "4 ft/s", descent_rate_ige_max = "5 ft/s", waveoff_decision_height = "12 ft", waveoff_wheel_height = "5 ft", headwind_stationkeeping = "40 kn", critical_wind_stationkeeping = "15 kn", control_margin_pitch = "3 deg", control_margin_roll = "6 deg", control_margin_yaw = "4 deg" }
+source = [
+  { doc = "mil-std-3013", para = "3.8.7", quote = "starting from a hover at 50 ft above the landing surface with a 4 ft/sec rate of vertical descent out-of-ground", pdf_page = 43 },
+  { doc = "mil-std-3013", para = "3.8.7.1", quote = "Headwind (zero azimuth angle) 40 knots", pdf_page = 43 },
+]

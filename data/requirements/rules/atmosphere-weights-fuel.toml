@@ -1,0 +1,107 @@
+# MIL-STD-3013 (2003) atmospheres, fuels, propulsion settings, and JSSG-2001B unit weights.
+schema = 1
+
+[[rule]]
+id = "atmosphere.standard_day"
+topic = "atmosphere"
+title = "Standard day and wind"
+statement = "Unless otherwise specified, performance is calculated and presented for the standard day (table A-I), zero wind, single air vehicle."
+basis = "spec"
+values = { sea_level_temperature = "59 degF", wind = "0 kn" }
+source = [
+  { doc = "mil-std-3013", para = "4.1.2", quote = "Unless otherwise specified, air vehicle performance shall be calculated and presented for a", pdf_page = 53 },
+  { doc = "mil-std-3013", para = "4.1.3", quote = "Unless otherwise specified, data shall be for a no-wind condition", pdf_page = 53 },
+]
+
+[[rule]]
+id = "atmosphere.hot_day_ground"
+topic = "atmosphere"
+title = "Hot day atmosphere for takeoff and ground operations (Table A-V)"
+statement = "A ground-level hot-day model for takeoff and ground operations at elevations up to 15,000 ft: 102.92 F at sea level (ISA + 24.4 K), 99.14 F at 1,000 ft, 95.36 F at 2,000 ft, 83.66 F at 5,000 ft, 63.86 F at 10,000 ft. It bounds extreme ground conditions, is not a free-air atmosphere and must not be used to compute rate of climb. Extracted from MIL-C-005011B Table VI, originally from MIL-STD-210A."
+basis = "spec"
+values = { t_sl = "102.92 degF", t_1000ft = "99.14 degF", t_2000ft = "95.36 degF", t_5000ft = "83.66 degF", t_10000ft = "63.86 degF", max_elevation = "15000 ft", isa_offset_sl_k = 24.4 }
+source = [
+  { doc = "mil-std-3013", para = "A.3.1.2", quote = "Table A-V contains a model of hot day", pdf_page = 66 },
+  { doc = "mil-std-3013", para = "4.1.2.1", quote = "cannot be used to calculate rate-of-climb", pdf_page = 53 },
+]
+
+[[rule]]
+id = "atmosphere.tropical_day"
+topic = "atmosphere"
+title = "Tropical day (free air, Table A-IV)"
+statement = "Free-air tropical atmosphere from MIL-STD-210A: 89.78 F (32.1 C) at sea level (ISA + 17.1 K), 85.82 F at 1,000 ft, 70.34 F at 5,000 ft, 50.90 F at 10,000 ft. Used to bound performance in hot climates in flight (rate of climb, ceiling); carrier landing reserves use 89.8 F."
+basis = "spec"
+values = { t_sl = "89.78 degF", t_1000ft = "85.82 degF", t_5000ft = "70.34 degF", t_10000ft = "50.90 degF", isa_offset_sl_k = 17.1 }
+source = [
+  { doc = "mil-std-3013", para = "A.3.1.2", quote = "tables A-III (Polar Day) and A-IV (Tropical Day)", pdf_page = 66 },
+]
+
+[[rule]]
+id = "atmosphere.polar_day"
+topic = "atmosphere"
+title = "Polar day (free air, Table A-III)"
+statement = "Free-air polar atmosphere from MIL-STD-210A: -15.70 F (-26.5 C) at sea level (ISA - 41.5 K)."
+basis = "derived"
+values = { t_sl = "-15.70 degF", isa_offset_sl_k = -41.5 }
+source = [
+  { doc = "mil-std-3013", para = "A.3.1.2", quote = "tables A-III (Polar Day) and A-IV (Tropical Day)", pdf_page = 66 },
+]
+
+[[rule]]
+id = "weights.crew_and_passengers"
+topic = "weights"
+title = "Unit weights: crew and passengers"
+statement = "Design unit weights: military crew without body armor or parachute 200 lb; Army crew with equipment 245 lb; non-military crew 180 lb; passenger 180 lb; Marine combat troop 240 lb; Army combat troop 290 lb; litter patient (with 30 lb litter) 230 lb; rescuee with gear 220 lb."
+basis = "spec"
+values = { military_crew = "200 lb", army_crew = "245 lb", nonmilitary_crew = "180 lb", passenger = "180 lb", marine_combat_troop = "240 lb", army_combat_troop = "290 lb", litter_patient = "230 lb", rescuee = "220 lb" }
+source = [
+  { doc = "jssg-2001b", para = "3.1.1", quote = "Military crew (without body armor or parachute)", pdf_page = 25 },
+  { doc = "jssg-2001b", para = "3.1.1", quote = "Litter patients (Includes 30 lbs. for litter", pdf_page = 25 },
+]
+
+[[rule]]
+id = "weights.fluid_densities"
+topic = "weights"
+title = "Unit weights: fuels and fluids (JSSG-2001B)"
+statement = "Design densities per gallon: AvGas 6.0 lb; JP-4 6.5 lb; JP-5 6.8 lb; JP-8 6.8 lb; engine oil MIL-PRF-23699 8.4 lb; water-injection fuel 50/50 7.5 lb; anti-icing fluid 6.6 lb; hydraulic fluid MIL-PRF-83282 7.0 lb; fresh water 8.33 lb."
+basis = "spec"
+values = { avgas = "6.0 lb/gal", jp4 = "6.5 lb/gal", jp5 = "6.8 lb/gal", jp8 = "6.8 lb/gal", oil = "8.4 lb/gal", water_methanol = "7.5 lb/gal", hydraulic_fluid = "7.0 lb/gal", fresh_water = "8.33 lb/gal" }
+source = [
+  { doc = "jssg-2001b", para = "3.1.1", quote = "MIL-DTL-83133 (Grade JP-8)", pdf_page = 25 },
+  { doc = "jssg-2001b", para = "3.1.1", quote = "Fresh water (per gallon)", pdf_page = 25 },
+]
+
+[[rule]]
+id = "fuel.minimum_properties"
+topic = "fuel"
+title = "Fuel density and heating value, minimum values"
+statement = "Minimum values at 59 F: gasoline 6.0 lb/gal, 18,700 BTU/lb; JP-5 6.6 lb/gal, 18,300 BTU/lb; JP-8 6.5 lb/gal, 18,400 BTU/lb; JP-10 7.8 lb/gal, 18,100 BTU/lb; Jet A-1 6.7 lb/gal, 18,400 BTU/lb. Use these for requirement-compliance calculations."
+basis = "spec"
+values = { gasoline_density = "6.0 lb/gal", gasoline_heating_value = "18700 BTU/lb", jp5_density = "6.6 lb/gal", jp5_heating_value = "18300 BTU/lb", jp8_density = "6.5 lb/gal", jp8_heating_value = "18400 BTU/lb", jp10_density = "7.8 lb/gal", jp10_heating_value = "18100 BTU/lb", jet_a1_density = "6.7 lb/gal", jet_a1_heating_value = "18400 BTU/lb" }
+source = [
+  { doc = "mil-std-3013", para = "3.12", quote = "JP-5 Jet fuel (MIL-DTL-5624) 6.6 lb/gal 18,300 BTU/lb", pdf_page = 52 },
+  { doc = "mil-std-3013", para = "3.12", quote = "JP-10 Jet fuel (MIL-P-87107) 7.8 lb/gal 18,100 BTU/lb", pdf_page = 52 },
+]
+
+[[rule]]
+id = "fuel.average_properties"
+topic = "fuel"
+title = "Fuel density and heating value, average values"
+statement = "Average values from sampled delivered fuel, for analysis of operational aircraft: JP-5 6.8 lb/gal, 18,450 BTU/lb; JP-8 and Jet A-1 6.8 lb/gal, 18,570 BTU/lb; JP-10 7.8 lb/gal, 18,200 BTU/lb; gasoline unchanged."
+basis = "spec"
+values = { jp5_density = "6.8 lb/gal", jp5_heating_value = "18450 BTU/lb", jp8_density = "6.8 lb/gal", jp8_heating_value = "18570 BTU/lb", jp10_density = "7.8 lb/gal", jp10_heating_value = "18200 BTU/lb" }
+source = [
+  { doc = "mil-std-3013", para = "3.12.1", quote = "JP-5 Jet fuel 6.8 lb/gal 18,450 BTU/lb", pdf_page = 52 },
+  { doc = "mil-std-3013", para = "3.12.1", quote = "JP-8/Jet A-1 Jet fuel 6.8 lb/gal 18,570 BTU/lb", pdf_page = 52 },
+]
+
+[[rule]]
+id = "propulsion.thrust_settings"
+topic = "propulsion"
+title = "Thrust (power) settings"
+statement = "Non-afterburning settings: Maximum (time-limited, under 30 min), Intermediate (30 min limit), Maximum Continuous (unlimited). For augmented jets the unlimited setting is Intermediate (Military). Takeoff thrust is the Maximum setting."
+basis = "derived"
+values = { maximum_time_limit = "30 min", intermediate_time_limit = "30 min" }
+source = [
+  { doc = "mil-std-3013", para = "3.11", quote = "UNLIMITED MAXIMUM CONTINUOUS", pdf_page = 52 },
+]

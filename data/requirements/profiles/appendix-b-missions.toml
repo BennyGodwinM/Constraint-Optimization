@@ -1,0 +1,797 @@
+# MIL-STD-3013 (2003) Appendix B mission profiles (Figures B-1 to B-40), transcribed from the figure tables.
+# Cruise distance (or loiter time) is the free variable of each mission unless a number is given.
+schema = 1
+
+[[profile]]
+id = "cas_long"
+name = "Close air support (CAS) - long range"
+category = "attack"
+classes = ["fighter"]
+summary = "Close air support, long range: climb and cruise out, 10 min instantaneous-corner-speed loiter at 2,000 ft, 30 nmi penetration at Mach 0.8 or Virt, combat with one 2,000 ft energy exchange plus one 180 deg turn at max sustained g, half the stores expended, withdrawal, optional second loiter of 5 min, climb and cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-1", quote = "FIGURE B-1. Close air ", pdf_page = 85 } ]
+notes = ["Segments loiter through withdrawal repeat once; the second loiter is 5 min (note 5).", "Climb schedule ends at optimum cruise speed and altitude."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "2000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "loiter", name = "Loiter", values = { time = "10 min", altitude = "2000 ft", speed = "instantaneous corner speed" }, note = "At or slightly below corner speed." },
+  { id = "f", kind = "accelerate", name = "Accelerate loiter to penetration", values = { altitude = "2000 ft", thrust = "maximum/intermediate" } },
+  { id = "g", kind = "penetration", name = "Penetration", values = { distance = "30 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "h", kind = "combat", name = "Combat", values = { turn_angle = "180 deg", energy_exchange = "2000 ft", thrust = "maximum/maximum afterburner" }, note = "One 2000 ft energy exchange plus one 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend half of air-to-ground stores." },
+  { id = "i", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "30 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "j", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "k", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "l", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "m", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "cas_short"
+name = "Close air support (CAS) - short range"
+category = "attack"
+classes = ["fighter"]
+summary = "Close air support, short range: takeoff, climb to 2,000 ft at max-continuous/intermediate, maximum-range cruise, 10 min corner-speed loiter at 2,000 ft, 30 nmi penetration at Mach 0.8 or Virt, combat with a 2,000 ft energy exchange and a 180 deg turn, withdrawal, return at 2,000 ft, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-2", quote = "FIGURE B-2. Close air ", pdf_page = 86 } ]
+notes = ["Loiter through withdrawal repeat once; second loiter 5 min."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "2000 ft", thrust = "maximum continuous/intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "2000 ft" } },
+  { id = "d", kind = "loiter", name = "Loiter", values = { time = "10 min", altitude = "2000 ft", speed = "instantaneous corner speed" } },
+  { id = "f", kind = "penetration", name = "Penetration", values = { distance = "30 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "g", kind = "combat", name = "Combat", values = { turn_angle = "180 deg", energy_exchange = "2000 ft" }, note = "One 2000 ft energy exchange plus one 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend half of air-to-ground stores." },
+  { id = "h", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "30 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "2000 ft" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "interdiction_lo_lo_lo_lo"
+name = "Interdiction (LO-LO-LO-LO)"
+category = "attack"
+classes = ["fighter"]
+summary = "Interdiction, low-level all the way: climb to 2,000 ft, maximum-range cruise at 2,000 ft, accelerate, 50 nmi penetration at Mach 0.8 or Virt, combat (2,000 ft energy exchange plus 180 deg turn), 50 nmi withdrawal, maximum-range cruise back at 2,000 ft, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-3", quote = "FIGURE B-3. Interdicti", pdf_page = 87 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "2000 ft", thrust = "intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "2000 ft" } },
+  { id = "d", kind = "accelerate", name = "Accelerate cruise to penetration", values = { altitude = "2000 ft", thrust = "maximum/intermediate" } },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turn_angle = "180 deg", energy_exchange = "2000 ft" }, note = "One 2000 ft energy exchange plus one 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "50 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "2000 ft" } },
+  { id = "i", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "interdiction_hi_lo_lo_hi"
+name = "Interdiction (HI-LO-LO-HI)"
+category = "attack"
+classes = ["fighter"]
+summary = "Interdiction hi-lo-lo-hi: climb and optimum cruise out, descend to 2,000 ft, 50 nmi penetration at Mach 0.8 or Virt, combat, 50 nmi withdrawal, climb and optimum cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-5", quote = "FIGURE B-5. Interdicti", pdf_page = 89 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "2000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turn_angle = "180 deg", energy_exchange = "2000 ft" }, note = "One 2000 ft energy exchange plus one 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "50 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "interdiction_hi_med_med_hi"
+name = "Interdiction (HI-MED-MED-HI)"
+category = "attack"
+classes = ["fighter"]
+summary = "Interdiction hi-med-med-hi: optimum cruise out, descend to 20,000 ft, 50 nmi penetration at 540 ktas or Virt, combat with a 180 deg turn at max sustained g, 50 nmi withdrawal, climb and optimum cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-6", quote = "FIGURE B-6. Interdicti", pdf_page = 90 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "20000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "text: 540 ktas or Virt (lower)", altitude = "20000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turn_angle = "180 deg" }, note = "One 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "50 nmi", speed = "text: 540 ktas or Virt (lower)", altitude = "20000 ft" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "bomber_high_level"
+name = "Bomber - high-level"
+category = "bomber"
+classes = ["bomber"]
+summary = "Bomber, high level: climb and long-range cruise at optimum altitude, weapons release, climb and cruise back, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-11", quote = "FIGURE B-11. Bomber - h", pdf_page = 95 } ]
+notes = ["Longer warm-up may be required by electronics equipment."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "combat", name = "Combat", note = "Expend air-to-ground stores." },
+  { id = "e", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "f", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "g", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "h", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "bomber_low_level"
+name = "Bomber - low-level penetration"
+category = "bomber"
+classes = ["bomber"]
+summary = "Bomber, low-level penetration: long-range cruise out, descend to 2,000 ft, 500 nmi penetration at Mach 0.55 (subsonic) or 0.85 (supersonic aircraft), 2 min combat at max continuous or max afterburner, 500 nmi withdrawal, climb and long-range cruise back, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-12", quote = "FIGURE B-12. Bomber - l", pdf_page = 96 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "2000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "500 nmi", speed = "mach 0.55 (subsonic) / mach 0.85 (supersonic)", altitude = "2000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { time = "2 min" }, note = "2 min at max continuous (Vmax cont) or max afterburner (Vmax A/B); expend air-to-ground stores; include acceleration fuel." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "500 nmi", speed = "mach 0.55 (subsonic) / mach 0.85 (supersonic)", altitude = "2000 ft" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "bomber_medium_level"
+name = "Bomber - medium-level penetration"
+category = "bomber"
+classes = ["bomber"]
+summary = "Bomber, medium-level penetration: long-range cruise out, descend to 20,000 ft, 15 min penetration at Vmax cont (or Vmax A/B), 2 min combat, 15 min withdrawal, climb and long-range cruise back, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-13", quote = "FIGURE B-13. Bomber - m", pdf_page = 97 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "20000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { time = "15 min", speed = "Vmax cont / Vmax A/B", altitude = "20000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { time = "2 min" }, note = "2 min at max continuous or max afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal", values = { time = "15 min", speed = "Vmax cont / Vmax A/B", altitude = "20000 ft" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "transport_air_drop"
+name = "Air drop/air assault"
+category = "cargo_transport"
+classes = ["transport"]
+summary = "Air drop / air assault (hi-lo-lo-hi): long-range cruise out, descend to 2,000 ft, 200 nmi penetration at 360 ktas or Vmax cont, 15 min air drop at drop speed, 200 nmi withdrawal, climb and cruise back, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-15", quote = "FIGURE B-15. Air drop/a", pdf_page = 99 } ]
+notes = ["Air drop fuel is for 1 g thrust required in the drop configuration; add acceleration from drop speed to 360 ktas."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "2000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "200 nmi", speed = "text: 360 ktas or Vmax cont (lower)", altitude = "2000 ft" } },
+  { id = "f", kind = "air_drop", name = "Air drop / air assault", values = { time = "15 min", speed = "drop speed", altitude = "2000 ft" } },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "200 nmi", speed = "text: 360 ktas or Vmax cont (lower)", altitude = "2000 ft" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "transport_range"
+name = "Cargo/transport supply - range"
+category = "cargo_transport"
+classes = ["transport"]
+summary = "Cargo/transport supply by range: climb at max continuous, long-range cruise at optimum altitude, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-17", quote = "FIGURE B-17. Cargo/tran", pdf_page = 101 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "awacs"
+name = "Airborne warning and control system (AWACS)"
+category = "electronic_warfare"
+classes = ["transport"]
+summary = "Airborne warning and control: 600 nmi (land) or 200 nmi (carrier) cruise out, loiter at the radar-optimum mission altitude, same cruise back, 30 min + 5% reserves. Cruise distances include climb."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-18", quote = "FIGURE B-18. Airborne w", pdf_page = 102 } ]
+notes = ["Mission altitude is the radar optimum altitude as limited by the aircraft."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise", distance = "text: 600 nmi land / 200 nmi carrier" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "mission altitude" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "loiter", name = "Loiter on station", values = { speed = "maximum endurance", altitude = "mission altitude" }, note = "Duration is the mission variable." },
+  { id = "f", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "g", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise", distance = "text: 600 nmi land / 200 nmi carrier" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "cap"
+name = "Combat Air Patrol (CAP)"
+category = "fighter"
+classes = ["fighter"]
+summary = "Combat air patrol: climb and optimum cruise out, descend to 35,000 ft, 1 h loiter, combat with one 360 deg turn at Mach 1.2 plus two 360 deg turns at Mach 0.9 at max afterburner, half the ammo and missiles expended, climb and optimum cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-21", quote = "FIGURE B-21. Combat Air", pdf_page = 105 } ]
+notes = ["Include fuel to accelerate to Mach 1.2."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "35000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "loiter", name = "Loiter on station", values = { time = "1 h", altitude = "35000 ft", speed = "maximum endurance" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turns_mach_1_2 = 1, turns_mach_0_9 = 2, turn_angle = "360 deg" }, note = "One 360 deg turn at Mach 1.2 plus two 360 deg turns at Mach 0.9, max afterburner; expend half of ammunition and missiles." },
+  { id = "g", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "i", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "intercept_subsonic"
+name = "Subsonic intercept"
+category = "fighter"
+classes = ["fighter"]
+summary = "Subsonic intercept: takeoff, accelerate to Mach 0.9 at max thrust, climb to 40,000 ft at Mach 0.9 intermediate, cruise at Mach 0.95 (or Virt), combat with one 180 deg turn at Mach 0.95, half stores expended, climb and optimum cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-22", quote = "FIGURE B-22. Subsonic i", pdf_page = 106 } ]
+notes = ["Include acceleration fuel from Mach 0.9 to 0.95 and to combat speed."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up and takeoff", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s" }, note = "No distance credit." },
+  { id = "b", kind = "accelerate", name = "Accelerate to Mach 0.9", values = { mach = 0.9, thrust = "maximum/maximum afterburner" }, note = "From obstacle clearance." },
+  { id = "c", kind = "climb", name = "Climb to 40,000 ft", values = { schedule = "mach 0.9", end = "40000 ft", thrust = "intermediate" } },
+  { id = "d", kind = "cruise", name = "Cruise", values = { speed = "mach 0.95 or Virt (lower)", altitude = "40000 ft" } },
+  { id = "e", kind = "combat", name = "Combat", values = { turn_angle = "180 deg", mach = 0.95 }, note = "One 180 deg turn at Mach 0.95 with max sustained g at maximum/maximum afterburner; expend half of ammunition and missiles." },
+  { id = "f", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "g", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "intercept_supersonic"
+name = "Supersonic intercept"
+category = "fighter"
+classes = ["fighter"]
+summary = "Supersonic intercept: takeoff, accelerate to Mach 0.9, climb to 40,000 ft at max thrust, cruise at Mach 1.4 (or Vmax), combat with one 180 deg turn at Mach 1.2, half stores expended, climb and optimum cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-23", quote = "FIGURE B-23. Supersonic", pdf_page = 107 } ]
+notes = ["Include acceleration fuel to the proper speed."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up and takeoff", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s" }, note = "No distance credit." },
+  { id = "b", kind = "accelerate", name = "Accelerate to Mach 0.9", values = { mach = 0.9, thrust = "maximum/maximum afterburner" }, note = "From obstacle clearance." },
+  { id = "c", kind = "climb", name = "Climb to 40,000 ft", values = { schedule = "mach 0.9", end = "40000 ft", thrust = "maximum/maximum afterburner" } },
+  { id = "d", kind = "cruise", name = "Cruise", values = { speed = "mach 1.4 or Vmax A/B (lower)", altitude = "40000 ft" } },
+  { id = "e", kind = "combat", name = "Combat", values = { turn_angle = "180 deg", mach = 1.2 }, note = "One 180 deg turn at Mach 1.2 with max sustained g at maximum afterburner; expend half of ammunition and missiles." },
+  { id = "f", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "g", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "fighter_sweep_medium"
+name = "Medium-altitude fighter sweep"
+category = "fighter"
+classes = ["fighter"]
+summary = "Medium-altitude fighter sweep (hi-med-hi): climb and optimum cruise out, descend to 15,000 ft, combat with one 360 deg turn at Mach 1.2 plus two at Mach 0.9, half stores expended, climb and optimum cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-24", quote = "FIGURE B-24. Medium-alt", pdf_page = 108 } ]
+notes = ["Include acceleration fuel if the energy level at the start of combat exceeds the end of cruise."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "15000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "combat", name = "Combat", values = { turns_mach_1_2 = 1, turns_mach_0_9 = 2, turn_angle = "360 deg" }, note = "One 360 deg turn at Mach 1.2 plus two 360 deg turns at Mach 0.9, max afterburner; expend half of ammunition and missiles." },
+  { id = "f", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "g", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "tanker_rendezvous"
+name = "Tanker - rendezvous refuel mission"
+category = "tanker"
+classes = ["transport"]
+summary = "Tanker, rendezvous refuel: climb at max continuous, long-range cruise, 1 h loiter at the refuel point, hookup and transfer (speed, time, altitude set by the receiver), climb and cruise back, 30 min + 5% reserves. Refuel distance is credited for bombers and cargo receivers."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-29", quote = "FIGURE B-29. Tanker - r", pdf_page = 113 } ]
+notes = ["Tanker performance needs the receiver's refuel speed, altitude and offload time (60 min for off-loading a tanker)."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "refuel altitude" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "loiter", name = "Loiter", values = { time = "1 h", speed = "maximum endurance" } },
+  { id = "f", kind = "refuel", name = "Hookup and transfer fuel", note = "Speed, time and altitude depend on the receiver." },
+  { id = "g", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "i", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "tanker_buddy"
+name = "Tanker - buddy refuel mission"
+category = "tanker"
+classes = ["transport"]
+summary = "Tanker, buddy refuel: climb, 10 min rendezvous with the receiver at maximum endurance, cruise to the refuel point, transfer, climb and cruise back, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-28", quote = "FIGURE B-28. Tanker - b", pdf_page = 112 } ]
+notes = ["Distance flown during refueling is credited to the outbound leg."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "rendezvous", name = "Rendezvous with receiver", values = { time = "10 min", speed = "maximum endurance", altitude = "optimum cruise" } },
+  { id = "d", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "e", kind = "descent", name = "Descent", values = { end = "refuel altitude" }, note = "No time, distance or fuel credit." },
+  { id = "f", kind = "refuel", name = "Hookup and transfer fuel", note = "Speed, time and altitude depend on the receiver." },
+  { id = "g", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "i", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "trainer_basic_familiarization"
+name = "Basic trainer - familiarization"
+category = "trainer"
+classes = ["trainer"]
+summary = "Basic trainer, familiarization: climb to 20,000 ft, 50 nmi maximum-range cruise, air work, 50 nmi cruise back, descend, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-31", quote = "FIGURE B-31. Basic trai", pdf_page = 115 } ]
+notes = ["50 nmi legs include climb distance."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb to 20,000 ft", values = { schedule = "minimum time", end = "20000 ft", thrust = "intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "20000 ft", distance = "50 nmi" } },
+  { id = "d", kind = "maneuver", name = "Air work", values = { speed = "maximum range cruise", altitude = "20000 ft" }, note = "No distance credit." },
+  { id = "e", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "20000 ft", distance = "50 nmi" } },
+  { id = "f", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "g", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "trainer_basic_low_navigation"
+name = "Basic trainer - low-level navigation"
+category = "trainer"
+classes = ["trainer"]
+summary = "Basic trainer, low-level navigation: takeoff and climb to 5,000 ft, 45 nmi cruise, descend to 1,000 ft, 250 ktas penetration and withdrawal, climb, 45 nmi cruise back, three VFR patterns at 120% approach speed, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-33", quote = "FIGURE B-33. Basic trai", pdf_page = 117 } ]
+notes = ["Takeoff for basic trainers is 20 min ground idle plus fuel to climb from sea level to 1,000 ft at maximum thrust; no 30 s takeoff-thrust allowance.", "Pattern speed is 120% of approach speed with gear and flaps down."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up and takeoff", values = { ground_idle_time = "20 min" } },
+  { id = "b", kind = "climb", name = "Climb 1,000 to 5,000 ft", values = { schedule = "minimum time", thrust = "intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "5000 ft", distance = "45 nmi" } },
+  { id = "d", kind = "descent", name = "Descent to 1,000 ft", note = "No credit." },
+  { id = "e", kind = "penetration", name = "Penetration at 250 ktas", values = { speed = "250 ktas", altitude = "1000 ft" } },
+  { id = "f", kind = "withdrawal", name = "Withdrawal at 250 ktas", values = { speed = "250 ktas", altitude = "1000 ft" } },
+  { id = "g", kind = "climb", name = "Climb 1,000 to 5,000 ft", values = { thrust = "intermediate" } },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "5000 ft", distance = "45 nmi" } },
+  { id = "i", kind = "pattern", name = "Three VFR patterns", values = { patterns = 3, pattern_distance = "13 nmi", pattern_altitude = "1000 ft" }, note = "Each is fuel for 13 nmi at 1,000 ft at pattern speed plus acceleration and climb from sea level at max thrust." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "trainer_basic_high_navigation"
+name = "Basic trainer - high-level navigation"
+category = "trainer"
+classes = ["trainer"]
+summary = "Basic trainer, high-level navigation: climb to optimum cruise, descend to 4,000 ft, three IFR patterns of 50 nmi at 4,000 ft at pattern speed, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-34", quote = "FIGURE B-34. Basic trai", pdf_page = 118 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up and takeoff", values = { ground_idle_time = "20 min" } },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "4000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "pattern", name = "Three IFR patterns", values = { patterns = 3, pattern_distance = "50 nmi", pattern_altitude = "4000 ft" } },
+  { id = "f", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "trainer_advanced_weapons"
+name = "Advanced trainer - weapons delivery"
+category = "trainer"
+classes = ["trainer"]
+summary = "Advanced trainer, weapons delivery: climb to 20,000 ft, 50 nmi cruise, descend to 1,000 ft, a variable number of runs (360 deg max-sustained-g turn at sustained corner speed plus a 5,000 ft energy exchange), climb, 50 nmi cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-35", quote = "FIGURE B-35. Advanced t", pdf_page = 119 } ]
+notes = ["Expend stores after the last run."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb to 20,000 ft", values = { schedule = "minimum time", end = "20000 ft", thrust = "intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "20000 ft", distance = "50 nmi" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "1000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "combat", name = "Combat", values = { turn_angle = "360 deg", energy_exchange = "5000 ft", thrust = "intermediate" }, note = "Runs of one 360 deg turn at max sustained g at sustained corner speed, intermediate thrust, then a 5,000 ft energy exchange." },
+  { id = "f", kind = "climb", name = "Climb to 20,000 ft", values = { end = "20000 ft", thrust = "intermediate" } },
+  { id = "g", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "20000 ft", distance = "50 nmi" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "trainer_advanced_acm"
+name = "Advanced trainer - air combat maneuvering"
+category = "trainer"
+classes = ["trainer"]
+summary = "Advanced trainer, air combat maneuvering: minimum-fuel climb to 20,000 ft, 50 nmi cruise, descend to 10,000 ft, three 360 deg max-sustained-g turns at sustained corner speed at intermediate thrust followed by a variable-height energy exchange, climb, cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-36", quote = "FIGURE B-36. Advanced t", pdf_page = 120 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb to 20,000 ft", values = { schedule = "minimum fuel", end = "20000 ft", thrust = "intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "20000 ft", distance = "50 nmi" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "10000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "combat", name = "Combat", values = { turns = 3, turn_angle = "360 deg", thrust = "intermediate" }, note = "Three 360 deg turns at max sustained g at sustained corner speed, intermediate thrust, then a variable-height energy exchange." },
+  { id = "f", kind = "climb", name = "Climb to 20,000 ft", values = { schedule = "minimum fuel", end = "20000 ft", thrust = "intermediate" } },
+  { id = "g", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "20000 ft", distance = "50 nmi" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "fac"
+name = "Forward air control (FAC)"
+category = "miscellaneous"
+classes = ["trainer"]
+summary = "Forward air control: climb and optimum cruise 150 nmi, descend to 5,000 ft, maximum-cruise penetration, descend to 2,000 ft, 10 min at Virt, withdrawal at maximum cruise, climb, 150 nmi cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-37", quote = "FIGURE B-37. Forward ai", pdf_page = 121 } ]
+notes = ["150 nmi legs include climb distance."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise", distance = "150 nmi" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "5000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { speed = "maximum cruise", altitude = "5000 ft", thrust = "maximum continuous" } },
+  { id = "f", kind = "descent", name = "Descent", values = { end = "2000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "g", kind = "combat", name = "Combat", values = { time = "10 min", speed = "Virt", altitude = "2000 ft", thrust = "intermediate" }, note = "10 min at Virt at 2,000 ft, intermediate thrust (loiter then weapon drop)." },
+  { id = "h", kind = "climb", name = "Climb to 5,000 ft", values = { end = "5000 ft", thrust = "intermediate" } },
+  { id = "i", kind = "withdrawal", name = "Withdrawal", values = { speed = "maximum cruise", altitude = "5000 ft", thrust = "maximum continuous" } },
+  { id = "j", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "k", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise", distance = "150 nmi" } },
+  { id = "l", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "m", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "patrol_asw"
+name = "Patrol/Anti-submarine warfare (ASW)"
+category = "miscellaneous"
+classes = ["patrol"]
+summary = "Patrol / anti-submarine warfare: climb and long-range cruise out, descend to 20,000 ft, 1 h loiter, descend to 5,000 ft, 2 h loiter, descend to 200 ft, 1 h loiter, combat climb to 5,000 ft and back down, climb and long-range cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-38", quote = "FIGURE B-38. Patrol/Ant", pdf_page = 122 } ]
+notes = ["Combat consists of a variable number of loiter segments, each at a lower altitude.", "Stores are retained."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "20000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "loiter", name = "Loiter at 20,000 ft", values = { time = "1 h", altitude = "20000 ft", speed = "maximum endurance" } },
+  { id = "f", kind = "descent", name = "Descent", values = { end = "5000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "g", kind = "loiter", name = "Loiter at 5,000 ft", values = { time = "2 h", altitude = "5000 ft", speed = "maximum endurance" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "200 ft" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "loiter", name = "Loiter at 200 ft", values = { time = "1 h", altitude = "200 ft", speed = "maximum endurance" } },
+  { id = "j", kind = "combat", name = "Combat", values = { altitude = "5000 ft" }, note = "Climb to 5,000 ft at best climb speed at intermediate thrust and descend to 200 ft; stores retained." },
+  { id = "k", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "l", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "m", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "n", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "minelaying"
+name = "Minelaying"
+category = "miscellaneous"
+classes = ["bomber", "patrol"]
+summary = "Minelaying: climb, long-range cruise, descend to 200 ft, 300 nmi (50 nmi for tactical aircraft) at maximum cruise, 50 nmi run at Virt, mines dropped, withdrawal, climb, long-range cruise, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-39", quote = "FIGURE B-39. Minelaying", pdf_page = 123 } ]
+notes = ["50 nmi penetration/withdrawal distance applies to tactical aircraft."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "200 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "text: 300 nmi (50 nmi tactical)", speed = "maximum cruise", altitude = "200 ft", thrust = "maximum continuous" } },
+  { id = "f", kind = "combat", name = "Combat", values = { distance = "50 nmi", speed = "Virt", altitude = "200 ft" }, note = "50 nmi run at Virt at 200 ft; include acceleration fuel; expend stores after combat." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal", values = { distance = "text: 300 nmi (50 nmi tactical)", speed = "maximum cruise", altitude = "200 ft", thrust = "maximum continuous" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "ferry"
+name = "Ferry mission"
+category = "miscellaneous"
+classes = ["bomber", "transport", "fighter", "trainer", "patrol"]
+summary = "Ferry mission: climb at max continuous (or intermediate), optimum cruise (long-range cruise for bombers and cargo), 20 min + 5% reserves (30 min + 5% for bombers and cargo)."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-40", quote = "FIGURE B-40. Ferry miss", pdf_page = 124 } ]
+notes = ["Ferry is also an alternate-design-criteria mission with reserve fuel only."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous or intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise (long range for bombers and cargo)", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "interdiction_lo_lo_lo_hi"
+name = "Interdiction (LO-LO-LO-HI)"
+category = "attack"
+classes = ["fighter"]
+summary = "Interdiction lo-lo-lo-hi: climb to 2,000 ft, maximum-range cruise, accelerate, 50 nmi penetration at Mach 0.8 or Virt, combat, 50 nmi withdrawal, then climb and optimum cruise home, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-4", quote = "FIGURE B-4. Interdicti", pdf_page = 88 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "2000 ft", thrust = "intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "2000 ft" } },
+  { id = "d", kind = "accelerate", name = "Accelerate cruise to penetration", values = { altitude = "2000 ft", thrust = "maximum/intermediate" } },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turn_angle = "180 deg", energy_exchange = "2000 ft" }, note = "One 2000 ft energy exchange plus one 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "50 nmi", speed = "text: 0.8 mach or Virt (lower)", altitude = "2000 ft" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "interdiction_hi_hi_hi_hi"
+name = "Interdiction (HI-HI-HI-HI)"
+category = "attack"
+classes = ["fighter"]
+summary = "Interdiction hi-hi-hi-hi: optimum cruise at altitude, accelerate, 50 nmi penetration at 540 ktas or Virt at the end-cruise altitude, combat with one 180 deg turn, 50 nmi withdrawal, climb and optimum cruise, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-7", quote = "FIGURE B-7. Interdicti", pdf_page = 91 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "accelerate", name = "Accelerate cruise to penetration", values = { altitude = "end cruise altitude", thrust = "maximum/intermediate" } },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "text: 540 ktas or Virt (lower)", altitude = "end cruise altitude" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turn_angle = "180 deg" }, note = "One 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "50 nmi", speed = "text: 540 ktas or Virt (lower)", altitude = "end cruise altitude" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "interdiction_self_escort"
+name = "Multi-role self escort interdiction (HI-MED-MED-HI)"
+category = "attack"
+classes = ["fighter"]
+summary = "Multi-role self-escort interdiction (hi-med-med-hi): as the hi-med-med-hi interdiction at 20,000 ft with a second combat after withdrawal: one 360 deg turn at 540 ktas at max sustained g, launching air-to-air missiles."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-8", quote = "FIGURE B-8. Multi-role", pdf_page = 92 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "20000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "text: 540 ktas or Virt (lower)", altitude = "20000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turn_angle = "180 deg" }, note = "One 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "50 nmi", speed = "text: 540 ktas or Virt (lower)", altitude = "20000 ft" } },
+  { id = "h", kind = "combat", name = "Combat", values = { turn_angle = "360 deg", speed = "540 ktas" }, note = "One 360 deg turn at 540 ktas with max sustained g at maximum/maximum afterburner; launch air-to-air missiles." },
+  { id = "i", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "j", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "k", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "l", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "sucap"
+name = "Surface combat air patrol (SUCAP)"
+category = "attack"
+classes = ["fighter"]
+summary = "Surface combat air patrol: same as combat air patrol but with air-to-ground weapons; climb, optimum cruise, loiter at 20,000 ft (combat loiter), combat with stores expended, climb and optimum cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-9", quote = "FIGURE B-9. Surface co", pdf_page = 93 } ]
+notes = ["Loiter duration is the mission variable."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "20000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "loiter", name = "Combat loiter", values = { altitude = "20000 ft", speed = "combat loiter" } },
+  { id = "f", kind = "combat", name = "Combat", note = "Expend air-to-ground stores." },
+  { id = "g", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "i", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "sead"
+name = "Suppression of enemy air defenses (SEAD)"
+category = "attack"
+classes = ["fighter"]
+summary = "Suppression of enemy air defenses: same as the hi-med-med-hi interdiction (20,000 ft, 50 nmi at 540 ktas or Virt) with weapons tailored to a different target set; 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-10", quote = "FIGURE B-10. Suppressio", pdf_page = 94 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "20000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "text: 540 ktas or Virt (lower)", altitude = "20000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turn_angle = "180 deg" }, note = "One 180 deg turn at (Virt - 50 ktas) with max sustained g at maximum/maximum afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "50 nmi", speed = "text: 540 ktas or Virt (lower)", altitude = "20000 ft" } },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "bomber_high_level_penetration"
+name = "Bomber - high-level penetration"
+category = "bomber"
+classes = ["bomber"]
+summary = "Bomber, high-level penetration: long-range cruise out, minimum-time climb to combat ceiling, 15 min penetration at Vmax cont (or Vmax A/B), 2 min combat, 15 min withdrawal at combat ceiling, descent to optimum cruise, long-range cruise back, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-14", quote = "FIGURE B-14. Bomber - h", pdf_page = 98 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "climb", name = "Climb to combat ceiling", values = { schedule = "minimum time", end = "combat ceiling", thrust = "intermediate/maximum afterburner" } },
+  { id = "e", kind = "penetration", name = "Penetration", values = { time = "15 min", speed = "Vmax cont / Vmax A/B", altitude = "combat ceiling" } },
+  { id = "f", kind = "combat", name = "Combat", values = { time = "2 min" }, note = "2 min at max continuous or max afterburner; expend air-to-ground stores." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal", values = { time = "15 min", speed = "Vmax cont / Vmax A/B", altitude = "combat ceiling" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "optimum cruise" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "electronics_corps"
+name = "Corps special electronics mission"
+category = "electronic_warfare"
+classes = ["transport"]
+summary = "Corps special electronics mission: 110 nmi maximum-cruise out, loiter, 5 min at intermediate, 1 h loiter on station, 110 nmi back, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-19", quote = "FIGURE B-19. Corps spec", pdf_page = 103 } ]
+notes = ["110 nmi legs include climb distance."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum cruise", altitude = "optimum cruise", distance = "110 nmi" } },
+  { id = "d", kind = "loiter", name = "Loiter", values = { speed = "maximum endurance" } },
+  { id = "e", kind = "combat", name = "Combat", values = { time = "5 min", thrust = "intermediate" }, note = "5 min at maximum endurance speed at intermediate thrust." },
+  { id = "f", kind = "loiter", name = "Loiter on station", values = { time = "1 h", speed = "maximum endurance" } },
+  { id = "g", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "maximum cruise", altitude = "optimum cruise", distance = "110 nmi" } },
+  { id = "i", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "electronics_division"
+name = "Division special electronics mission"
+category = "electronic_warfare"
+classes = ["transport"]
+summary = "Division special electronics mission: climb, 60 nmi maximum-range cruise at 4,000 ft, climb to 7,000 ft, six 3,000 ft energy exchanges at maximum endurance speed, 1 h loiter at 7,000 ft, descend, 60 nmi back, 30 min + 5% reserves at 4,000 ft."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-20", quote = "FIGURE B-20. Division s", pdf_page = 104 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "4000 ft", thrust = "intermediate" } },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "4000 ft", distance = "60 nmi" } },
+  { id = "d", kind = "climb", name = "Climb to 7,000 ft", values = { end = "7000 ft", thrust = "intermediate" } },
+  { id = "e", kind = "loiter", name = "Loiter", values = { altitude = "7000 ft", speed = "maximum endurance" } },
+  { id = "f", kind = "combat", name = "Combat", values = { energy_exchanges = 6, energy_exchange = "3000 ft", thrust = "intermediate" }, note = "Six 3,000 ft energy exchanges at maximum endurance speed at intermediate thrust." },
+  { id = "g", kind = "loiter", name = "Loiter on station", values = { time = "1 h", altitude = "7000 ft", speed = "maximum endurance" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "4000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "4000 ft", distance = "60 nmi" } },
+  { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "4000 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "fighter_sweep_high"
+name = "High-altitude fighter sweep"
+category = "fighter"
+classes = ["fighter"]
+summary = "High-altitude fighter sweep (hi-hi-hi-hi): optimum cruise, climb to 40,000 ft, 50 nmi penetration at Virt at intermediate, combat with one 180 deg turn at the end-penetration Mach at max sustained g, half stores expended, 50 nmi withdrawal, descent to optimum cruise, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-25", quote = "FIGURE B-25. High-altit", pdf_page = 109 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "climb", name = "Climb to 40,000 ft", values = { schedule = "minimum time", end = "40000 ft", thrust = "intermediate" } },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "Virt", altitude = "40000 ft" } },
+  { id = "f", kind = "combat", name = "Combat", values = { turn_angle = "180 deg" }, note = "One 180 deg turn at the end-of-penetration Mach with max sustained g at maximum/maximum afterburner; expend half of ammunition and missiles." },
+  { id = "g", kind = "withdrawal", name = "Withdrawal (includes acceleration)", values = { distance = "50 nmi", speed = "Virt", altitude = "40000 ft" } },
+  { id = "h", kind = "descent", name = "Descent", values = { end = "optimum cruise" }, note = "No time, distance or fuel credit." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "recon_low_level"
+name = "Reconnaissance - low-level penetration"
+category = "reconnaissance"
+classes = ["fighter"]
+summary = "Reconnaissance, low-level penetration (hi-lo-lo-hi): optimum cruise, descend to 2,000 ft, 50 nmi penetration and 50 nmi withdrawal at Virt at intermediate, climb and optimum cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-26", quote = "FIGURE B-26. Reconnaiss", pdf_page = 110 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "2000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "Virt", altitude = "2000 ft", thrust = "intermediate" } },
+  { id = "f", kind = "withdrawal", name = "Withdrawal", values = { distance = "50 nmi", speed = "Virt", altitude = "2000 ft", thrust = "intermediate" } },
+  { id = "g", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "i", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "recon_high_level"
+name = "Reconnaissance - high-level penetration"
+category = "reconnaissance"
+classes = ["fighter"]
+summary = "Reconnaissance, high-level penetration (hi-hi-hi-hi): optimum cruise, climb to 40,000 ft, 50 nmi penetration and 50 nmi withdrawal at Virt at intermediate, descent to optimum cruise, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-27", quote = "FIGURE B-27. Reconnaiss", pdf_page = 111 } ]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous/intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "climb", name = "Climb to 40,000 ft", values = { schedule = "minimum time", end = "40000 ft", thrust = "intermediate" } },
+  { id = "e", kind = "penetration", name = "Penetration", values = { distance = "50 nmi", speed = "Virt", altitude = "40000 ft", thrust = "intermediate" } },
+  { id = "f", kind = "withdrawal", name = "Withdrawal", values = { distance = "50 nmi", speed = "Virt", altitude = "40000 ft", thrust = "intermediate" } },
+  { id = "g", kind = "descent", name = "Descent", values = { end = "optimum cruise" }, note = "No time, distance or fuel credit." },
+  { id = "h", kind = "cruise", name = "Cruise", values = { speed = "optimum cruise", altitude = "optimum cruise" } },
+  { id = "i", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
