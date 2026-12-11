@@ -295,4 +295,20 @@ mod tests {
     fn unknown_key_rejected() {
         assert!(toml::from_str::<CostInputs>("bogus = 1").is_err());
     }
+
+    #[test]
+    fn set_cost_inputs_round_trips_through_project() {
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/tactical_airlifter.toml"
+        ))
+        .unwrap();
+        let mut p = crate::project::Project::from_toml(&text).unwrap();
+        let mut c = p.cost_inputs().unwrap();
+        c.quantity = 321.0;
+        c.max_speed_kt = Some(450.0);
+        p.set_cost_inputs(&c).unwrap();
+        let again = crate::project::Project::from_toml(&toml::to_string(&p).unwrap()).unwrap();
+        assert_eq!(again.cost_inputs().unwrap(), c);
+    }
 }

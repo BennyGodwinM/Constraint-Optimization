@@ -125,6 +125,22 @@ impl Project {
         }
     }
 
+    /// Writes `[mdo.cost]`, keeping the other `[mdo]` keys.
+    pub fn set_cost_inputs(&mut self, c: &crate::cost::CostInputs) -> Result<(), ProjectError> {
+        let v = toml::Value::try_from(c)
+            .map_err(|e| ProjectError::Invalid(format!("[mdo.cost]: {e}")))?;
+        let mdo = self
+            .mdo
+            .get_or_insert_with(|| toml::Value::Table(Default::default()));
+        match mdo {
+            toml::Value::Table(t) => {
+                t.insert("cost".into(), v);
+                Ok(())
+            }
+            _ => Err(ProjectError::Invalid("[mdo] must be a table".into())),
+        }
+    }
+
     pub fn from_toml(text: &str) -> Result<Project, ProjectError> {
         // Top-level keys are checked by name; sections owned by other crates are allowed.
         if let Ok(toml::Value::Table(t)) = toml::from_str::<toml::Value>(text) {
