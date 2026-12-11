@@ -15,8 +15,15 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
   (v0.2.0)
 - Nicolai method overlay (Fundamentals of Aircraft and Airship Design Vol. 1, ch. 6): takeoff Eq. 6.3 and
   landing Eq. 6.5. Select it as `method = "nicolai"`. (v0.2.0)
+- Releases are published automatically when a version bump merges to `main` (`auto-release.yml`): it
+  creates the tag and GitHub Release from the CHANGELOG section and runs the Release workflow.
 
 ## [0.1.1] - Packaging fix
+
+### Added
+- OpenMDAO engine parity with the Rust solver for hot-day (ISA offset), obstacle-clearance takeoff,
+  Mattingly landing and disabled constraints.
+- Validation suite extended with Raymer and Nicolai textbook examples.
 
 ### Fixed
 - Windows release: the bundled Python could not import the engine (the embeddable build ignores
