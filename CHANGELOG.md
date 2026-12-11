@@ -30,7 +30,14 @@ First release: Windows only, free and open source (MIT).
 - `acd-mdo` and the Python/OpenMDAO engine: gradient-based optimization, multistart, Pareto
   fronts, parametric studies, post-optimal sensitivities and a parity check against the Rust solver.
 - `acd-tools`: adapters for ASWING, DUST, MBDyn, MYSTRAN and CalculiX.
+- Wing geometry (aspect ratio, sweep, thickness) as optimizer design variables with exact gradients,
+  Korn wave drag and geometry-scaled weights (scalings flagged for verification against Raymer).
+- Hot-day, landing-roll and obstacle-clearance takeoff physics in the Rust engine.
+- In-app help: topic table, tooltips, searchable guide window, themes.
+- Validation suite against Mattingly and Sadraey worked examples, and a performance budget
+  (16 ms single-thread live solve) enforced in CI.
 - Windows release pipeline that bundles a private Python/OpenMDAO runtime.
+- Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
 
 [Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/BennyGodwinM/Constraint-Optimization/releases/tag/v0.1.0
