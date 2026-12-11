@@ -112,10 +112,19 @@ methods. After changing Rust physics run `python python/tools/update_golden.py` 
 
 `[mdo.geometry]` gives the reference planform that the project's polar belongs to (the polar must
 exclude wave drag). Add `geometry.aspect_ratio`, `geometry.sweep` (degrees) and `geometry.thickness`
-(t/c) to `design_variables` to optimise them. Scaling relative to the reference: `K1 ~ 1/AR`;
-wing CD0 share (`wing_cd0_share`, 0.30) with the Raymer form factor; CLmax with cos(sweep); wing mass
-with `AR^ar_exponent`, `(t/c)^-0.4` and `1/cos(sweep)`; Korn wave drag (`kappa` 0.87, disable with
-`wave_drag = false`) in the master-equation constraints and the cruise segments. These textbook
-relations were written from memory: verify against Raymer 6th ed. before relying on absolute numbers.
-The Torenbeek and Loftin overlays use the same scaled polar but no wave drag. The Rust engine ignores
-the table, so geometry runs have no Rust parity counterpart.
+(t/c) to `design_variables` to optimise them. Scaling relative to the reference planform, with sources
+checked against the project library (book, equation, page):
+
+| Effect | Model | Source |
+| --- | --- | --- |
+| Induced drag | `K1 = 1/(pi A e)` with empirical Oswald `e(A, sweep)` | Raymer 6th ed. Eqs. 12.47-12.49, p. 444 |
+| Wing CD0 | wing share (`wing_cd0_share`, 0.30) scales with the wing form factor; `xcm` 0.3 | Raymer Eq. 12.30, pp. 422-423 |
+| CLmax | scales with `cos(sweep)` | Raymer Eq. 12.15, p. 405 |
+| Wing mass | `A^x (t/c)^-0.4 / cos(sweep)`; `ar_exponent` 0.785 fighter, 0.5 transport | Raymer Eq. 15.1 p. 572, Eq. 15.25 p. 574 |
+| Drag divergence | Korn with simple sweep theory, `kappa` 0.87 | Torenbeek (2013) Eqs. 10.46-10.48, pp. 301-302 (kappa 0.95 supercritical) |
+| Wave drag ramp | `20 (M - Mcrit)^4`, `Mcrit = Mdd - (0.1/80)^(1/3)`, `wave_drag = false` disables | Malone and Mason 1995, **not in the library: still VERIFY** |
+
+The conventional-section kappa 0.87 is Mason's value, also not in the library. Raymer gives drag divergence
+only as charts (Figs. 12.29-12.30), and Torenbeek (p. 87) says no analytic wave-drag expression is reliable, so
+treat wave drag as indicative. The Torenbeek and Loftin overlays use the same scaled polar but no wave drag. The
+Rust engine ignores the table, so geometry runs have no Rust parity counterpart.

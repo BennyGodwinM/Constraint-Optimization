@@ -426,7 +426,7 @@ def parameters(p: dict) -> dict[str, float]:
     return out
 
 
-GEOMETRY_KEYS = {"aspect_ratio", "sweep", "thickness", "ref_aspect_ratio", "ref_sweep", "ref_thickness", "wing_cd0_share", "kappa", "wave_drag", "ar_exponent"}
+GEOMETRY_KEYS = {"aspect_ratio", "sweep", "thickness", "ref_aspect_ratio", "ref_sweep", "ref_thickness", "wing_cd0_share", "kappa", "wave_drag", "ar_exponent", "xcm"}
 
 
 def normalise_geometry(raw: dict) -> dict:
@@ -449,10 +449,13 @@ def normalise_geometry(raw: dict) -> dict:
         "wing_cd0_share": float(raw.get("wing_cd0_share", 0.30)),
         "kappa": float(raw.get("kappa", 0.87)),
         "ar_exponent": float(raw.get("ar_exponent", 0.5)),
+        "xcm": float(raw.get("xcm", 0.3)),
         "wave_drag": bool(raw.get("wave_drag", True)),
     }
     for k in ("aspect_ratio", "sweep", "thickness"):
         g["ref_" + k] = float(raw.get("ref_" + k, g[k]))
+    if not 0.05 <= g["xcm"] <= 0.95:
+        raise ProjectError("geometry xcm (chordwise position of maximum thickness) must be in [0.05, 0.95]")
     if g["aspect_ratio"] <= 0 or g["ref_aspect_ratio"] <= 0:
         raise ProjectError("geometry aspect_ratio must be positive")
     if not (0.0 < g["thickness"] < 0.5 and 0.0 < g["ref_thickness"] < 0.5):
