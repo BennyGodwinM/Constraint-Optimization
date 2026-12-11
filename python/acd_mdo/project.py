@@ -120,7 +120,22 @@ def _fill(where: str, raw: dict, spec: dict, dims: dict) -> dict:
 # must fail loudly with its name, never be ignored (a silently ignored field gives a result
 # that differs from the Rust one without warning).
 
-TOP_LEVEL = {"name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model", "layout", "mission", "constraints", "sweep", "mdo", "aero_buildup"}
+TOP_LEVEL = {
+    "name",
+    "units",
+    "objective",
+    "method",
+    "aero",
+    "propulsion",
+    "masses",
+    "weight_model",
+    "layout",
+    "mission",
+    "constraints",
+    "sweep",
+    "mdo",
+    "aero_buildup",
+}
 METHODS = ("mattingly", "torenbeek", "loftin", "raymer", "nicolai")
 STALL_CONFIGS = ("clean", "takeoff", "landing")
 LANDING_MODELS = ("simple", "mattingly")
