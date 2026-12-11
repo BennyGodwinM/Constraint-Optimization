@@ -595,6 +595,7 @@ GEOMETRY_KEYS = {
     "wave_drag",
     "ar_exponent",
     "xcm",
+    "wing_components",
 }
 
 
@@ -686,6 +687,7 @@ def normalise_geometry(raw: dict) -> dict:
         "ar_exponent": float(raw.get("ar_exponent", 0.5)),
         "xcm": float(raw.get("xcm", 0.3)),
         "wave_drag": bool(raw.get("wave_drag", True)),
+        "wing_components": [str(n) for n in raw.get("wing_components", [])],
     }
     for k in ("aspect_ratio", "sweep", "thickness"):
         g["ref_" + k] = float(raw.get("ref_" + k, g[k]))

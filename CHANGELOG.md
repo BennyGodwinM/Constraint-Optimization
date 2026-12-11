@@ -9,6 +9,13 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Fixed
+- OpenMDAO `cost` objective: the jet engine cost coefficient is 3112 as printed in Raymer Eq. 18.8 (p. 697), not 1548; Python now agrees with the Rust cost model (#20).
+- Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
+  a stray empty `scipy` wheel or `__pycache__` folders (#75).
+- The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
+### Changed
+- CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
 ### Added
 - Climb-gradient constraint (`type = "climb_gradient"`) for the FAR 25 climb rules (second segment, approach climb, landing climb): gradient flown at a multiple of the configuration's stall speed, with `engines_total` for one-engine-out cases. Editor form, help topic and Python parity included; the tactical airlifter example carries the three FAR 25 cases (Roskam Part I Sec. 3.4.6).
 
@@ -16,6 +23,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ### Added
 - Docs: theory page section on the `[aero_buildup]` drag polar and its coupling to the MDO geometry variables (#18).
+- OpenMDAO engine: with both `[aero_buildup]` and `[mdo.geometry]`, the geometry variables drive the component buildup: wing thickness and sweep feed the wing components' form factor (`wing_components` option), aspect ratio and sweep feed `k1`, replacing the `geometry_scales` shortcut for cd0 and k1 (#18, #23). Python only.
 - Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
 - Cost objective for trade studies: Raymer's modified DAPCA IV (Ch. 18, Eqs. 18.1 to 18.9) as `acd pareto --objectives w0,cost` and a Cost choice on the Trade study tab, reading the same `[mdo.cost]` options as the Python engine. The cost is a ranking number in 2012 dollars.
 - `acd new --class <c> --requirements mil3013` and an "Apply MIL-STD-3013 definitions" menu in the editor's Constraints card: takeoff (50 ft obstacle, 1.10 Vs liftoff), landing, ceilings (rate of climb), maximum speed and sustained turn are replaced by the specification's definitions, keeping your distances, altitudes and Mach numbers. If that leaves no feasible design, the message says which takeoff distance first works.
