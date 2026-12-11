@@ -96,7 +96,7 @@ def _fill(where: str, raw: dict, spec: dict, dims: dict) -> dict:
 # that differs from the Rust one without warning).
 
 TOP_LEVEL = {"name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model", "layout", "mission", "constraints", "sweep", "mdo"}
-METHODS = ("mattingly", "torenbeek", "loftin", "raymer")
+METHODS = ("mattingly", "torenbeek", "loftin", "raymer", "nicolai")
 STALL_CONFIGS = ("clean", "takeoff", "landing")
 LANDING_MODELS = ("simple", "mattingly")
 

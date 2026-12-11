@@ -1,0 +1,219 @@
+{
+ "source": "layout_stol.toml with method = nicolai",
+ "project": {
+  "aero": {
+   "cd0": 0.03,
+   "cl_max_clean": 1.5,
+   "cl_max_landing": 2.0,
+   "cl_max_takeoff": 1.8,
+   "delta_cd0_takeoff": 0.0,
+   "k1": 0.06,
+   "k2": 0.0
+  },
+  "constraints": [
+   {
+    "altitude": 3048.0,
+    "beta": 0.9,
+    "cdr": 0.0,
+    "mach": null,
+    "name": "Cruise 180 kt at 10k",
+    "speed": 92.60000000000001,
+    "type": "cruise"
+   },
+   {
+    "altitude": 1524.0,
+    "beta": 0.95,
+    "cdr": 0.0,
+    "mach": null,
+    "name": "Climb 1500 ft/min at 5k",
+    "rate": 7.62,
+    "speed": 72.02222222222223,
+    "type": "climb"
+   },
+   {
+    "altitude": 0.0,
+    "beta": 0.9,
+    "cdr": 0.0,
+    "name": "Stall 60 kt",
+    "speed": 30.866666666666667,
+    "type": "stall"
+   }
+  ],
+  "layout": {
+   "kind": "conventional",
+   "lift_system": "stol",
+   "stol_distance": 250.0
+  },
+  "masses": {
+   "engine_specific": 300.0,
+   "fixed_fraction": 0.28,
+   "fuel_reserve_factor": 1.1,
+   "payload": 1200.0,
+   "wing_mass_per_area": 25.0
+  },
+  "method": "nicolai",
+  "mission": [
+   {
+    "fraction": 0.97,
+    "name": "Takeoff, climb",
+    "type": "fixed"
+   },
+   {
+    "altitude": 3048.0,
+    "mach": null,
+    "name": "Cruise",
+    "range": 555600.0,
+    "sfc": 0.0001388888888888889,
+    "speed": 92.60000000000001,
+    "type": "cruise"
+   },
+   {
+    "fraction": 0.995,
+    "name": "Descent, landing",
+    "type": "fixed"
+   }
+  ],
+  "name": "STOL utility (layout example)",
+  "objective": "takeoff_weight",
+  "propulsion": {
+   "eta": 0.8,
+   "kind": "propeller",
+   "lapse": "pressure_ratio"
+  },
+  "sweep": {
+   "loading_max": null,
+   "n_loading": 100,
+   "n_ws": 200,
+   "ws_max": 4500.0,
+   "ws_min": 400.0
+  },
+  "units": "imperial",
+  "weight_model": {
+   "kind": "simple"
+  }
+ },
+ "design": null,
+ "constraint_names": [
+  "Cruise 180 kt at 10k",
+  "Climb 1500 ft/min at 5k",
+  "STOL takeoff roll 250 m (layout)"
+ ],
+ "wing_loading_limits": [
+  [
+   "Stall 60 kt",
+   972.6001069825387
+  ]
+ ],
+ "curve": [
+  {
+   "ws": 400.0,
+   "required": null,
+   "per_constraint": [
+    53.305825600490344,
+    35.735747665788224,
+    3.0484810165379685,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 457.54774944548126,
+   "required": null,
+   "per_constraint": [
+    46.8165791647304,
+    32.78892416514826,
+    3.498012180223508,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 515.0954988909625,
+   "required": null,
+   "per_constraint": [
+    41.802985083950944,
+    30.5271980583169,
+    3.9690922497078027,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 572.6432483364438,
+   "required": null,
+   "per_constraint": [
+    37.820156569179574,
+    28.74402287882039,
+    4.46127490492299,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 630.1909977819251,
+   "required": null,
+   "per_constraint": [
+    34.585711428008985,
+    27.30829775901654,
+    4.974138596310795,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 687.7387472274064,
+   "required": null,
+   "per_constraint": [
+    31.91178277473542,
+    26.132802214118275,
+    5.50729092565658,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 745.2864966728877,
+   "required": null,
+   "per_constraint": [
+    29.668528746332143,
+    25.1572548901423,
+    6.060368639835183,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 802.8342461183689,
+   "required": null,
+   "per_constraint": [
+    27.763336120863013,
+    24.33865848032694,
+    6.6330359995154184,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 860.3819955638503,
+   "required": null,
+   "per_constraint": [
+    26.12836989127228,
+    23.6455193971846,
+    7.224982614910776,
+    null
+   ],
+   "objective": null
+  },
+  {
+   "ws": 917.9297450093314,
+   "required": null,
+   "per_constraint": [
+    24.71280616496429,
+    23.054241760396316,
+    7.835921199717788,
+    null
+   ],
+   "objective": null
+  }
+ ]
+}

@@ -181,3 +181,24 @@ def test_raymer_method_optimises_a_project(turboprop):
     p, _ = turboprop
     r = run({**p, "method": "raymer"}, {})
     assert r["status"] == "optimal" and r["model"]["method"] == "raymer"
+
+
+def test_nicolai_method_matches_the_hand_calculations(fighter):
+    from acd_mdo import physics as ph
+
+    aero = {**ph.effective_aero(fighter), "cl_max_takeoff": 1.0, "cl_max_landing": 2.4}
+    # Eq. (6.5): 3000 ft, 3 deg approach, CLmax 2.4 -> 61.84 psf
+    land = {"type": "landing_roll", "altitude": 0.0, "distance": 3000.0 / 3.2808399, "beta": 1.0}
+    w = ph.evaluate(land, aero, fighter["propulsion"], 1.0, "nicolai").required
+    assert w * (1 / 47.880258) == pytest.approx(61.84 * ph.isa(0.0).sigma, abs=0.05)
+    # Eq. (6.3) round trip: x = 60 psf, T/W = 0.5 -> S = 3047.1 ft
+    sigma = ph.isa(0.0).sigma
+    to = {"type": "takeoff_roll", "altitude": 0.0, "distance": (20.9 * 60 / 0.5 + 69.6 * 60**0.5) / 3.2808399, "beta": 1.0}
+    tw = ph.evaluate(to, aero, fighter["propulsion"], 60.0 * sigma * 47.880258, "nicolai").required
+    assert tw == pytest.approx(0.5, rel=1e-9)
+    assert ph.evaluate({**to, "distance": 100.0}, aero, fighter["propulsion"], 4000.0, "nicolai").impossible
+
+
+def test_nicolai_method_optimises_a_project(fighter):
+    r = run({**fighter, "method": "nicolai"}, {})
+    assert r["status"] == "optimal" and r["model"]["method"] == "nicolai"
