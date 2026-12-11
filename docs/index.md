@@ -132,6 +132,7 @@ examples/index
 
 reference/index
 external-tools/index
+military-requirements
 ```
 
 ```{toctree}

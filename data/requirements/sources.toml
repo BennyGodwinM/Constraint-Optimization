@@ -1,0 +1,63 @@
+# Registry of source documents. Every citation in the library names one of these ids.
+# Public specifications were fetched from everyspec.com (Distribution A) on 2026-12-11; the text
+# copies (pdftotext -layout, with "=== [PDF PAGE n] ===" markers) are kept in the project files
+# folder under aircraft-app/books/specs/ and `pdf_page` in every citation indexes into them.
+schema = 1
+
+[[source]]
+id = "mil-std-3013"
+title = "Glossary of Definitions, Ground Rules, and Mission Profiles to Define Air Vehicle Performance Capability"
+number = "MIL-STD-3013"
+revision = "(original)"
+date = "2003-02-14"
+url = "https://everyspec.com/MIL-STD/MIL-STD-3000-9999/MIL-STD-3013_6535/"
+local_text = "MIL-STD-3013.txt"
+notes = "Supersedes MIL-C-5011A. Distribution A. Revisions A (2008) and B (2022) were not available from a public mirror; the definitions used here are those of the 2003 text and should be re-checked against 3013B when it can be obtained."
+
+[[source]]
+id = "jssg-2001b"
+title = "Joint Service Specification Guide: Air Vehicle"
+number = "JSSG-2001B"
+revision = "B"
+date = "2004-10-30"
+url = "https://everyspec.com/USAF/USAF-General/JSSG-2001B_25156/"
+local_text = "JSSG-2001B.txt"
+notes = "A guide: fixed-wing point performance is delegated to MIL-STD-3013 and the program CDD. Used here for unit weights and general guidance."
+
+[[source]]
+id = "mil-c-5011b"
+title = "Charts: Standard Aircraft Characteristics and Performance, Piloted Aircraft (Fixed Wing)"
+number = "MIL-C-005011B(USAF)"
+revision = "B"
+date = "1977-06-30"
+url = "https://everyspec.com/MIL-SPECS/MIL-SPECS-MIL-C/MIL-C-005011B__6538/"
+local_text = "MIL-C-5011B.txt"
+notes = "Cancelled; superseded by MIL-STD-3013. The text copy is a poor scan (OCR errors), so no value is cited from it; MIL-STD-3013 restates the table of hot-day atmosphere taken from it."
+
+[[source]]
+id = "mattingly-aed"
+title = "Aircraft Engine Design, 2nd ed. (Mattingly, Heiser, Pratt)"
+number = "AIAA 2002"
+kind = "book"
+url = "local:books/mattingly_aircraft_engine_design_2e.txt"
+
+[[source]]
+id = "raymer-ad6"
+title = "Aircraft Design: A Conceptual Approach, 6th ed. (Raymer)"
+number = "AIAA 2018"
+kind = "book"
+url = "local:books/Daniel P. Raymer - Aircraft Design (Sixth Edition) - A Conceptual Approach.txt"
+
+[[source]]
+id = "roskam-1"
+title = "Airplane Design Part I: Preliminary Sizing of Airplanes (Roskam)"
+number = "DARcorporation"
+kind = "book"
+url = "local:books/Airplane Design Part I Preliminary Sizing of Airplanes (Jan Roskam).txt"
+
+[[source]]
+id = "nicolai-1"
+title = "Fundamentals of Aircraft and Airship Design, Vol. 1 (Nicolai, Carichner)"
+number = "AIAA 2010"
+kind = "book"
+url = "local:books/Fundamentals of Aircraft and Airship Design Volume 1 - Aircraft Design (Nicolai and Carichner).txt"
