@@ -13,6 +13,8 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ### Added
 - Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
+- Buildup tab: methods-compared table with objective bars and deltas against the primary method (#14, v0.2.0).
+
 - Tier 2 drag polar buildup module (`acd_core::aero_buildup`, Python mirror `acd_mdo.aero_buildup`): component skin
   friction and form factors (Raymer Eqs. 12.26 to 12.33), rough-skin cutoff Reynolds number, wing wetted area, Oswald
   efficiency (Eqs. 12.47 to 12.49) and Korn/Lock wave drag. Optional `[aero_buildup]` project table replaces `aero.cd0` and `aero.k1` (areas as ratios to wing area; example `aero_buildup_fighter.toml`), mirrored in the OpenMDAO engine (#18).
