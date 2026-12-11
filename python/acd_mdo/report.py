@@ -8,13 +8,15 @@ import io
 
 from .units import fmt, show
 
-OBJ_DIM = {"takeoff_weight": "mass", "empty_weight": "mass", "fuel_weight": "mass", "wing_area": "area", "installed": None}
+OBJ_DIM = {"takeoff_weight": "mass", "empty_weight": "mass", "fuel_weight": "mass", "wing_area": "area", "installed": None, "cost": None}
 COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#76b7b2", "#edc948", "#9c755f"]
 
 
 def _obj(r: dict, key: str, value: float, u: str) -> str:
     if key == "installed":
         return f"{value / 1000:.2f} kW" if "P/W" in r["axis_label"] else f"{value / 1000:.2f} kN"
+    if key == "cost":
+        return f"${value / 1e6:,.2f} M per aircraft (2012 USD)"
     return fmt(u, OBJ_DIM[key], value)
 
 

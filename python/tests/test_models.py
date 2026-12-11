@@ -202,3 +202,18 @@ def test_nicolai_method_matches_the_hand_calculations(fighter):
 def test_nicolai_method_optimises_a_project(fighter):
     r = run({**fighter, "method": "nicolai"}, {})
     assert r["status"] == "optimal" and r["model"]["method"] == "nicolai"
+
+
+def test_cost_objective_dapca_hand_check_and_optimum():
+    p = project.load(EX / "fighter.toml")[0]
+    p["cost"] = {"quantity": 300.0, "max_speed_kt": 600.0, "engine_unit_cost": 3.0e6}
+    empty = 2000.0
+    c = ph.program_cost(p, 4000.0, empty, 80000.0)
+    we, v, q = empty * 2.20462262, 600.0, 300.0
+    hm = 7.37 * we**0.82 * v**0.484 * q**0.641
+    labour = 4.86 * we**0.777 * v**0.894 * q**0.163 * 115 + 5.99 * we**0.777 * v**0.696 * q**0.263 * 118 + hm * 98 + 0.133 * hm * 108
+    other = 91.3 * we**0.63 * v**1.3 + 2498 * we**0.325 * v**0.822 * 4**1.21 + 22.1 * we**0.921 * v**0.621 * q**0.799 + 3.0e6 * q
+    assert c["program"] == pytest.approx(labour + other, rel=1e-12)
+    assert c["unit"] == pytest.approx(c["program"] / q)
+    r = run(p, {"objective": "cost", "check_totals": True, "cost": {"quantity": 300}})
+    assert r["status"] == "optimal" and r["derivative_check"]["ok"]

@@ -48,6 +48,7 @@ from .model import (
 from .project import (
     ProjectError,
     input_name,
+    normalise_cost,
     normalise_geometry,
     param_dim,
     param_label,
@@ -86,11 +87,12 @@ class MdoError(RuntimeError):
 
 def resolve_options(p: dict, raw: dict) -> dict:
     o = dict(DEFAULTS)
-    unknown = set(raw) - set(DEFAULTS) - {"objective", "ws_bounds", "loading_bounds", "geometry"}
+    unknown = set(raw) - set(DEFAULTS) - {"objective", "ws_bounds", "loading_bounds", "geometry", "cost"}
     if unknown:
         raise ProjectError(f"unknown [mdo] option(s): {', '.join(sorted(unknown))}")
     o.update(raw)
     o.pop("geometry", None)
+    o.pop("cost", None)
     o["objective"] = objective_weights(raw.get("objective", p["objective"]))
     opt = str(o["optimizer"])
     if opt not in SCIPY_OPTIMIZERS + PYOPTSPARSE_OPTIMIZERS:
@@ -553,6 +555,7 @@ def design_point(prob: om.Problem, p: dict, o: dict) -> dict:
         "empty": _val(prob, "empty"),
         "wing_area": _val(prob, "wing_area"),
         "installed": _val(prob, "installed"),
+        "cost": _val(prob, "cost"),
         "fuel_fraction": _val(prob, "fuel_fraction"),
         "design_variables": {dv["param"]: _val(prob, input_name(dv["param"])) for dv in o["design_variables"]},
     }
@@ -774,6 +777,8 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
     t0 = time.perf_counter()
     if raw_options and raw_options.get("geometry") is not None:
         p = {**p, "geometry": normalise_geometry(raw_options["geometry"])}
+    if raw_options and raw_options.get("cost") is not None:
+        p = {**p, "cost": normalise_cost(raw_options["cost"])}
     o = resolve_options(p, raw_options or {})
     start = starting_point(p, o)
     prob = build(p, o, start)
