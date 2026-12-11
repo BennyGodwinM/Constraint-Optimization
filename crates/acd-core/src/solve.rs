@@ -190,7 +190,7 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
     });
 
     let mut notes = Vec::new();
-    if p.propulsion.is_propeller() && p.constraints.iter().any(|c| matches!(c.kind, crate::constraints::ConstraintKind::TakeoffRoll { .. })) {
+    if p.propulsion.is_propeller() && p.constraints.iter().any(|c| c.enabled && matches!(c.kind, crate::constraints::ConstraintKind::TakeoffRoll { .. })) {
         notes.push("Takeoff power uses the cruise propeller efficiency at 0.7 V_TO. Static and low-speed efficiency is lower, so the takeoff power loading is optimistic.".to_string());
     }
     Solution {

@@ -192,6 +192,7 @@ mod tests {
             kind: ConstraintKind::TakeoffRoll { altitude: crate::units::Qty(0.0), distance: crate::units::Qty(d), mu: 0.02, liftoff_speed_factor: 1.2, rotation_time: 3.0 },
             beta: 1.0,
             cdr: 0.0,
+            enabled: true,
         };
         let Some(Limit::Loading(a)) = evaluate(&mk(1800.0), &aero, &prop, 6000.0) else { panic!() };
         let Some(Limit::Loading(b)) = evaluate(&mk(2600.0), &aero, &prop, 6000.0) else { panic!() };
