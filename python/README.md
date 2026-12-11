@@ -59,6 +59,9 @@ ws_bounds = ["40 psf", "120 psf"]     # default: the [sweep] range
 loading_bounds = [0.1, 2.0]           # default: from the constraint envelope
 design_variables = [ { param = "aero.cl_max_takeoff", lower = 1.6, upper = 2.4 } ]
 pareto = { objectives = ["takeoff_weight", "installed"], points = 11 }
+# Wing geometry (see examples/mdo_geometry_fighter.toml): list geometry.aspect_ratio,
+# geometry.sweep (deg) and geometry.thickness in design_variables to optimise them.
+geometry = { aspect_ratio = 3.5, sweep = 35.0, thickness = 0.06 }
 parametric = [
   { param = "constraints.0.distance", values = ["1200 ft", "1500 ft", "2000 ft"] },
   { param = "aero.cd0", lower = 0.018, upper = 0.026, points = 5 },
@@ -104,3 +107,15 @@ methods. After changing Rust physics run `python python/tools/update_golden.py` 
   analytic totals.
 * pyOptSparse optimizers are wired up but not exercised in CI; install pyOptSparse yourself to
   use them.
+
+## Wing geometry design variables
+
+`[mdo.geometry]` gives the reference planform that the project's polar belongs to (the polar must
+exclude wave drag). Add `geometry.aspect_ratio`, `geometry.sweep` (degrees) and `geometry.thickness`
+(t/c) to `design_variables` to optimise them. Scaling relative to the reference: `K1 ~ 1/AR`;
+wing CD0 share (`wing_cd0_share`, 0.30) with the Raymer form factor; CLmax with cos(sweep); wing mass
+with `AR^ar_exponent`, `(t/c)^-0.4` and `1/cos(sweep)`; Korn wave drag (`kappa` 0.87, disable with
+`wave_drag = false`) in the master-equation constraints and the cruise segments. These textbook
+relations were written from memory: verify against Raymer 6th ed. before relying on absolute numbers.
+The Torenbeek and Loftin overlays use the same scaled polar but no wave drag. The Rust engine ignores
+the table, so geometry runs have no Rust parity counterpart.
