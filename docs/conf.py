@@ -172,7 +172,7 @@ latex_elements = {
     "papersize": "a4paper",
     "pointsize": "10pt",
     "fontpkg": r"""
-\setmainfont{TeX Gyre Pagella}
+\setmainfont{texgyrepagella-regular.otf}[BoldFont=texgyrepagella-bold.otf, ItalicFont=texgyrepagella-italic.otf, BoldItalicFont=texgyrepagella-bolditalic.otf]
 \setsansfont{Ubuntu-Light.ttf}[Path=./, BoldFont=Ubuntu-Light.ttf, BoldFeatures={FakeBold=2.2}, ItalicFont=Ubuntu-Light.ttf, ItalicFeatures={FakeSlant=0.18}]
 \setmonofont{Hack-Regular.ttf}[Path=./, Scale=0.86, BoldFont=Hack-Regular.ttf, BoldFeatures={FakeBold=1.5}, ItalicFont=Hack-Regular.ttf, ItalicFeatures={FakeSlant=0.15}]
 """,
