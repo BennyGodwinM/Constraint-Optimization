@@ -9,6 +9,12 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Fixed (v0.2.0)
+- Statistical weight models (Raymer, Roskam, BWB) no longer report negative engine or tiny wing masses: the regression empty weight is split into plain wing and engine estimates (kept positive) plus "other" (#70).
+- Unknown keys in project files are rejected by name (#71).
+- Infeasible projects exit non-zero with a reason; payload, engine_specific, cl_max and cruise Mach are validated (#72).
+- `acd pareto | head` exits quietly on a closed pipe (#74).
+
 ### Added
 - Tier 2 component weight buildups: new `component_weights` module with Raymer's
   general-aviation (Eqs. 15.46 to 15.59) fighter/attack (Eqs. 15.1 to 15.24) and cargo/transport (Eqs. 15.25 to 15.45)

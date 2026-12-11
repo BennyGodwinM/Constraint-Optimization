@@ -88,6 +88,15 @@ fn load(path: &PathBuf) -> Result<Project, String> {
 }
 
 fn main() -> ExitCode {
+    // `acd pareto | head` closes stdout early: exit quietly instead of a panic message.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info.to_string();
+        if msg.contains("Broken pipe") || msg.contains("os error 32") {
+            std::process::exit(0);
+        }
+        default_hook(info);
+    }));
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -153,7 +162,17 @@ fn run(cli: Cli) -> Result<(), String> {
             let dt = t0.elapsed();
             println!("{}  (solved in {:.1} ms on {} threads)", s.name, dt.as_secs_f64() * 1e3, rayon_threads());
             match &s.design {
-                None => println!("No feasible design point found."),
+                None => {
+                    let r = p.resolve();
+                    let mid = 0.5 * (p.sweep.ws_min.0 + p.sweep.ws_max.0);
+                    let mf = acd_core::mission::fuel_fraction(&p.mission, &r.aero, mid, p.masses.fuel_reserve_factor);
+                    let why = if !(mf.fuel_fraction < 0.9) {
+                        format!("mission fuel fraction is {:.2} (>= 0.90) at mid-sweep wing loading: the mission cannot close, shorten the range or lower sfc", mf.fuel_fraction)
+                    } else {
+                        "no (W/S, loading) point satisfies all constraints within the sweep and the weight closure; relax a constraint, widen the sweep, or check fixed_fraction, engine_specific and wing_mass_per_area".to_string()
+                    };
+                    return Err(format!("no feasible design point found: {why}"));
+                }
                 Some(d) => {
                     println!("  objective      minimum {} = {}", s.objective_label, u.fmt(Dim::Mass, d.objective));
                     println!("  W/S            {}", u.fmt(Dim::WingLoading, d.ws));

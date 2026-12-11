@@ -6,6 +6,7 @@ use crate::units::{Length, Sfc, Speed, Time};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Segment {
     /// Start, taxi, takeoff, climb, descent, landing: a fixed W_end/W_start.
