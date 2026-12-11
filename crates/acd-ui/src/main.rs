@@ -118,6 +118,8 @@ struct App {
     tab_since: f64,
     solve_started: Option<std::time::Instant>,
     fps: Option<(std::time::Instant, u32)>,
+    /// ACD_UI_SELFTEST=1: visit every tab for a few frames once results exist, then exit (CI smoke test).
+    selftest: Option<u32>,
 }
 
 impl App {
@@ -166,6 +168,7 @@ impl App {
             sidebar_open: std::env::var_os("ACD_NO_SIDEBAR").is_none(),
             tab_since: f64::NEG_INFINITY,
             solve_started: None,
+            selftest: std::env::var_os("ACD_UI_SELFTEST").map(|_| 0),
             fps: std::env::var_os("ACD_UI_FPS").map(|_| (std::time::Instant::now(), 0)),
         }
     }
@@ -547,6 +550,21 @@ impl eframe::App for App {
         }
         let now = ctx.input(|i| i.time);
         self.poll_worker();
+        if let Some(n) = &mut self.selftest {
+            if !self.results.is_empty() {
+                *n += 1;
+                let step = (*n / 8) as usize;
+                if let Some((t, _)) = Tab::ALL.get(step) {
+                    self.tab = *t;
+                    ctx.request_repaint();
+                } else {
+                    eprintln!("ACD_UI_SELFTEST: visited {} tabs without a panic", Tab::ALL.len());
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        }
         if self.dirty {
             self.request_solve();
         }
