@@ -3,7 +3,7 @@
 ```{toctree}
 :maxdepth: 1
 
-usage
+../external-tools
 plan
 ```
 
