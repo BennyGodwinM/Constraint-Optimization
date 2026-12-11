@@ -9,7 +9,6 @@ so every curve in the guide is the curve the app computes.
 
 from __future__ import annotations
 
-import csv
 import json
 import sys
 from pathlib import Path
@@ -17,17 +16,17 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib import font_manager  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib import font_manager
 
 ROOT = Path(__file__).resolve().parents[2]
 GEN = ROOT / "docs" / "_generated"
 FIG = ROOT / "docs" / "_static" / "figures"
 sys.path.insert(0, str(ROOT / "python"))
 
-from acd_mdo import physics  # noqa: E402
-from acd_mdo.project import load  # noqa: E402
+from acd_mdo import physics
+from acd_mdo.project import load
 
 # --- App look (egui 0.33 dark visuals) ------------------------------------------------
 PANEL = "#1b1b1b"       # panel_fill

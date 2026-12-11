@@ -24,6 +24,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - Tier 2 drag polar buildup module (`acd_core::aero_buildup`, Python mirror `acd_mdo.aero_buildup`): component skin
   friction and form factors (Raymer Eqs. 12.26 to 12.33), rough-skin cutoff Reynolds number, wing wetted area, Oswald
   efficiency (Eqs. 12.47 to 12.49) and Korn/Lock wave drag. Optional `[aero_buildup]` project table replaces `aero.cd0` and `aero.k1` (areas as ratios to wing area; example `aero_buildup_fighter.toml`), mirrored in the OpenMDAO engine (#18).
+- OpenMDAO `cost` objective: unit cost per aircraft (RDT&E plus flyaway over the production run) from Raymer's modified
+  DAPCA IV (ch. 18, Eqs. 18.1 to 18.9), optionally blended with other objectives. Options in `[mdo.cost]`: quantity,
+  flight test aircraft, max speed, wrap rates, material factor, engine and avionics cost. Python engine only for now (#20).
 - Layouts: joined wing and box wing (`layout = "joined_wing"`, `"box_wing"`), with Torenbeek-sourced
   induced-drag and structure factors (placeholders marked), help topics, examples and Python parity. (v0.5.0)
 - UI: top-bar **Optimize** button starts the OpenMDAO optimizer in the background from any tab and shows

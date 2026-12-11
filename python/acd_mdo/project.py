@@ -68,7 +68,7 @@ PROPULSION_DEFAULTS = {
 AERO_DEFAULTS = {"k2": 0.0, "delta_cd0_takeoff": 0.0}
 AERO_REQUIRED = ("cd0", "k1", "cl_max_clean", "cl_max_takeoff", "cl_max_landing")
 MASS_DEFAULTS = {"fixed_fraction": 0.25, "wing_mass_per_area": 35.0, "engine_specific": 7.0, "fuel_reserve_factor": 1.06}
-OBJECTIVES = ("takeoff_weight", "empty_weight", "fuel_weight", "wing_area", "installed")
+OBJECTIVES = ("takeoff_weight", "empty_weight", "fuel_weight", "wing_area", "installed", "cost")
 
 # Non-numeric fields that are never parameters.
 _STRUCTURAL = {
@@ -627,6 +627,32 @@ def normalise_aero_buildup(raw: dict) -> dict:
     }
 
 
+def normalise_cost(raw: dict) -> dict:
+    """Cost model options (``[mdo.cost]``, Raymer ch. 18 modified DAPCA IV); unset keys take ph.COST_DEFAULTS."""
+    from .physics import COST_DEFAULTS
+
+    if not isinstance(raw, dict):
+        raise ProjectError("[mdo.cost] must be a table")
+    unknown = set(raw) - set(COST_DEFAULTS)
+    if unknown:
+        raise ProjectError(f"unsupported field(s) {', '.join(repr(k) for k in sorted(unknown))} in [mdo.cost]")
+    c = {}
+    for k, v in raw.items():
+        if k == "cargo":
+            c[k] = bool(v)
+        elif k == "wrap_rates":
+            if not isinstance(v, dict) or set(v) - set(COST_DEFAULTS["wrap_rates"]):
+                raise ProjectError("cost wrap_rates must be a table with engineering, tooling, quality, manufacturing")
+            c[k] = {n: float(x) for n, x in v.items()}
+        elif v is None or isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            raise ProjectError(f"cost {k} must be a non-negative number")
+        else:
+            c[k] = float(v)
+    if c.get("quantity", 1.0) < 1 or c.get("engines", 1.0) < 1:
+        raise ProjectError("cost quantity and engines must be at least 1")
+    return c
+
+
 def normalise_geometry(raw: dict) -> dict:
     """Wing-geometry design space (``[mdo.geometry]``): the initial/reference planform.
 
@@ -706,6 +732,8 @@ def with_params(p: dict, values: dict) -> dict:
         q["geometry"] = dict(p["geometry"])
     if p.get("aero_buildup"):
         q["aero_buildup"] = p["aero_buildup"]
+    if p.get("cost"):
+        q["cost"] = dict(p["cost"])
     for path, v in values.items():
         parts = path.split(".")
         if len(parts) == 2:
