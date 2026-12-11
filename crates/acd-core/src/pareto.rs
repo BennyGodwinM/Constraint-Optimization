@@ -137,8 +137,9 @@ pub struct WeightedPoint {
 /// All feasible candidates: grid cells above the boundary plus the boundary itself.
 pub fn candidates(p: &Project, s: &Solution) -> Vec<Candidate> {
     let nws = s.surface.ws.len();
+    let aero = p.effective_aero();
     let eval = |ws: f64, l: f64, on_boundary: bool| -> Option<Candidate> {
-        let z = size(&p.masses, &p.mission, &p.aero, ws, l)?;
+        let z = size(&p.masses, &p.mission, &aero, ws, l)?;
         let w_n = z.w0 * G0;
         Some(Candidate { ws, loading: l, w0: z.w0, empty: z.empty, fuel: z.fuel, wing_area: w_n / ws, installed: l * w_n, on_boundary })
     };
