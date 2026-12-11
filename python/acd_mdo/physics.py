@@ -140,8 +140,21 @@ def _mach_speed(h, mach, speed):
     return 0.0, 0.0
 
 
-def thrust_to_weight_inst(aero: dict, q, v, w, n, ps, cd_extra):
+def wave_drag(aero: dict, m, cl):
+    """Korn-equation wave-drag coefficient (VERIFY against Raymer 6th ed. Sec 12.5); zero without geometry."""
+    wv = aero.get("wave")
+    if wv is None or m is None:
+        return 0.0
+    cs = wv["cos"]
+    mdd = wv["kappa"] / cs - wv["tc"] / cs**2 - cl / (10.0 * cs**3)
+    x = m - (mdd - (0.1 / 80.0) ** (1.0 / 3.0))
+    return 20.0 * x**4 if _re(x) > 0.0 else 0.0 * x
+
+
+def thrust_to_weight_inst(aero: dict, q, v, w, n, ps, cd_extra, m=None):
     cl = n * w / q
+    if aero.get("wave") is not None:
+        cd_extra = cd_extra + wave_drag(aero, m, cl)
     return q / w * (aero["k1"] * cl * cl + aero["k2"] * cl + aero["cd0"] + cd_extra) + ps / v
 
 
@@ -235,7 +248,7 @@ def _mattingly(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
     ev.aux["lift_coefficient"] = cl / aero["cl_max_clean"] - 1.0
     if _re(cl) > _re(aero["cl_max_clean"]):
         ev.impossible = True
-    t_w = thrust_to_weight_inst(aero, q, v, w, n, ps, c["cdr"])
+    t_w = thrust_to_weight_inst(aero, q, v, w, n, ps, c["cdr"], m=m)
     _finish(prop, beta, h, m, v, t_w, ev)
     return ev
 
@@ -318,7 +331,7 @@ def _loftin(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
 def effective_aero(p: dict) -> dict:
     """``ResolvedLayout::apply_aero``: the user's polar with the layout deltas applied."""
     a, d = p["aero"], p["layout"]
-    return {
+    out = {
         "cd0": a["cd0"] * d["cd0_factor"] + d["delta_cd0"],
         "k1": a["k1"] * d["k1_factor"],
         "k2": a["k2"],
@@ -327,6 +340,48 @@ def effective_aero(p: dict) -> dict:
         "cl_max_landing": a["cl_max_landing"] * d["cl_max_landing_factor"],
         "delta_cd0_takeoff": a["delta_cd0_takeoff"],
     }
+    g = p.get("geometry")
+    if g:
+        s = geometry_scales(g)
+        out["cd0"] = out["cd0"] * s["cd0"]
+        out["k1"] = out["k1"] * s["k1"]
+        for k in ("cl_max_clean", "cl_max_takeoff", "cl_max_landing"):
+            out[k] = out[k] * s["cl_max"]
+        out["wave"] = {"kappa": g["kappa"], "tc": g["thickness"], "cos": s["cos"]} if g["wave_drag"] else None
+    return out
+
+
+XCM = 0.3  # chordwise location of maximum thickness
+
+
+def geometry_scales(g: dict) -> dict:
+    """Scale factors relative to the reference planform (all VERIFY: Raymer 6th ed. form-factor
+    and sweep-lift relations, Oswald e held constant, transport-style wing-weight exponents).
+
+    ``K1 ~ 1/AR``; wing CD0 share scales with the Raymer wing form factor; CLmax with cos(sweep);
+    wing mass with AR^x, (t/c)^-0.4 and 1/cos(sweep).
+    """
+    cs = np.cos(g["sweep"] * (np.pi / 180.0))
+    cs0 = np.cos(g["ref_sweep"] * (np.pi / 180.0))
+    tc, tc0 = g["thickness"], g["ref_thickness"]
+
+    def ff(t, c):
+        return (1.0 + 0.6 / XCM * t + 100.0 * t**4) * c**0.28
+
+    sh = g["wing_cd0_share"]
+    return {
+        "cos": cs,
+        "k1": g["ref_aspect_ratio"] / g["aspect_ratio"],
+        "cd0": (1.0 - sh) + sh * ff(tc, cs) / ff(tc0, cs0),
+        "cl_max": cs / cs0,
+        "wing_mass": (g["aspect_ratio"] / g["ref_aspect_ratio"]) ** g["ar_exponent"] * (tc / tc0) ** -0.4 * cs0 / cs,
+    }
+
+
+def wing_mass_factor(p: dict):
+    f = p["layout"]["wing_mass_factor"]
+    g = p.get("geometry")
+    return f * geometry_scales(g)["wing_mass"] if g else f
 
 
 _RHO_SL = None
@@ -382,6 +437,8 @@ def fuel_fraction(p: dict, ws) -> dict:
             q = 0.5 * a.density * v * v
             cl = beta * ws / q
             cd = aero["cd0"] + aero["k1"] * cl * cl + aero["k2"] * cl
+            if aero.get("wave") is not None:
+                cd = cd + wave_drag(aero, v / a.sound_speed, cl)
             ld = cl / cd
             frac = np.exp(-s["range"] * s["sfc"] / (v * ld))
         else:
@@ -428,7 +485,7 @@ def size(p: dict, ws, loading, fuel_frac=None) -> dict:
     payload = m["payload"]
     ok = True
     if model["kind"] == "simple":
-        wing_frac = m["wing_mass_per_area"] * lay["wing_mass_factor"] * G0 / ws
+        wing_frac = m["wing_mass_per_area"] * wing_mass_factor(p) * G0 / ws
         engine_frac = loading / m["engine_specific"]
         fixed_frac = m["fixed_fraction"] * lay["fixed_fraction_factor"]
         denom = 1.0 - fuel_frac - fixed_frac - wing_frac - engine_frac - lift_frac
@@ -436,7 +493,7 @@ def size(p: dict, ws, loading, fuel_frac=None) -> dict:
         w0 = payload / denom
     else:
         r_ws, r_l = model.get("reference_wing_loading"), model.get("reference_loading")
-        wing_frac = 0.0 * ws if r_ws is None else m["wing_mass_per_area"] * lay["wing_mass_factor"] * G0 * (1.0 / ws - 1.0 / r_ws)
+        wing_frac = 0.0 * ws if r_ws is None else m["wing_mass_per_area"] * wing_mass_factor(p) * G0 * (1.0 / ws - 1.0 / r_ws)
         engine_frac = 0.0 * loading if r_l is None else (loading - r_l) / m["engine_specific"]
         base = 1.0 - fuel_frac - lift_frac - wing_frac - engine_frac
         ewf = lay["empty_weight_factor"]

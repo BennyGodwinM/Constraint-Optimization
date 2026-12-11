@@ -1,0 +1,25 @@
+name: Changelog
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require a changelog entry for code changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          if [[ ",$LABELS," == *",skip-changelog,"* ]]; then echo "skip-changelog label set"; exit 0; fi
+          files=$(git diff --name-only "$BASE"...HEAD)
+          if ! grep -qE '^(crates/|python/acd_mdo/|examples/)' <<<"$files"; then echo "no user-facing code changed"; exit 0; fi
+          if grep -qx 'CHANGELOG.md' <<<"$files"; then echo "CHANGELOG.md updated"; exit 0; fi
+          echo "::warning title=Changelog::Code changed but CHANGELOG.md was not updated. Add an entry under Unreleased, or label the PR skip-changelog."
+          if ! grep -qE '^docs/' <<<"$files"; then echo "::warning title=Docs::No docs/ change in this PR; confirm the user guide does not need updating."; fi
