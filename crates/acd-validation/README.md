@@ -13,6 +13,7 @@ the printed numbers. Run: `cargo test -p acd-validation`.
 | `nicolai_examples.rs` | Nicolai & Carichner Vol. 1 Example 5.1 (LWF weight sizing, pp. 134-138) and Examples 6.5/6.6 (best W/S for Ps) | passing |
 | `roskam_part1_ch2.rs` | Roskam Part I Ch. 2 Examples 1-3 (twin prop 7 900 lb, jet transport 127 000 lb, fighter 64 500 lb), pp. 49-66 | passing |
 | `roskam_part1_ch3.rs` | Roskam Part I Ch. 3 stall, landing and max-speed sizing examples, pp. 92, 115, 168, 171 | passing |
+| `roskam_part5_examples.rs` | Roskam Part V Sec. 4.3 Class II examples (Selene, Ourania, Eris), pp. 48-63; records two book inconsistencies (Selene n_ult 5.16 vs 6.6, Torenbeek wing 410 lb) | passing |
 | `parallel_determinism.rs` | 1 vs 2/4/8 threads give bit-identical results | passing |
 | `torenbeek_ch9.rs` | Torenbeek 2013 ch. 9 internal relations (the chapter prints no numeric example) | passing |
 | `pending_books.rs` | Roskam Part VII (mil-spec tables) and Part V (weights, pending OCR); Raymer ch. 5 has no printed numeric example | `#[ignore]` stubs: the Drive connector cannot deliver those pages |
