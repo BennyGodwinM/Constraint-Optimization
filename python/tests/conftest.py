@@ -7,7 +7,7 @@ ENGINE = Path(__file__).resolve().parents[1]
 ROOT = ENGINE.parent
 sys.path.insert(0, str(ENGINE))
 
-from acd_mdo import project  # noqa: E402
+from acd_mdo import project
 
 
 @pytest.fixture()

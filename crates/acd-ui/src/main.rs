@@ -423,6 +423,13 @@ impl App {
                 ui.add_space(6.0);
                 ui.label(RichText::new(&self.project.name).color(p.dim));
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let running = self.mdo.is_running();
+                    let label = if running { "Optimizing…" } else { "▶ Optimize" };
+                    let opt = egui::Button::new(RichText::new(label).strong().color(Color32::WHITE)).fill(p.accent).corner_radius(CornerRadius::same(14)).min_size(vec2(0.0, 26.0));
+                    if ui.add_enabled(!running, opt).on_hover_text("Run the OpenMDAO optimizer on this project in the background").on_disabled_hover_text("An optimizer run is in progress; see the Optimizer tab").clicked() {
+                        self.mdo.request_run();
+                        self.tab = Tab::Optimizer;
+                    }
                     let guide = egui::Button::new(RichText::new("? Guide").strong()).corner_radius(CornerRadius::same(14)).min_size(vec2(0.0, 26.0));
                     if ui.add(guide).on_hover_text("Open the searchable guide").clicked() {
                         self.help.open = !self.help.open;
@@ -539,6 +546,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.mdo.tick(ctx);
         if let Some((t0, n)) = &mut self.fps {
             *n += 1;
             let dt = t0.elapsed().as_secs_f64();
