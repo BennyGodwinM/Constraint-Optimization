@@ -13,6 +13,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - Statistical weight models (Raymer, Roskam, BWB) no longer report negative engine or tiny wing masses: the regression empty weight is split into plain wing and engine estimates (kept positive) plus "other" (#70).
 - Unknown keys in project files are rejected by name (#71).
 - Infeasible projects exit non-zero with a reason; payload, engine_specific, cl_max and cruise Mach are validated (#72).
+- Sidebar sliders show their full labels above a full-width track; the Buildup tab now has a stacked mass bar, per-item share bars and margin bars (#73).
 - `acd pareto | head` exits quietly on a closed pipe (#74).
 
 ### Added
