@@ -215,6 +215,10 @@ def evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", lay
         ev = _raymer(c, aero, prop, ws)
         if ev is not None:
             return ev
+    elif method == "nicolai":
+        ev = _nicolai(c, aero, prop, ws)
+        if ev is not None:
+            return ev
     elif method != "mattingly":
         raise ValueError(f"unknown method {method}")
     return _mattingly(c, aero, prop, ws)
@@ -506,6 +510,39 @@ def _raymer(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
         cl_to = aero["cl_max_takeoff"] / 1.21
         per_w = c["beta"] * ws * _PSF_PER_PA / (top * sigma * cl_to)
         return ConstraintEval("loading", per_w * _WPN_PER_HP_LB if is_propeller(prop) else per_w)
+    return None
+
+
+# Nicolai and Carichner, Fundamentals of Aircraft and Airship Design Vol. 1, ch. 6 (acd-core methods/nicolai.rs).
+NICOLAI_THETA_APP = 3.0 * np.pi / 180.0  # approach glide angle
+
+
+def _nicolai(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
+    t = c["type"]
+    if t == "landing_roll":
+        # Eq. (6.5): S_L = 79.4 (W/S)/(sigma CLmax) + 50/tan(theta_app) in ft and psf, solved for W/S.
+        sigma = _atm(c, c["altitude"]).sigma
+        x = (c["distance"] * _FT - 50.0 / np.tan(NICOLAI_THETA_APP)) / 79.4
+        if _re(x) <= 0.0:
+            return ConstraintEval("max_ws", float("nan"), impossible=True)
+        return ConstraintEval("max_ws", x * sigma * aero["cl_max_landing"] / _PSF_PER_PA / c["beta"])
+    if t == "takeoff_roll":
+        if is_propeller(prop):
+            return None  # Eq. (6.3) is a thrust relation; the master equation is used
+        # Eq. (6.3): S_TO = 20.9 x/(T/W) + 69.6 sqrt(x), x = (W/S)/(sigma CLmax) in psf, solved for T/W.
+        sigma = _atm(c, c["altitude"]).sigma
+        x = c["beta"] * ws * _PSF_PER_PA / (sigma * aero["cl_max_takeoff"])
+        s_to = c["distance"] * _FT
+        ev = ConstraintEval("loading", None)
+        floor_room = SG_FLOOR_FRACTION * s_to
+        room = s_to - 69.6 * np.sqrt(x)
+        ev.aux["takeoff_room"] = 69.6 * np.sqrt(x) / ((1.0 - SG_FLOOR_FRACTION) * s_to) - 1.0
+        if _re(room) <= 0.0:
+            ev.impossible = True
+        if _re(room) < _re(floor_room):
+            room = 0.0 * room + floor_room
+        ev.required = 20.9 * x / room
+        return ev
     return None
 
 
