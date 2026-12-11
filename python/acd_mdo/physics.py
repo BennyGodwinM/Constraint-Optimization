@@ -589,9 +589,16 @@ def _nicolai(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
 def effective_aero(p: dict) -> dict:
     """``ResolvedLayout::apply_aero``: the user's polar with the layout deltas applied."""
     a, d = p["aero"], p["layout"]
+    cd0, k1 = a["cd0"], a["k1"]
+    if p.get("aero_buildup"):
+        from . import aero_buildup as ab
+
+        b = p["aero_buildup"]
+        cd0 = ab.parasite(b, 1.0, b["mach"], b["altitude"])["cd0"]
+        k1 = ab.k1(b["aspect_ratio"], b["le_sweep_deg"])
     out = {
-        "cd0": a["cd0"] * d["cd0_factor"] + d["delta_cd0"],
-        "k1": a["k1"] * d["k1_factor"],
+        "cd0": cd0 * d["cd0_factor"] + d["delta_cd0"],
+        "k1": k1 * d["k1_factor"],
         "k2": a["k2"],
         "cl_max_clean": a["cl_max_clean"] * d["cl_max_clean_factor"],
         "cl_max_takeoff": a["cl_max_takeoff"] * d["cl_max_takeoff_factor"],
