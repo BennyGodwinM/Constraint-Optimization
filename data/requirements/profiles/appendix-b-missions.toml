@@ -795,3 +795,74 @@ segments = [
   { id = "i", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
   { id = "j", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
 ]
+
+[[profile]]
+id = "transport_radius"
+name = "Cargo/transport supply - radius"
+category = "cargo_transport"
+classes = ["transport"]
+summary = "Cargo/transport supply by radius (hi-lo-hi): climb at max continuous, long-range cruise to the delivery point, land, unload and load, take off, climb, long-range cruise back, 30 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-16", quote = "FIGURE B-16. Cargo/tran", pdf_page = 100 } ]
+notes = ["No fuel or distance credit for landing, unloading and loading; a second warm-up and takeoff is flown from the delivery point."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "ground", name = "Land", note = "No credit." },
+  { id = "f", kind = "ground", name = "Load and unload cargo or passengers", note = "No fuel, time or distance." },
+  { id = "g", kind = "warmup_takeoff", name = "Second warm-up and takeoff", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s" }, note = "Same allowance as segment a." },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "maximum continuous" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "30 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "tanker_navy_rendezvous"
+name = "Navy tanker - rendezvous refuel mission"
+category = "tanker"
+classes = ["transport"]
+summary = "Navy tanker, rendezvous refuel: climb at intermediate, long-range cruise, 1 h loiter at maximum endurance, descend to 5,000 ft for hookup and transfer, climb and long-range cruise back, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-30", quote = "FIGURE B-30. Navy tanke", pdf_page = 114 } ]
+notes = ["Refuel speed and time depend on the receiver."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to climb speed", values = { ground_idle_time = "20 min", takeoff_thrust_time = "30 s", thrust = "takeoff (maximum, afterburner if required)" }, note = "No distance credit. Add a climb-out segment (para 4.2.1 option b1)." },
+  { id = "b", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "c", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "d", kind = "descent", name = "Descent", values = { end = "maximum endurance altitude" }, note = "No time, distance or fuel credit." },
+  { id = "e", kind = "loiter", name = "Loiter", values = { time = "1 h", speed = "maximum endurance", altitude = "maximum endurance altitude" } },
+  { id = "f", kind = "descent", name = "Descent", values = { end = "5000 ft" }, note = "No time, distance or fuel credit." },
+  { id = "g", kind = "refuel", name = "Hookup and transfer fuel", values = { altitude = "5000 ft" }, note = "Speed and time depend on the receiver." },
+  { id = "h", kind = "climb", name = "Climb", values = { schedule = "minimum time", end = "optimum cruise", thrust = "intermediate" }, note = "Climb schedule ends at the cruise speed/altitude." },
+  { id = "i", kind = "cruise", name = "Cruise", values = { speed = "long range cruise", altitude = "optimum cruise" } },
+  { id = "j", kind = "descent", name = "Descent", values = { end = "landing" }, note = "No time, distance or fuel credit." },
+  { id = "k", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]
+
+[[profile]]
+id = "trainer_basic_task_familiarization"
+name = "Basic trainer - task familiarization"
+category = "trainer"
+classes = ["trainer"]
+summary = "Basic trainer, task familiarization: one VFR pattern, climb to 5,000 ft, 45 nmi cruise, descend and four VFR patterns, climb to 22,000 ft, 10 min maneuver at 18,500 ft and 10 min at 10,500 ft at maximum-range cruise speed + 20 KCAS, 45 nmi cruise at 6,000 ft, descend and two patterns, 20 min + 5% reserves."
+basis = "spec"
+source = [ { doc = "mil-std-3013", para = "Appendix B, Figure B-32", quote = "FIGURE B-32. Basic trai", pdf_page = 116 } ]
+notes = ["Pattern: fuel for 13 nmi at 1,000 ft at pattern speed plus acceleration and climb from sea level at max thrust.", "Takeoff is 20 min ground idle plus acceleration to pattern speed."]
+segments = [
+  { id = "a", kind = "warmup_takeoff", name = "Warm-up, takeoff and acceleration to pattern speed", values = { ground_idle_time = "20 min" } },
+  { id = "b", kind = "pattern", name = "One VFR pattern", values = { patterns = 1, pattern_distance = "13 nmi", pattern_altitude = "1000 ft" } },
+  { id = "c", kind = "climb", name = "Climb 1,000 to 5,000 ft", values = { schedule = "minimum time", end = "5000 ft", thrust = "intermediate" } },
+  { id = "d", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "5000 ft", distance = "45 nmi" } },
+  { id = "e", kind = "descent", name = "Descent to 1,000 ft", note = "No credit." },
+  { id = "f", kind = "pattern", name = "Four VFR patterns", values = { patterns = 4, pattern_distance = "13 nmi", pattern_altitude = "1000 ft" } },
+  { id = "g", kind = "climb", name = "Climb 1,000 to 22,000 ft", values = { schedule = "minimum time", end = "22000 ft", thrust = "intermediate" } },
+  { id = "h", kind = "maneuver", name = "Maneuver block 1", values = { time = "10 min", speed = "maximum range cruise + 20 kcas", altitude = "18500 ft" } },
+  { id = "i", kind = "maneuver", name = "Maneuver block 2", values = { time = "10 min", speed = "maximum range cruise + 20 kcas", altitude = "10500 ft" } },
+  { id = "j", kind = "cruise", name = "Cruise", values = { speed = "maximum range", altitude = "6000 ft", distance = "45 nmi" } },
+  { id = "k", kind = "descent", name = "Descent to 1,000 ft", note = "No credit." },
+  { id = "l", kind = "pattern", name = "Two VFR patterns", values = { patterns = 2, pattern_distance = "13 nmi", pattern_altitude = "1000 ft" } },
+  { id = "m", kind = "reserves", name = "Landing reserves", values = { time = "20 min", initial_fuel_fraction = "5 %", speed = "maximum endurance", altitude = "0 ft" }, note = "No credit." },
+]

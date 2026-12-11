@@ -30,6 +30,7 @@ import numpy as np
 import openmdao.api as om
 
 from . import physics as ph
+from . import progress
 from .project import OBJECTIVES, input_name, parameters, with_params
 
 
@@ -116,6 +117,8 @@ class ConstraintComp(_ParamComp):
         aero = ph.effective_aero(p)
         ws = inputs["ws"][0]
         loading = inputs["loading"][0]
+        if not np.iscomplexobj(ws):
+            progress.note(ws=float(ws), loading=float(loading))
         req, gl = [], []
         aux = {}
         for i in self._thrust:
@@ -211,6 +214,8 @@ class ObjectiveComp(om.ExplicitComponent):
     def compute(self, inputs, outputs):
         w, r = self.options["weights"], self.options["refs"]
         outputs["objective"] = sum(w[k] * inputs[k][0] / r[k] for k in w)
+        if not np.iscomplexobj(outputs["objective"]):
+            progress.tick(float(outputs["objective"][0]))
 
     def compute_partials(self, inputs, J):
         w, r = self.options["weights"], self.options["refs"]

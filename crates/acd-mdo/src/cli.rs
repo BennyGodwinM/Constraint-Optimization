@@ -53,18 +53,29 @@ pub struct EngineArgs {
 }
 
 pub fn run_engine(a: EngineArgs) -> Result<(), String> {
-    let v = doctor(&EngineConfig { python: a.python, engine: a.engine }).map_err(|e| e.to_string())?;
-    println!("{}", serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?);
+    let v = doctor(&EngineConfig {
+        python: a.python,
+        engine: a.engine,
+    })
+    .map_err(|e| e.to_string())?;
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
+    );
     Ok(())
 }
 
 pub fn run_mdo(a: MdoArgs) -> Result<(), String> {
-    let text = fs::read_to_string(&a.project).map_err(|e| format!("cannot read {}: {e}", a.project.display()))?;
+    let text = fs::read_to_string(&a.project)
+        .map_err(|e| format!("cannot read {}: {e}", a.project.display()))?;
     let p = Project::from_toml(&text).map_err(|e| e.to_string())?;
     let mut opts = options_from_toml(&text).map_err(|e| e.to_string())?;
     for kv in &a.set {
-        let (k, v) = kv.split_once('=').ok_or_else(|| format!("--set expects KEY=VALUE, got '{kv}'"))?;
-        let val = serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
+        let (k, v) = kv
+            .split_once('=')
+            .ok_or_else(|| format!("--set expects KEY=VALUE, got '{kv}'"))?;
+        let val =
+            serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
         opts[k.trim()] = val;
     }
     let units = a.units.map(|u| match u {
@@ -75,16 +86,26 @@ pub fn run_mdo(a: MdoArgs) -> Result<(), String> {
     let reference = solve(&p);
     if a.dump_request {
         let req = crate::request(&p, opts, Some(&reference), a.out.as_deref(), units);
-        println!("{}", serde_json::to_string_pretty(&req).map_err(|e| e.to_string())?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&req).map_err(|e| e.to_string())?
+        );
         return Ok(());
     }
     if let Some(dir) = &a.out {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let cfg = EngineConfig { python: a.python, engine: a.engine };
-    let r = run(&p, opts, Some(&reference), a.out.as_deref(), units, &cfg).map_err(|e| e.to_string())?;
+    let cfg = EngineConfig {
+        python: a.python,
+        engine: a.engine,
+    };
+    let r = run(&p, opts, Some(&reference), a.out.as_deref(), units, &cfg)
+        .map_err(|e| e.to_string())?;
     if a.json {
-        println!("{}", serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?
+        );
     } else {
         println!("{}", r["summary_text"].as_str().unwrap_or(""));
         if let (Some(dir), Some(files)) = (&a.out, r["written"].as_array()) {

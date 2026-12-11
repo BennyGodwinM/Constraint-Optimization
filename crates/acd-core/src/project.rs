@@ -39,11 +39,17 @@ pub struct Project {
     #[serde(default)]
     pub method: crate::methods::Method,
     pub aero: Aero,
+    /// Optional component drag buildup; when present its CD0 and K1 replace `aero.cd0` and `aero.k1`.
+    #[serde(default)]
+    pub aero_buildup: Option<crate::aero_buildup::AeroBuildupSpec>,
     pub propulsion: Propulsion,
     pub masses: Masses,
     /// Weight model; default `simple` keeps the original closure.
     #[serde(default)]
     pub weight_model: WeightModel,
+    /// The `[mdo]` section as written (read by the Python engine); kept so it survives a round trip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mdo: Option<toml::Value>,
     /// Configuration layout (airframe arrangement and lift system); default conventional.
     #[serde(default)]
     pub layout: Layout,
@@ -74,12 +80,31 @@ pub struct Resolved {
 }
 
 impl Project {
+    /// The user's polar, with `cd0` and `k1` taken from the drag buildup when one is given.
+    pub fn effective_aero(&self) -> Aero {
+        let mut a = self.aero.clone();
+        if let Some(b) = &self.aero_buildup {
+            let p = b.polar();
+            a.cd0 = p.cd0;
+            a.k1 = p.k1;
+        }
+        a
+    }
+
     /// Apply the layout to the aero model and constraint list.
     pub fn resolve(&self) -> Resolved {
         let layout = self.layout.resolve(&self.propulsion);
         let mut constraints: Vec<Constraint> = self.constraints.iter().filter(|c| c.enabled).cloned().collect();
         constraints.extend(layout.extra_constraints.iter().cloned());
-        Resolved { aero: layout.apply_aero(&self.aero), constraints, layout }
+        Resolved { aero: layout.apply_aero(&self.effective_aero()), constraints, layout }
+    }
+
+    /// Cost inputs from `[mdo.cost]` (defaults when absent).
+    pub fn cost_inputs(&self) -> Result<crate::cost::CostInputs, ProjectError> {
+        match self.mdo.as_ref().and_then(|m| m.get("cost")) {
+            Some(v) => v.clone().try_into().map_err(|e| ProjectError::Invalid(format!("[mdo.cost]: {e}"))),
+            None => Ok(Default::default()),
+        }
     }
 
     pub fn from_toml(text: &str) -> Result<Project, ProjectError> {
@@ -87,7 +112,7 @@ impl Project {
         if let Ok(toml::Value::Table(t)) = toml::from_str::<toml::Value>(text) {
             const KNOWN: &[&str] = &[
                 "name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model",
-                "layout", "mission", "constraints", "sweep", "mdo", "tools", "component_weights",
+                "layout", "mission", "constraints", "sweep", "mdo", "tools", "component_weights", "aero_buildup",
             ];
             if let Some(k) = t.keys().find(|k| !KNOWN.contains(&k.as_str())) {
                 return Err(ProjectError::Invalid(format!("unknown top-level key `{k}` (expected one of: {})", KNOWN.join(", "))));
@@ -102,6 +127,7 @@ impl Project {
     }
 
     pub fn validate(&self) -> Result<(), ProjectError> {
+        self.cost_inputs()?;
         let bad = |m: &str| Err(ProjectError::Invalid(m.to_string()));
         if !self.constraints.iter().any(|c| c.enabled) {
             return bad("at least one enabled constraint is required");

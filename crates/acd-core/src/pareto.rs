@@ -9,7 +9,7 @@
 
 use crate::atmosphere::G0;
 use crate::project::Project;
-use crate::sizing::{size, Sized};
+use crate::sizing::size;
 use crate::solve::Solution;
 use crate::units::{Dim, UnitSystem};
 use rayon::prelude::*;
@@ -26,10 +26,12 @@ pub enum Metric {
     WingArea,
     /// Sea-level static thrust (N) or power (W) of the installed engines.
     InstalledPower,
+    /// RDT&E plus flyaway cost per aircraft (USD, Raymer DAPCA IV).
+    Cost,
 }
 
 impl Metric {
-    pub const ALL: [Metric; 5] = [Metric::TakeoffWeight, Metric::EmptyWeight, Metric::FuelWeight, Metric::WingArea, Metric::InstalledPower];
+    pub const ALL: [Metric; 6] = [Metric::TakeoffWeight, Metric::EmptyWeight, Metric::FuelWeight, Metric::WingArea, Metric::InstalledPower, Metric::Cost];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -38,6 +40,7 @@ impl Metric {
             Metric::FuelWeight => "fuel weight",
             Metric::WingArea => "wing area",
             Metric::InstalledPower => "installed thrust/power",
+            Metric::Cost => "cost per aircraft",
         }
     }
 
@@ -49,19 +52,8 @@ impl Metric {
             "wf" | "fuel" | "fuel_weight" => Some(Metric::FuelWeight),
             "s" | "area" | "wing_area" => Some(Metric::WingArea),
             "thrust" | "power" | "installed" | "installed_power" | "t" | "p" => Some(Metric::InstalledPower),
+            "cost" | "usd" | "price" => Some(Metric::Cost),
             _ => None,
-        }
-    }
-
-    /// Value of this metric (SI: kg, m2, N or W) for a sized candidate.
-    pub fn value(self, sized: &Sized, ws: f64, loading: f64) -> f64 {
-        let w_n = sized.w0 * G0;
-        match self {
-            Metric::TakeoffWeight => sized.w0,
-            Metric::EmptyWeight => sized.empty,
-            Metric::FuelWeight => sized.fuel,
-            Metric::WingArea => w_n / ws,
-            Metric::InstalledPower => loading * w_n,
         }
     }
 
@@ -75,6 +67,7 @@ impl Metric {
                 UnitSystem::Imperial => (si / 745.699_872, "hp"),
             },
             Metric::InstalledPower => u.show(Dim::Force, si),
+            Metric::Cost => (si / 1.0e6, "M USD"),
         }
     }
 }
@@ -90,6 +83,8 @@ pub struct Candidate {
     pub fuel: f64,
     pub wing_area: f64,
     pub installed: f64,
+    /// Cost per aircraft (USD, DAPCA IV).
+    pub cost: f64,
     /// True when `loading` equals the constraint boundary at this `ws`.
     pub on_boundary: bool,
 }
@@ -102,6 +97,7 @@ impl Candidate {
             Metric::FuelWeight => self.fuel,
             Metric::WingArea => self.wing_area,
             Metric::InstalledPower => self.installed,
+            Metric::Cost => self.cost,
         }
     }
 }
@@ -137,10 +133,15 @@ pub struct WeightedPoint {
 /// All feasible candidates: grid cells above the boundary plus the boundary itself.
 pub fn candidates(p: &Project, s: &Solution) -> Vec<Candidate> {
     let nws = s.surface.ws.len();
+    let cost_in = p.cost_inputs().unwrap_or_default();
+    let vmax = crate::cost::max_speed_kmh(&p.constraints);
+    let mmax = crate::cost::max_mach(&p.constraints);
+    let propeller = p.propulsion.is_propeller();
+    let aero = p.effective_aero();
     let eval = |ws: f64, l: f64, on_boundary: bool| -> Option<Candidate> {
-        let z = size(&p.masses, &p.mission, &p.aero, ws, l)?;
+        let z = size(&p.masses, &p.mission, &aero, ws, l)?;
         let w_n = z.w0 * G0;
-        Some(Candidate { ws, loading: l, w0: z.w0, empty: z.empty, fuel: z.fuel, wing_area: w_n / ws, installed: l * w_n, on_boundary })
+        Some(Candidate { ws, loading: l, w0: z.w0, empty: z.empty, fuel: z.fuel, wing_area: w_n / ws, installed: l * w_n, cost: crate::cost::estimate(&cost_in, z.empty, vmax, mmax, l * w_n, propeller).per_aircraft, on_boundary })
     };
     let mut out: Vec<Candidate> = s.curve.par_iter().filter_map(|c| eval(c.ws, c.required?, true)).collect();
     let cells: Vec<Candidate> = s
@@ -306,7 +307,7 @@ mod tests {
     use super::*;
 
     fn cand(w0: f64, fuel: f64) -> Candidate {
-        Candidate { ws: w0, loading: fuel, w0, empty: 0.0, fuel, wing_area: 1.0, installed: 1.0, on_boundary: false }
+        Candidate { ws: w0, loading: fuel, w0, empty: 0.0, fuel, wing_area: 1.0, installed: 1.0, cost: 1.0, on_boundary: false }
     }
 
     #[test]
