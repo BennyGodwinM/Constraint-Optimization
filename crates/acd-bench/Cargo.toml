@@ -1,0 +1,23 @@
+[package]
+name = "acd-bench"
+description = "Criterion benchmarks and thread-scaling report for acd-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+acd-core = { path = "../acd-core" }
+rayon.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+criterion = { version = "0.5", default-features = false }
+
+[[bench]]
+name = "solve"
+harness = false
+
+[[bin]]
+name = "scaling"
+path = "src/main.rs"
