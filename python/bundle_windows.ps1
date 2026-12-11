@@ -23,6 +23,8 @@ Expand-Archive $zip -DestinationPath $py -Force
 $pth = Get-ChildItem $py -Filter "python*._pth" | Select-Object -First 1
 (Get-Content $pth.FullName) -replace '^#\s*import site', 'import site' | Set-Content $pth.FullName
 Add-Content $pth.FullName "Lib\site-packages"
+# The ._pth file makes the embeddable build ignore PYTHONPATH, so list the engine folder (next to runtime\) here.
+Add-Content $pth.FullName "..\engine"
 
 # Install the requirements with the build machine's pip into the bundled site-packages.
 $site = Join-Path $py "Lib\site-packages"
