@@ -62,7 +62,7 @@ MASS_DEFAULTS = {"fixed_fraction": 0.25, "wing_mass_per_area": 35.0, "engine_spe
 OBJECTIVES = ("takeoff_weight", "empty_weight", "fuel_weight", "wing_area", "installed")
 
 # Non-numeric fields that are never parameters.
-_STRUCTURAL = {"name", "type", "kind", "lapse", "military", "class", "composite", "variable_sweep", "lift_system", "source"}
+_STRUCTURAL = {"name", "type", "kind", "lapse", "military", "class", "composite", "variable_sweep", "lift_system", "source", "configuration"}
 
 
 def _num(where: str, key: str, value, dim: str | None):
@@ -97,6 +97,7 @@ def _fill(where: str, raw: dict, spec: dict, dims: dict) -> dict:
 
 TOP_LEVEL = {"name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model", "layout", "mission", "constraints", "sweep", "mdo"}
 METHODS = ("mattingly", "torenbeek", "loftin")
+STALL_CONFIGS = ("clean", "takeoff", "landing")
 
 
 def _strict(where: str, raw: dict, allowed) -> None:
@@ -352,9 +353,13 @@ def normalise(raw: dict) -> dict:
         t = c.get("type")
         if t not in CONSTRAINT_FIELDS:
             raise ProjectError(f"constraints[{i}].type must be one of {sorted(CONSTRAINT_FIELDS)}")
-        _strict(f"constraints[{i}] ({t})", c, {"type", "name", "beta", "cdr", *CONSTRAINT_FIELDS[t]})
+        _strict(f"constraints[{i}] ({t})", c, {"type", "name", "beta", "cdr", *CONSTRAINT_FIELDS[t], *(("configuration",) if t == "stall" else ())})
         con = {"type": t, "name": str(c.get("name", f"constraint {i}"))}
         con.update(_fill(f"constraints[{i}]", c, CONSTRAINT_FIELDS[t], CONSTRAINT_DIMS))
+        if t == "stall":
+            con["configuration"] = c.get("configuration", "clean")
+            if con["configuration"] not in STALL_CONFIGS:
+                raise ProjectError(f"constraints[{i}].configuration must be one of {list(STALL_CONFIGS)}")
         con["beta"] = _num(f"constraints[{i}]", "beta", c.get("beta", 1.0), None)
         con["cdr"] = _num(f"constraints[{i}]", "cdr", c.get("cdr", 0.0), None)
         if not (0 < con["beta"] <= 1.2):
