@@ -128,7 +128,7 @@ def axis_label(prop: dict) -> str:
 # ---------------------------------------------------------------------------------------
 # Constraints
 
-THRUST_TYPES = ("cruise", "turn", "climb", "specific_excess_power", "takeoff_roll", "hover_floor")
+THRUST_TYPES = ("cruise", "turn", "climb", "specific_excess_power", "takeoff_roll", "climb_gradient", "hover_floor")
 WS_TYPES = ("stall", "landing_roll")
 
 ALPHA_FLOOR = 1e-4
@@ -201,7 +201,23 @@ def _finish(prop, beta, a, m, v, t_w, ev: ConstraintEval, track_lapse: bool = Fa
     return ev
 
 
+def thrust_available_factor(c: dict) -> float:
+    """``Constraint::thrust_available_factor``: part-throttle factor times (n - 1) / n with one engine out."""
+    n = c.get("engines_total")
+    oei = (n - 1) / n if n is not None and n >= 2 else 1.0
+    return c.get("thrust_factor", 1.0) * oei
+
+
 def evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", layout: dict | None = None) -> ConstraintEval:
+    """Evaluate ``c`` (see ``_evaluate``) and apply the constraint's available-thrust factor to loading results."""
+    ev = _evaluate(c, aero, prop, ws, method, layout)
+    f = thrust_available_factor(c)
+    if f != 1.0 and ev.kind == "loading" and not ev.impossible:
+        ev.required = ev.required / f
+    return ev
+
+
+def _evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", layout: dict | None = None) -> ConstraintEval:
     """Evaluate constraint ``c`` at takeoff wing loading ``ws`` (N/m2) under ``method``.
 
     Mirrors ``acd_core::methods::evaluate``: Torenbeek and Loftin override only the takeoff and
@@ -240,6 +256,20 @@ def _mattingly(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
         rho = _atm(c, c["altitude"]).density
         cl_max = aero[{"clean": "cl_max_clean", "takeoff": "cl_max_takeoff", "landing": "cl_max_landing"}[c.get("configuration", "clean")]]
         return ConstraintEval("max_ws", 0.5 * rho * c["speed"] ** 2 * cl_max / beta)
+    if t == "climb_gradient":
+        # FAR 25 style: gradient flown at k Vs of a configuration; T/W independent of W/S (acd-core ClimbGradient).
+        a = _atm(c, c["altitude"])
+        cfg = c.get("configuration", "clean")
+        cl_max = aero[{"clean": "cl_max_clean", "takeoff": "cl_max_takeoff", "landing": "cl_max_landing"}[cfg]]
+        extra = aero["delta_cd0_takeoff"] if cfg == "takeoff" else 0.0
+        k = c["speed_factor"]
+        v = k * np.sqrt(2.0 * w / (a.density * cl_max))
+        cl = cl_max / (k * k)
+        cd = aero["cd0"] + extra + c["cdr"] + aero["k1"] * cl * cl + aero["k2"] * cl
+        ev = ConstraintEval("loading", None)
+        ev.detail.update(speed=v, mach=v / a.sound_speed)
+        _finish(prop, beta, a, v / a.sound_speed, v, c["gradient"] + cd / cl, ev)
+        return ev
     if t == "landing_roll":
         rho = _atm(c, c["altitude"]).density
         if c.get("model", "simple") == "mattingly":
@@ -342,10 +372,13 @@ def _obstacle_distance(g: dict, tw):
     sin_th = g["alpha_c"] / g["beta"] * tw - q * g["cd_climb"] / w
     if _re(sin_th) <= 0.0 or _re(sin_th) >= 1.0:
         return None
-    n = TRANSITION_CL_FRACTION * g["k"] ** 2
+    # Transition flown at no less than 1.15 Vs (mirrors acd-core MIN_TRANSITION_SPEED_FACTOR)
+    k_tr = max(g["k"], 1.15)
+    v_tr = v_to * k_tr / g["k"]
+    n = TRANSITION_CL_FRACTION * k_tr**2
     if _re(n) <= 1.0:
         return None
-    r = v_to * v_to / (G0 * (n - 1.0))
+    r = v_tr * v_tr / (G0 * (n - 1.0))
     th = np.arcsin(sin_th)
     h_tr = r * (1.0 - np.cos(th))
     if _re(g["h_obs"]) > _re(h_tr):
@@ -570,9 +603,16 @@ def _nicolai(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
 def effective_aero(p: dict) -> dict:
     """``ResolvedLayout::apply_aero``: the user's polar with the layout deltas applied."""
     a, d = p["aero"], p["layout"]
+    cd0, k1 = a["cd0"], a["k1"]
+    if p.get("aero_buildup"):
+        from . import aero_buildup as ab
+
+        b = p["aero_buildup"]
+        cd0 = ab.parasite(b, 1.0, b["mach"], b["altitude"])["cd0"]
+        k1 = ab.k1(b["aspect_ratio"], b["le_sweep_deg"])
     out = {
-        "cd0": a["cd0"] * d["cd0_factor"] + d["delta_cd0"],
-        "k1": a["k1"] * d["k1_factor"],
+        "cd0": cd0 * d["cd0_factor"] + d["delta_cd0"],
+        "k1": k1 * d["k1_factor"],
         "k2": a["k2"],
         "cl_max_clean": a["cl_max_clean"] * d["cl_max_clean_factor"],
         "cl_max_takeoff": a["cl_max_takeoff"] * d["cl_max_takeoff_factor"],

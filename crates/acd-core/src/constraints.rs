@@ -82,6 +82,18 @@ pub enum ConstraintKind {
         n: f64,
         ps: Speed,
     },
+    /// Climb gradient flown at a multiple of the stall speed of a configuration, as the FAR 25
+    /// climb requirements are written (FAR 25.111, 25.119, 25.121). `T/W = (beta/alpha)(gamma + CD/CL)`
+    /// at `CL = CLmax / k^2`, so the thrust loading does not depend on wing loading. Use
+    /// `engines_total` for the one-engine-inoperative cases and `cdr` for landing gear.
+    ClimbGradient {
+        altitude: Length,
+        /// Required gradient (rise over run, e.g. 0.024 for 2.4 percent).
+        gradient: f64,
+        /// Speed as a multiple of the stall speed of `configuration` (1.2 second segment, 1.3 landing climb).
+        speed_factor: f64,
+        configuration: StallConfig,
+    },
     /// Takeoff ground roll.
     TakeoffRoll {
         altitude: Length,
@@ -183,9 +195,21 @@ pub struct Constraint {
     /// pressure altitude: p from ISA at that altitude, T = T_ISA + delta_isa, rho = p/(R T).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub delta_isa: f64,
+    /// Fraction of the available thrust (or power) this condition may use, for example 0.9 for a
+    /// part-throttle setting. Default 1.0 (the propulsion model's full setting). Scales the required loading by 1/factor.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub thrust_factor: f64,
+    /// Engine count for one-engine-inoperative conditions: the surviving engines give `(n - 1) / n`
+    /// of the thrust. `None` (default) means all engines operate. Needs `n >= 2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engines_total: Option<u32>,
     /// Disabled constraints are kept in the project but ignored by `Project::resolve` and the solver.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub enabled: bool,
+}
+
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
 }
 
 fn yes() -> bool {
@@ -229,6 +253,15 @@ pub fn thrust_to_weight_inst(
 }
 
 impl Constraint {
+    /// Combined thrust multiplier: `thrust_factor` times `(n - 1) / n` when one of `n` engines is out.
+    pub fn thrust_available_factor(&self) -> f64 {
+        let oei = match self.engines_total {
+            Some(n) if n >= 2 => (n - 1) as f64 / n as f64,
+            _ => 1.0,
+        };
+        self.thrust_factor * oei
+    }
+
     /// True for constraints that cap wing loading (stall, landing roll) rather than set a thrust loading.
     pub fn is_wing_loading_limit(&self) -> bool {
         matches!(self.kind, ConstraintKind::Stall { .. } | ConstraintKind::LandingRoll { .. })
@@ -258,6 +291,19 @@ impl Constraint {
             ConstraintKind::SpecificExcessPower { altitude, mach, speed, n, ps } => {
                 let (m, v) = mach_speed(&self.atmosphere(altitude.0), *mach, *speed);
                 (altitude.0, m, v, *n, ps.0, aero.cl_max_clean)
+            }
+            ConstraintKind::ClimbGradient { altitude, gradient, speed_factor, configuration } => {
+                let a = self.atmosphere(altitude.0);
+                let (cl_max, extra) = match configuration {
+                    StallConfig::Clean => (aero.cl_max_clean, 0.0),
+                    StallConfig::Takeoff => (aero.cl_max_takeoff, aero.delta_cd0_takeoff),
+                    StallConfig::Landing => (aero.cl_max_landing, 0.0),
+                };
+                let k = *speed_factor;
+                let v = k * (2.0 * w / (a.density * cl_max)).sqrt();
+                let cl = cl_max / (k * k);
+                let cd = aero.cd0 + extra + self.cdr + aero.k1 * cl * cl + aero.k2 * cl;
+                return finish(prop, self.beta, &a, v / a.sound_speed, v, gradient + cd / cl);
             }
             ConstraintKind::Stall { altitude, speed, configuration } => {
                 let rho = self.atmosphere(altitude.0).density;
@@ -440,6 +486,8 @@ impl MattinglyLanding {
     }
 }
 
+const MIN_TRANSITION_SPEED_FACTOR: f64 = 1.15;
+
 /// Takeoff with obstacle clearance, Mattingly Case 6 with Eqs. (2.26) to (2.30).
 struct TakeoffGeometry {
     rho: f64,
@@ -480,11 +528,15 @@ impl TakeoffGeometry {
         if sin_th <= 0.0 || sin_th >= 1.0 {
             return None;
         }
-        let n = TRANSITION_CL_FRACTION * self.k * self.k;
+        // The transition is flown at no less than 1.15 Vs (a liftoff speed of 1.10 Vs, as MIL-STD-3013
+        // defines it, would otherwise give a load factor below 1 at 0.8 CLmax and no possible pull-up).
+        let k_tr = self.k.max(MIN_TRANSITION_SPEED_FACTOR);
+        let v_tr = v_to * k_tr / self.k;
+        let n = TRANSITION_CL_FRACTION * k_tr * k_tr;
         if n <= 1.0 {
             return None;
         }
-        let r = v_to * v_to / (G0 * (n - 1.0));
+        let r = v_tr * v_tr / (G0 * (n - 1.0));
         let th = sin_th.asin();
         let h_tr = r * (1.0 - th.cos()); // Eq. (2.29)
         let s_air = if self.h_obs > h_tr {
@@ -584,6 +636,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         }
     }
 
@@ -608,6 +662,38 @@ mod tests {
         }
     }
 
+    /// FAR 25 style gradient: T/W = (beta/alpha)(gamma + CD/CL) at CL = CLmax/k^2, independent of W/S;
+    /// with one of two engines out the loading needed from the installed thrust doubles in the
+    /// `thrust_available_factor` sense (checked by the caller), here only the raw value is hand-checked.
+    #[test]
+    fn climb_gradient_matches_hand_calculation() {
+        let a = aero();
+        let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
+        let c = Constraint {
+            name: "second segment".into(),
+            kind: ConstraintKind::ClimbGradient { altitude: Qty(0.0), gradient: 0.024, speed_factor: 1.2, configuration: StallConfig::Takeoff },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+            thrust_factor: 1.0,
+            engines_total: Some(2),
+        };
+        let cl = a.cl_max_takeoff / 1.44;
+        let cd = a.cd0 + a.delta_cd0_takeoff + a.k1 * cl * cl;
+        let mut last = None;
+        for ws in [2000.0, 4000.0, 6000.0] {
+            let v = 1.2 * (2.0 * ws / (isa(0.0).density * a.cl_max_takeoff)).sqrt();
+            let alpha = p.alpha(0.0, v / isa(0.0).sound_speed);
+            let expect = (0.024 + cd / cl) / alpha;
+            let Limit::Loading(t) = c.evaluate(&a, &p, ws) else { panic!() };
+            assert!((t - expect).abs() / expect < 1e-9);
+            last = Some(t);
+        }
+        assert!(last.unwrap() > 0.024);
+        assert!((c.thrust_available_factor() - 0.5).abs() < 1e-12);
+    }
+
     #[test]
     fn stall_limit_scales_with_speed_squared() {
         let a = aero();
@@ -619,6 +705,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Limit::MaxWingLoading(a1) = mk(50.0).evaluate(&a, &p, 1.0) else { panic!() };
         let Limit::MaxWingLoading(a2) = mk(100.0).evaluate(&a, &p, 1.0) else { panic!() };
@@ -637,6 +725,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Limit::Loading(short) = mk(300.0).evaluate(&a, &p, 4000.0) else { panic!() };
         let Limit::Loading(long) = mk(600.0).evaluate(&a, &p, 4000.0) else { panic!() };
@@ -657,6 +747,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Limit::Loading(t_sl) = c.evaluate(&a, &p, ws) else { panic!() };
         let atm = isa(0.0);
@@ -688,6 +780,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let w = |cfg| match mk(cfg).evaluate(&a, &p, 1.0) {
             Limit::MaxWingLoading(w) => w,
@@ -724,6 +818,8 @@ mod tests {
             cdr: 0.05 * 2.0 / 1.44,
             delta_isa: aaf_delta_isa(),
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         }
     }
 
@@ -774,6 +870,8 @@ mod tests {
             cdr: 0.18 * 0.8 * 2.0 / 1.15f64.powi(2), // cancels -mu_B CL as the book assumes
             delta_isa: aaf_delta_isa(),
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         };
         let Limit::MaxWingLoading(w) = mk(0.5348).evaluate(&a, &p, 1.0) else { panic!() };
         assert!((w / LBF_FT2 - 70.6).abs() < 0.5, "with chute {}", w / LBF_FT2);
@@ -799,6 +897,8 @@ mod tests {
             cdr: 0.0,
             delta_isa: 0.0,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         }
     }
 
@@ -854,6 +954,8 @@ mod tests {
             cdr: 0.0,
             delta_isa,
             enabled: true,
+            thrust_factor: 1.0,
+            engines_total: None,
         }
     }
 
@@ -945,5 +1047,26 @@ mod tests {
         // an obstacle that cannot be cleared in a very short field is reported impossible
         let c = mk_takeoff(0.0, 200.0, Some(15.24));
         assert_eq!(c.evaluate(&a, &p, 3500.0), Limit::Impossible);
+    }
+}
+
+#[cfg(test)]
+mod thrust_factor_tests {
+    use super::*;
+
+    #[test]
+    fn one_engine_out_doubles_requirement_for_twin() {
+        let base = crate::project::Project::from_toml(include_str!("../../../examples/fighter.toml")).unwrap();
+        let mut c = base.constraints[3].clone();
+        let aero = base.aero.clone();
+        let l0 = crate::methods::evaluate(crate::methods::Method::Mattingly, &c, &aero, &base.propulsion, 3000.0);
+        c.engines_total = Some(2);
+        let l1 = crate::methods::evaluate(crate::methods::Method::Mattingly, &c, &aero, &base.propulsion, 3000.0);
+        if let (Limit::Loading(a), Limit::Loading(b)) = (l0, l1) {
+            assert!((b / a - 2.0).abs() < 1e-12);
+        } else {
+            panic!("expected loadings");
+        }
+        assert!((c.thrust_available_factor() - 0.5).abs() < 1e-12);
     }
 }

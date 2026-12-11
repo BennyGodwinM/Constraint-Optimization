@@ -154,3 +154,15 @@ pub struct ClassSet {
     #[serde(default)]
     pub requirement: Vec<Requirement>,
 }
+
+/// A typical value quoted from a reference book (never a specification requirement).
+#[derive(Clone, Debug, Deserialize)]
+pub struct Typical {
+    pub id: String,
+    pub class: String,
+    pub category: String,
+    pub title: String,
+    pub values: BTreeMap<String, Param>,
+    pub basis: Basis,
+    pub source: Vec<Citation>,
+}

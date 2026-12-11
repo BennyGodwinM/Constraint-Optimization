@@ -33,7 +33,11 @@ def rust(example: Path, method: str | None, tmp: Path) -> dict:
     acd = ROOT / "target" / "release" / f"acd{EXE}"
     mdo = ROOT / "target" / "release" / f"acd-mdo{EXE}"
     out = tmp / "out"
-    subprocess.run([str(acd), "run", str(src), "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+    run = subprocess.run([str(acd), "run", str(src), "--out", str(out)], capture_output=True, text=True)
+    if run.returncode != 0:
+        if "no feasible design point" in run.stderr:
+            return {}  # the CLI reports infeasible projects as an error and writes no solution
+        raise subprocess.CalledProcessError(run.returncode, run.args, run.stdout, run.stderr)
     sol = json.loads((out / "solution.json").read_text())
     req = json.loads(subprocess.run([str(mdo), "run", str(src), "--dump-request"], check=True, capture_output=True, text=True).stdout)
     d = sol["design"]
@@ -70,6 +74,9 @@ def main() -> int:
     for example, method in cases:
         with tempfile.TemporaryDirectory() as t:
             g = rust(example, method, Path(t))
+        if not g:
+            print(f"skipped {example.stem} {method or ''} (infeasible in the Rust engine)")
+            continue
         name = example.stem + (f"__{method}" if method else "")
         (out / f"{name}.json").write_text(json.dumps(g, indent=1) + "\n", encoding="utf-8", newline="\n")
         print(f"wrote {name}")

@@ -313,6 +313,30 @@ pub const TOPICS: &[Topic] = &[
         ..E
     },
     Topic {
+        key: "constraint.climb_gradient",
+        title: "Climb gradient constraint (FAR 25)",
+        summary: "Thrust needed to climb at a required gradient, flown at a multiple of the stall speed of a flap configuration, as the FAR 25 climb rules are written.",
+        equation: "T/W = (beta/alpha) (gamma + CD/CL),  CL = CLmax / k^2\none engine out: multiply by N/(N-1)",
+        symbols: &[("gamma", "required gradient (0.024 = 2.4 percent)"), ("k", "speed over stall speed (1.2 second segment, 1.3 landing climb)"), ("N", "engines installed")],
+        effect: "Because speed follows the stall speed, the required thrust loading does not depend on wing loading: it draws as a horizontal line. More flap lift (CLmax) lowers it; landing gear drag (CDR) raises it. Set the engine count in the constraint's engines_total for one-engine-inoperative cases.",
+        pitfalls: "Ground effect is ignored. The gradient limit values depend on the number of engines (FAR 25.121 second segment: 2.4, 2.7, 3.0 percent for 2, 3, 4 engines).",
+        source: "Roskam, Airplane Design Part I, Sec. 3.4.6 and Eq. 3.31; Raymer 6th ed., Eq. 5.27.",
+        related: &["constraint.climb", "constraint.master_equation"],
+        ..E
+    },
+    Topic {
+        key: "constraint.requirements",
+        title: "MIL-STD-3013 definitions",
+        summary: "Replaces your takeoff, landing, ceiling, maximum-speed and turn cases by the military specification's definitions of those cases.",
+        equation: "takeoff: total distance over a 50 ft obstacle, liftoff at 1.10 Vs\nceilings: rate of climb 100 / 300 / 500 ft/min\nmax speed: Ps = 500 ft/min margin",
+        symbols: &[("Vs", "stall speed")],
+        effect: "Your distances, altitudes and Mach numbers are kept; the definition behind each number changes, so the case is usually harder than a plain ground roll. Cases the class has no requirement for are left alone.",
+        pitfalls: "A takeoff distance written for a plain ground roll can become infeasible over a 50 ft obstacle. The editor then says what distance first works. The set is the class's, e.g. fighter, trainer, transport.",
+        source: "MIL-STD-3013 (2003), definitions of the cases; see the requirements library for paragraph citations.",
+        related: &["constraint.takeoff_roll", "constraint.landing_roll", "constraint.specific_excess_power"],
+        ..E
+    },
+    Topic {
         key: "constraint.takeoff_roll",
         title: "Takeoff roll constraint",
         summary: "Thrust needed to leave the ground within a given ground distance.",
@@ -814,6 +838,23 @@ pub const TOPICS: &[Topic] = &[
         ..E
     },
     // ---- Weight models ---------------------------------------------------------------
+    Topic {
+        key: "buildup.components",
+        title: "Component weight buildup",
+        summary: "An optional Class II breakdown of empty weight into structure, propulsion, systems and equipment lines from a published method.",
+        equation: "W_empty = sum of component weights (lb), e.g. Raymer GA: Eqs. 15.46 to 15.59",
+        symbols: &[
+            ("method", "raymer_ga, raymer_transport, raymer_fighter, roskam_part5, torenbeek, nicolai or nicolai_light_utility"),
+            ("from_sizing", "when true, gross weight, wing area and thrust or power are taken from the solved design point"),
+            ("inputs", "the method's own geometry and system inputs, in the books' units (lb, ft2, ft; Torenbeek in N and m2)"),
+        ],
+        typical: "Add a [component_weights] section with method, from_sizing = true and a [component_weights.inputs] table. See examples/component_weights_gaa.toml.",
+        effect: "The table groups lines by structure, propulsion, systems and equipment with subtotals and percent of the buildup total, and compares the total with the sized empty weight. It is reported only: it does not change the sizing.",
+        pitfalls: "Each method is calibrated for its own aircraft class. A large gap to the sized empty weight usually means the simple-model masses or the geometry inputs need calibrating. Inputs the method requires and from_sizing does not supply must be given by hand; unknown input names are rejected.",
+        source: "acd-core component_weights module; equations from Raymer, Roskam Part V, Torenbeek and Nicolai as cited on each line.",
+        related: &["buildup.reading", "weights.raymer", "weights.roskam"],
+        ..E
+    },
     Topic {
         key: "weights.simple",
         title: "Simple weight model",
