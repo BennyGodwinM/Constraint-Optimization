@@ -9,6 +9,13 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Fixed
+- OpenMDAO `cost` objective: the jet engine cost coefficient is 3112 as printed in Raymer Eq. 18.8 (p. 697), not 1548; Python now agrees with the Rust cost model (#20).
+- Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
+  a stray empty `scipy` wheel or `__pycache__` folders (#75).
+- The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
+### Changed
+- CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
 ### Added
 - Climb-gradient constraint (`type = "climb_gradient"`) for the FAR 25 climb rules (second segment, approach climb, landing climb): gradient flown at a multiple of the configuration's stall speed, with `engines_total` for one-engine-out cases. Editor form, help topic and Python parity included; the tactical airlifter example carries the three FAR 25 cases (Roskam Part I Sec. 3.4.6).
 

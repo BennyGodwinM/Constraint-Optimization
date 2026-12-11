@@ -903,7 +903,10 @@ def _max_speed_ms(p: dict) -> float:
 
 
 def program_cost(p: dict, w0, empty, installed, max_mach=None) -> dict:
-    """RDT&E plus flyaway cost of the whole run, and per aircraft (USD, 2012 unless escalated)."""
+    """RDT&E plus flyaway cost of the whole run, and per aircraft (USD, 2012 unless escalated).
+
+    Raymer 6th ed. Eqs. 18.3 to 18.9, pp. 696-697; engine CER Eq. 18.8 (fps form, coefficient 3112, checked on the page image).
+    """
     k = {**COST_DEFAULTS, **(p.get("cost") or {})}
     rates = {**COST_DEFAULTS["wrap_rates"], **k["wrap_rates"]}
     we = empty * _LB
@@ -929,7 +932,7 @@ def program_cost(p: dict, w0, empty, installed, max_mach=None) -> dict:
     else:
         t_lbf = installed / ne / _LBF
         m = max_mach if max_mach is not None else 0.9
-        eng = 1548.0 * (0.043 * t_lbf + 243.25 * m + 0.969 * k["turbine_inlet_k"] * 1.8 - 2228.0)
+        eng = 3112.0 * (0.043 * t_lbf + 243.25 * m + 0.969 * k["turbine_inlet_k"] * 1.8 - 2228.0)
     total = labour + dev_support + flt_test + materials + (eng + k["avionics_cost"]) * ne * q
     total = total * k["escalation"]
     return {"program": total, "unit": total / q, "hours": hours, "engine_unit": eng}
