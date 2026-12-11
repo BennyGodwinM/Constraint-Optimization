@@ -68,3 +68,8 @@ range_m, takeoff_m, landing_m }` (`Params::parse` accepts strings such as `"1500
 `template_toml(class)` and `to_toml(class, &Params)`.
 `range` scales all cruise legs so they sum to the requested range; `takeoff` and `landing`
 replace every takeoff-roll and landing-roll distance.
+
+## Sourced military rules
+
+The sourced MIL-STD-3013 rules, mission profiles and per-class requirement sets are in
+`data/requirements/` (crate `acd-requirements`); see [military-requirements.md](military-requirements.md).

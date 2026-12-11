@@ -10,6 +10,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ## [Unreleased]
 
 ### Added
+- Military requirements library (`acd-requirements`, `data/requirements/`): 40+ sourced rules from MIL-STD-3013 and JSSG-2001B (takeoff, landing, climb, ceilings, maneuver, reserves, atmospheres, fuels, weights, carrier criteria), 26 Appendix B mission profiles and per-class requirement sets, with page-and-quote citations verified by tests. See `docs/military-requirements.md`. (v0.2.0)
 - Raymer method overlay (Aircraft Design: A Conceptual Approach, 6th ed., ch. 5): takeoff by the takeoff
   parameter (curves digitised from Fig. 5.4) and landing by Eq. 5.11. Select it as `method = "raymer"`.
   (v0.2.0)

@@ -1,0 +1,75 @@
+# MIL-STD-3013 (2003) takeoff definitions and ground rules, fixed-wing land operations.
+# Citations: pdf_page is the page index in aircraft-app/books/specs/MIL-STD-3013.txt.
+schema = 1
+
+[[rule]]
+id = "takeoff.liftoff_speed"
+topic = "takeoff"
+title = "Liftoff speed (land operations)"
+statement = "Liftoff speed is the highest of: 110% of the out-of-ground-effect power-off stall speed in the takeoff configuration, the speed with a 0.5% climb gradient potential (gear extended, takeoff thrust), 105% of the air minimum control speed, and the speeds set by rotation, obstacle clearance speed at 50 ft, and flight-control limits. The constraint solver models the first (1.10 Vs) and the third gradient criterion as an optional check."
+basis = "spec"
+values = { stall_speed_factor = 1.1, min_climb_gradient = "0.5 %", vmca_factor = 1.05 }
+source = [
+  { doc = "mil-std-3013", para = "3.2.3.1", quote = "A speed corresponding to 110-percent (110%) of the out-of-ground effect power-off stall speed in the", pdf_page = 24 },
+  { doc = "mil-std-3013", para = "3.2.3.1", quote = "The minimum speed at which the air vehicle has a climb gradient potential of 1/2-percent (0.005), with the", pdf_page = 24 },
+]
+
+[[rule]]
+id = "takeoff.obstacle_clearance_speed"
+topic = "takeoff"
+title = "Obstacle clearance speed (50 ft)"
+statement = "Obstacle clearance speed, flown at the 50 ft obstacle with gear extended, is the highest of: 120% of the out-of-ground-effect power-off stall speed with takeoff flaps, 105% of the air minimum control speed, and the speed giving a 2.5% climb gradient potential with flaps in the takeoff position, gear retracted, at takeoff thrust (multi-engine: most critical engine inoperative, windmilling or feathered). If gear retraction raises drag transiently, a 0.5% gradient with gear in transit must also hold."
+basis = "spec"
+values = { obstacle_height = "50 ft", stall_speed_factor = 1.2, vmca_factor = 1.05, min_climb_gradient = "2.5 %", gear_transit_min_climb_gradient = "0.5 %" }
+source = [
+  { doc = "mil-std-3013", para = "3.2.4", quote = "a speed that corresponds to 120-percent of the out-of-ground effect power-off stall speed with flaps in the", pdf_page = 27 },
+  { doc = "mil-std-3013", para = "3.2.4", quote = "minimum speed at which the air vehicle has a climb gradient potential of 2.5-percent (0.025), with flaps", pdf_page = 27 },
+  { doc = "mil-std-3013", para = "3.2.4", quote = "at which the air vehicle clears a 50-ft height above the runway during climb out", pdf_page = 27 },
+]
+
+[[rule]]
+id = "takeoff.ground_run_conditions"
+topic = "takeoff"
+title = "Ground run distance conditions"
+statement = "Ground run is measured from brake release (zero speed) to main wheel liftoff, computed for zero wind on a dry, hard-surfaced runway (runway condition rating 23) with no slope, unless the procuring activity specifies otherwise (sod, wet, ice, head or tail wind are allowed as alternate criteria)."
+basis = "spec"
+values = { runway_rcr = 23, wind = "0 kn", slope = "0 deg" }
+source = [
+  { doc = "mil-std-3013", para = "3.2.7", quote = "for zero wind, on a dry, hard-surfaced runway (RCR = 23) with no slope, unless otherwise specified", pdf_page = 27 },
+]
+
+[[rule]]
+id = "takeoff.total_distance"
+topic = "takeoff"
+title = "Total takeoff distance"
+statement = "Total takeoff distance is the horizontal distance, with the landing gear extended, to clear a 50 ft obstacle above the runway: the ground run plus the airborne distance to accelerate and climb to the 50 ft height at the obstacle clearance speed."
+basis = "spec"
+values = { obstacle_height = "50 ft" }
+source = [
+  { doc = "mil-std-3013", para = "3.2.8", quote = "clear a 50-ft obstacle height above the runway for a specified altitude,", pdf_page = 28 },
+]
+
+[[rule]]
+id = "takeoff.critical_field_length"
+topic = "takeoff"
+title = "Critical field length (multi-engine)"
+statement = "Critical field length is the distance to accelerate to the critical engine failure speed with all engines, plus the distance to continue to liftoff with the critical engine inoperative, which equals the distance to stop from that speed. After failure the aircraft keeps accelerating for 3 s (recognition and response) before max braking, idle thrust and deceleration devices; reverse thrust and drag devices need procuring-activity approval."
+basis = "spec"
+values = { recognition_delay = "3 s", vcef_min = "text: ground minimum control speed" }
+source = [
+  { doc = "mil-std-3013", para = "3.2.10.1", quote = "At engine failure, the air vehicle continues to accelerate for 3 sec with the operating engine(s) at the thrust", pdf_page = 30 },
+  { doc = "mil-std-3013", para = "3.2.11", quote = "Critical engine failure speed cannot be less than ground minimum control speed", pdf_page = 31 },
+]
+
+[[rule]]
+id = "takeoff.warmup_fuel"
+topic = "takeoff"
+title = "Warm-up and takeoff fuel allowance"
+statement = "Mission fuel allowance for ground operation and takeoff: option a1, 4.6 min at Intermediate at sea-level standard day plus 30 s at Maximum if afterburning; a2, 5.0 min at Maximum Continuous plus 30 s Maximum; b1, 20 min at Ground Idle plus 30 s at Takeoff (Maximum) thrust, with a climb-out segment added (this is what the Appendix B mission profiles use); c, 6 min at T/W 0.2 plus takeoff acceleration fuel; e (short takeoff), 10 min Ground Idle plus 15 s Intermediate plus 15 s Maximum; f (vertical takeoff), 2.5 min at Maximum Continuous plus 15 s Takeoff thrust."
+basis = "spec"
+values = { default_ground_idle_time = "20 min", default_takeoff_thrust_time = "30 s", opt_a1_intermediate_time = "4.6 min", opt_a2_max_continuous_time = "5.0 min", opt_c_time = "6 min", opt_c_thrust_to_weight = 0.2, opt_e_ground_idle_time = "10 min", opt_f_max_continuous_time = "2.5 min" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.1", quote = "4.6 minutes at Intermediate thrust (power) at sea level, standard day; plus 30 sec at Maximum thrust", pdf_page = 54 },
+  { doc = "mil-std-3013", para = "4.2.1", quote = "20 minutes at Ground Idle, sea level, standard day, plus 30 sec at Takeoff (Maximum) thrust (power)", pdf_page = 54 },
+  { doc = "mil-std-3013", para = "4.2.1", quote = "6 minutes at a thrust-to-weight ratio of 0.2 at sea level, standard day, plus takeoff and", pdf_page = 55 },
+]
