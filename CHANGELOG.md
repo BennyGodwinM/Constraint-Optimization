@@ -10,6 +10,11 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ## [Unreleased]
 
 ### Added
+- Raymer method overlay (Aircraft Design: A Conceptual Approach, 6th ed., ch. 5): takeoff by the takeoff
+  parameter (curves digitised from Fig. 5.4) and landing by Eq. 5.11. Select it as `method = "raymer"`.
+  (v0.2.0)
+- Nicolai method overlay (Fundamentals of Aircraft and Airship Design Vol. 1, ch. 6): takeoff Eq. 6.3 and
+  landing Eq. 6.5. Select it as `method = "nicolai"`. (v0.2.0)
 - Releases are published automatically when a version bump merges to `main` (`auto-release.yml`): it
   creates the tag and GitHub Release from the CHANGELOG section and runs the Release workflow.
 

@@ -158,3 +158,26 @@ def test_stall_configuration_is_validated():
     stall["configuration"] = "gear_down"
     with pytest.raises(project.ProjectError, match="configuration must be one of"):
         project.normalise(raw)
+
+
+def test_raymer_method_matches_the_hand_calculations(fighter):
+    from acd_mdo import physics as ph
+
+    aero = ph.effective_aero(fighter)
+    land = {"type": "landing_roll", "altitude": 0.0, "distance": 800.0, "beta": 1.0, "decel_g": 0.4, "touchdown_speed_factor": 1.15}
+    # Eq. (5.11): W/S = (800 - 183) sigma CLmax / 5 kg/m2
+    ws = ph.evaluate(land, {**aero, "cl_max_landing": 2.4}, fighter["propulsion"], 1.0, "raymer").required
+    assert ws / ph.G0 == pytest.approx((800.0 - 183.0) * 2.4 / 5.0 * ph.isa(0.0).sigma, rel=1e-9)
+    assert ph.evaluate({**land, "reverse_thrust": 0.1}, {**aero, "cl_max_landing": 2.4}, fighter["propulsion"], 1.0, "raymer").required == pytest.approx(ws / 0.66)
+    # Fig. 5.4 jet line over 50 ft: 2000 ft -> TOP = (2000 + 1117) / 24.5
+    to = {"type": "takeoff_roll", "altitude": 0.0, "distance": 2000.0 / 3.2808399, "beta": 1.0, "obstacle_height": 15.24}
+    tw = ph.evaluate(to, {**aero, "cl_max_takeoff": 1.8}, fighter["propulsion"], 80.0 * 47.880258, "raymer").required
+    assert tw == pytest.approx(80.0 / ((2000.0 + 1117.0) / 24.5 * 1.8 / 1.21), rel=5e-3)
+
+
+def test_raymer_method_optimises_a_project(turboprop):
+    from acd_mdo.optimize import run
+
+    p, _ = turboprop
+    r = run({**p, "method": "raymer"}, {})
+    assert r["status"] == "optimal" and r["model"]["method"] == "raymer"

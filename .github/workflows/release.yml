@@ -2,13 +2,25 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # Manual run: builds the same package and keeps it as a downloadable run artifact (no release).
+  # Manual run: builds the same packages and keeps them as downloadable run artifacts (no release).
   workflow_dispatch:
+  # Packaging changes are built and install-tested on the PR itself (no release is published).
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "python/bundle_windows.ps1"
+      - "python/requirements.txt"
+      - ".github/workflows/release.yml"
 permissions:
   contents: write
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      # Optional code signing. When the secrets are not set, signing is skipped and files ship unsigned.
+      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+      WINDOWS_CERT_TIMESTAMP: ${{ secrets.WINDOWS_CERT_TIMESTAMP }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -16,9 +28,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: cargo test --workspace
-      - run: cargo build --release -p acd -p acd-ui -p acd-mdo
-      - name: Package
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $v = "${{ github.ref_name }}" -replace '^v', ''
+          } else {
+            $v = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "label=${{ github.ref_type == 'tag' && github.ref_name || 'preview' }}" >> $env:GITHUB_OUTPUT
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p acd -p acd-ui -p acd-mdo
+      - name: Stage
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist/acd | Out-Null
@@ -27,13 +50,72 @@ jobs:
           Copy-Item README.md, LICENSE dist/acd/
           # Private Python + OpenMDAO runtime for the optimizer (runtime/ and engine/ next to the exes).
           ./python/bundle_windows.ps1 -Dest dist/acd
-          Compress-Archive -Path dist/acd/* -DestinationPath "acd-${{ github.ref_type == 'tag' && github.ref_name || 'preview' }}-windows-x64.zip"
+      - name: Sign executables (skipped without a certificate)
+        shell: pwsh
+        run: ./packaging/windows/sign.ps1 dist/acd/acd.exe dist/acd/acd-ui.exe dist/acd/acd-mdo.exe
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/acd/* -DestinationPath "acd-${{ steps.ver.outputs.label }}-windows-x64.zip"
+      - name: Build MSI installer
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+          ./packaging/windows/build-msi.ps1 -Source dist/acd -Version "${{ steps.ver.outputs.version }}" `
+            -Out "acd-${{ steps.ver.outputs.label }}-windows-x64.msi"
+      - name: Sign MSI (skipped without a certificate)
+        shell: pwsh
+        run: ./packaging/windows/sign.ps1 "acd-${{ steps.ver.outputs.label }}-windows-x64.msi"
+      - name: Install test (silent install, run from PATH, uninstall)
+        shell: pwsh
+        run: |
+          $msi = (Resolve-Path "acd-${{ steps.ver.outputs.label }}-windows-x64.msi").Path
+          $p = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn /l*v install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "install failed: $($p.ExitCode)" }
+          $dir = "$env:ProgramFiles\Aircraft Constraint Designer"
+          foreach ($f in "acd.exe", "acd-ui.exe", "acd-mdo.exe", "runtime\python.exe", "engine\acd_mdo\__init__.py", "examples") {
+            if (-not (Test-Path "$dir\$f")) { Get-ChildItem $dir | Out-String | Write-Host; throw "missing after install: $f" }
+          }
+          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Aircraft Constraint Designer\Aircraft Constraint Designer.lnk")) { throw "missing Start menu shortcut" }
+          # PATH was written to the machine environment; read it back as a fresh terminal would.
+          $machine = [Environment]::GetEnvironmentVariable("PATH", "Machine")
+          if ($machine -notlike "*Aircraft Constraint Designer*") { throw "PATH entry missing" }
+          $env:PATH = $machine
+          acd --version
+          acd-mdo engine
+          if ($LASTEXITCODE -ne 0) { throw "bundled engine check failed" }
+          # Reinstall over itself (upgrade path) then uninstall.
+          $p = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn REINSTALL=ALL REINSTALLMODE=vomus /l*v reinstall.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "reinstall failed: $($p.ExitCode)" }
+          $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn /l*v uninstall.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
+          if (Test-Path $dir) { throw "install folder left behind" }
+          if ([Environment]::GetEnvironmentVariable("PATH", "Machine") -like "*Aircraft Constraint Designer*") { throw "PATH entry left behind" }
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-FileHash acd-*-windows-x64.* -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: acd-windows-x64
-          path: acd-*-windows-x64.zip
+          path: |
+            acd-*-windows-x64.zip
+            acd-*-windows-x64.msi
+            SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Upload install logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-logs
+          path: "*.log"
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: acd-*-windows-x64.zip
+          files: |
+            acd-*-windows-x64.zip
+            acd-*-windows-x64.msi
+            SHA256SUMS.txt
           generate_release_notes: true
