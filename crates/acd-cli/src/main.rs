@@ -151,6 +151,18 @@ fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Cmd::Run { project, units, out, format, pareto } => {
+            // Validate the output arguments before solving or printing anything.
+            let parsed_formats = match &format {
+                Some(list) => Some(acd_report::Format::parse_list(list).map_err(|e| e.to_string())?),
+                None => None,
+            };
+            let pareto_objs = match &pareto {
+                Some(o) => {
+                    let objs: Vec<String> = o.split(',').map(String::from).collect();
+                    Some(pareto_cmd::parse_objectives(&objs)?)
+                }
+                None => None,
+            };
             let p = load(&project)?;
             let u = match units {
                 Some(Units::Si) => UnitSystem::Si,
@@ -200,15 +212,10 @@ fn run(cli: Cli) -> Result<(), String> {
                 println!("wrote report.html, solution.json, curve.csv, surface.csv to {}", dir.display());
             }
             if let Some(list) = format {
-                let formats = acd_report::Format::parse_list(&list).map_err(|e| e.to_string())?;
+                let formats = parsed_formats.clone().unwrap_or_default();
+                let _ = &list;
                 let dir = out_dir.unwrap_or_else(|| PathBuf::from("report"));
-                let pr = match &pareto {
-                    Some(o) => {
-                        let objs: Vec<String> = o.split(',').map(String::from).collect();
-                        Some(pareto_cmd::parse_objectives(&objs).map(|m| acd_core::pareto::pareto_front(&p, &s, &m, None))?)
-                    }
-                    None => None,
-                };
+                let pr = pareto_objs.as_ref().map(|m| acd_core::pareto::pareto_front(&p, &s, m, None));
                 let mut input = acd_report::ReportInput::new(&p, &s, u);
                 if let Some(r) = &pr {
                     input = input.with_pareto(r);
@@ -223,5 +230,9 @@ fn run(cli: Cli) -> Result<(), String> {
 }
 
 fn rayon_threads() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| n.get())
+    std::env::var("RAYON_NUM_THREADS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
 }

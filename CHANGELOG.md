@@ -14,6 +14,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - Unknown keys in project files are rejected by name (#71).
 - Infeasible projects exit non-zero with a reason; payload, engine_specific, cl_max and cruise Mach are validated (#72).
 - Sidebar sliders show their full labels above a full-width track; the Buildup tab now has a stacked mass bar, per-item share bars and margin bars (#73).
+- `acd run` validates `--format` and `--pareto` before solving; the thread count honours RAYON_NUM_THREADS (#75).
 - `acd pareto | head` exits quietly on a closed pipe (#74).
 
 ### Added
