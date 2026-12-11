@@ -120,3 +120,24 @@ fn project_roundtrips_through_toml() {
         assert_eq!(p.weight_model, q.weight_model);
     }
 }
+
+#[test]
+fn disabled_constraints_are_ignored_by_resolve_and_solve() {
+    let p = load("fighter.toml");
+    let base = solve(&p).design.unwrap().loading;
+    let mut q = p.clone();
+    // Disable the constraint that drives the design: the required loading must fall.
+    let driver = solve(&p).design.unwrap().active.first().cloned().unwrap();
+    let c = q.constraints.iter_mut().find(|c| c.name == driver).unwrap();
+    c.enabled = false;
+    assert_eq!(q.resolve().constraints.len(), p.resolve().constraints.len() - 1);
+    assert!(solve(&q).design.unwrap().loading < base);
+    // `enabled = true` is not serialised.
+    assert!(!toml::to_string(&p).unwrap().contains("enabled"));
+    assert!(toml::to_string(&q).unwrap().contains("enabled = false"));
+    // All disabled is invalid.
+    for c in &mut q.constraints {
+        c.enabled = false;
+    }
+    assert!(q.validate().is_err());
+}

@@ -6,7 +6,7 @@
 //! `CD = C0 + CL^2/(pi A E)`, `k2` ignored). Hence the span-loading term
 //! `W/(b^2 pi E)` equals `(W/S) k1`.
 
-use crate::atmosphere::{isa, G0};
+use crate::atmosphere::G0;
 use crate::constraints::{finish, Aero, Constraint, ConstraintKind, Limit};
 use crate::propulsion::Propulsion;
 
@@ -80,7 +80,7 @@ pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Opti
     match &c.kind {
         ConstraintKind::LandingRoll { altitude, distance, decel_g, .. } => {
             let Some(v_app) = approach_speed(distance.0, *decel_g) else { return Some(Limit::Impossible) };
-            let rho = isa(altitude.0).density;
+            let rho = c.atmosphere(altitude.0).density;
             Some(Limit::MaxWingLoading(landing_wing_loading(rho, v_app, aero.cl_max_landing) / c.beta))
         }
         ConstraintKind::TakeoffRoll { altitude, distance, .. } => {
@@ -88,7 +88,7 @@ pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Opti
             if matches!(prop, Propulsion::Propeller { .. }) {
                 return None;
             }
-            let a = isa(altitude.0);
+            let a = c.atmosphere(altitude.0);
             let w = c.beta * ws;
             let c0 = aero.cd0 + aero.delta_cd0_takeoff + c.cdr;
             let span_term = w * aero.k1;
@@ -105,7 +105,7 @@ pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Opti
             }
             // Thrust lapse evaluated at V2, Eq. (9.5) with CL2 = 0.786 CLmax (Sec. 9.3.1).
             let v2 = (2.0 * w / (a.density * p.cl2_ratio * aero.cl_max_takeoff)).sqrt();
-            Some(finish(prop, c.beta, altitude.0, v2 / a.sound_speed, v2, t))
+            Some(finish(prop, c.beta, &a, v2 / a.sound_speed, v2, t))
         }
         _ => None,
     }
@@ -189,9 +189,11 @@ mod tests {
         let prop = Propulsion::HighBypass { throttle_ratio: 1.0 };
         let mk = |d: f64| Constraint {
             name: "to".into(),
-            kind: ConstraintKind::TakeoffRoll { altitude: crate::units::Qty(0.0), distance: crate::units::Qty(d), mu: 0.02, liftoff_speed_factor: 1.2, rotation_time: 3.0 },
+            kind: ConstraintKind::TakeoffRoll { altitude: crate::units::Qty(0.0), distance: crate::units::Qty(d), mu: 0.02, liftoff_speed_factor: 1.2, rotation_time: 3.0, obstacle_height: None },
             beta: 1.0,
             cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
         };
         let Some(Limit::Loading(a)) = evaluate(&mk(1800.0), &aero, &prop, 6000.0) else { panic!() };
         let Some(Limit::Loading(b)) = evaluate(&mk(2600.0), &aero, &prop, 6000.0) else { panic!() };
