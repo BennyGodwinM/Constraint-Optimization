@@ -56,7 +56,7 @@ def test_rust_wire_format_equals_toml_for_every_example():
         (lambda r: r["propulsion"].update(kind="rocket"), "propulsion.kind"),
         (lambda r: r["sweep"].update(ws_min=200, ws_max=100), "ws_min < ws_max"),
         (lambda r: r["constraints"][3].pop("mach"), "needs 'mach' or 'speed'"),
-        (lambda r: r.update(method="raymer"), "method 'raymer' is not supported"),
+        (lambda r: r.update(method="nicolai"), "method 'nicolai' is not supported"),
         (lambda r: r.update(weight_model={"kind": "raymer", "class": "zeppelin"}), "weight_model.class"),
         (lambda r: r.update(weight_model={"kind": "roskam_custom", "a": 0.1, "b": -1}), "needs b > 0"),
         (lambda r: r.update(layout="spaceship"), "layout.kind"),
