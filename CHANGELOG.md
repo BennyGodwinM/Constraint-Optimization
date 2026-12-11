@@ -10,6 +10,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ## [Unreleased]
 
 ### Added
+- `Library::constraints_for(class, Program)` turns a class's MIL-STD-3013 requirement set into solver `[[constraints]]` TOML; all 40 Appendix B mission profiles are now in the library. (v0.2.0)
 - Requirements library: 105 textbook-sourced typical values by class (Raymer, Roskam Part I, Mattingly, Nicolai), each with locator and verbatim quote. (v0.2.0)
 - Military requirements library (`acd-requirements`, `data/requirements/`): 40+ sourced rules from MIL-STD-3013 and JSSG-2001B (takeoff, landing, climb, ceilings, maneuver, reserves, atmospheres, fuels, weights, carrier criteria), 37 Appendix B mission profiles and per-class requirement sets, with page-and-quote citations verified by tests. See `docs/military-requirements.md`. (v0.2.0)
 - UI: top-bar **Optimize** button starts the OpenMDAO optimizer in the background from any tab and shows

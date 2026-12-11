@@ -26,10 +26,9 @@ under `aircraft-app/books/specs/`; the `pdf_page` of every citation indexes into
   ordnance rules), cruise, loiter, descent, reserves (land, carrier, STOVL), refuel times, standard,
   hot, tropical and polar atmospheres, fuel properties, unit weights, thrust settings, catapult and deck
   launch criteria.
-* `profiles/appendix-b-missions.toml`: 37 of the 40 Appendix B mission profiles as segment tables
+* `profiles/appendix-b-missions.toml`: all 40 Appendix B mission profiles as segment tables
   (CAS, interdiction variants, SUCAP, SEAD, bomber, transport, AWACS, electronics, CAP, intercepts, sweeps,
-  reconnaissance, tankers, trainers, FAC, ASW, minelaying, ferry). Still to transcribe: B-16 (supply radius),
-  B-30 (Navy tanker) and B-32 (basic trainer task familiarization).
+  reconnaissance, tankers, trainers, FAC, ASW, minelaying, ferry).
 * `classes/classes.toml`: per class (fighter, trainer, transport, bomber, patrol, uas-tactical, uas-male,
   uas-hale) the requirement cases that follow from the rules, each with `rule_refs`, the profiles that
   apply, and `basis`.
@@ -62,6 +61,16 @@ let lib = acd_requirements::Library::from_dir(path)?;      // user copy, for tin
 let rule = lib.rule("ceiling.service").unwrap();
 let roc_si = rule.values["rate_of_climb"].si().unwrap();   // m/s
 ```
+
+## Constraint cases for the solver
+
+`Library::constraints_for(class, &Program)` emits `[[constraints]]` TOML from a class's requirement set.
+The specification supplies the defining numbers (50 ft obstacle, 1.10 Vs liftoff, hot-day ISA + 24.4 K,
+Ps of 1.6667 / 5.0 / 8.3333 ft/s at the service / cruise / combat ceilings, braking friction 0.30 or
+0.38) and `Program` supplies the magnitudes (distances, altitudes, Mach, load factor). A case is emitted
+only when the class has the requirement and the program gave its magnitude. Tests parse the output with
+`acd-core` and swap it into a bundled class project. The solver has no per-constraint throttle setting
+or one-engine-out case yet, so those definitions are noted but not emitted.
 
 ## Maintaining citations
 
