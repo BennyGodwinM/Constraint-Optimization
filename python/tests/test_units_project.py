@@ -36,8 +36,9 @@ def test_defaults_are_filled(fighter):
 def test_rust_wire_format_equals_toml_for_every_example():
     """The bridge sends the serde form of the project (SI numbers, nulls); it must normalise to
     exactly what the TOML file does."""
-    import tomllib
     from pathlib import Path
+
+    import tomllib
 
     golden = Path(__file__).parent / "data" / "golden"
     for toml_path in sorted((Path(__file__).parents[2] / "examples").glob("*.toml")):
@@ -93,7 +94,6 @@ def test_unsupported_fields_fail_loudly_naming_the_field(fighter_raw, mutate, fi
 
 
 def test_every_example_is_fully_supported():
-    import tomllib
     from pathlib import Path
 
     for toml_path in sorted((Path(__file__).parents[2] / "examples").glob("*.toml")):
