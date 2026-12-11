@@ -332,6 +332,22 @@ def _solve(prob: om.Problem) -> dict:
     }
 
 
+def _solve_robust(prob: om.Problem, p: dict, tries: int = 2) -> dict:
+    """Solve, then warm-restart from the end point while the result is unconverged or infeasible.
+
+    SLSQP can stall just short of its tolerance on the nonconvex geometry problems (the path
+    depends on the variable ordering inside OpenMDAO, which varies between processes); a restart
+    from the stalled point re-linearises and normally finishes in a few iterations.
+    """
+    sol = _solve(prob)
+    for _ in range(tries):
+        if sol["success"] and max_violation(prob, p) <= 1e-8:
+            break
+        again = _solve(prob)
+        sol = {**again, "iterations": sol["iterations"] + again["iterations"], "seconds": sol["seconds"] + again["seconds"], "restarts": sol.get("restarts", 0) + 1}
+    return sol
+
+
 def _val(prob, name) -> float:
     return float(np.asarray(prob.get_val(name)).ravel()[0])
 
@@ -757,7 +773,7 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
     o = resolve_options(p, raw_options or {})
     start = starting_point(p, o)
     prob = build(p, o, start)
-    sol = _solve(prob)
+    sol = _solve_robust(prob, p)
     best = {"objective": _val(prob, "objective")}
     ms = multistart(p, o, prob, start, best) if o["multistart"] > 0 else None
     viol = max_violation(prob, p)
