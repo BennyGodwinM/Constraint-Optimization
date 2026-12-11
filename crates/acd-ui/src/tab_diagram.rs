@@ -71,26 +71,45 @@ pub fn buildup(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem)
             ui.label("No feasible design point. Relax a constraint or widen the sweep.");
             return;
         };
+        let s_ = &d.sized;
+        let mut items: Vec<(&str, f64)> = vec![("Payload", s_.payload), ("Fuel", s_.fuel), ("Wing", s_.wing), ("Engines", s_.engine), ("Other empty", s_.fixed)];
+        if s_.lift_system > 0.0 {
+            items.push(("Lift system", s_.lift_system));
+        }
+        let total: f64 = items.iter().map(|x| x.1).sum::<f64>().max(1e-9);
+        let cols = [p.accent, p.warn, p.good, p.bad, p.dim, p.accent];
         theme::card_frame(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            egui::Grid::new("dp").striped(true).num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
-                let mut row = |a: &str, b: String| {
-                    ui.label(a);
-                    ui.label(egui::RichText::new(b).strong());
+            theme::card_title(ui, &format!("Minimum {}: {}", s.objective_label, u.fmt(Dim::Mass, d.objective)));
+            ui.label(format!(
+                "W/S {} | {} {:.3} | wing area {} | active: {}",
+                u.fmt(Dim::WingLoading, d.ws),
+                s.axis_label,
+                d.loading,
+                u.fmt(Dim::Area, d.wing_area),
+                d.active.join(", ")
+            ));
+            ui.add_space(6.0);
+            // Stacked bar of the whole takeoff mass.
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), egui::Sense::hover());
+            let mut x = rect.left();
+            for (i, (_, v)) in items.iter().enumerate() {
+                let w = rect.width() * (*v / total) as f32;
+                ui.painter().rect_filled(egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, rect.height())), 3.0, cols[i % cols.len()]);
+                x += w;
+            }
+            ui.add_space(8.0);
+            egui::Grid::new("dp").num_columns(4).spacing([16.0, 8.0]).show(ui, |ui| {
+                for (i, (n, v)) in items.iter().enumerate() {
+                    ui.colored_label(cols[i % cols.len()], "\u{25A0}");
+                    ui.label(*n);
+                    ui.label(egui::RichText::new(u.fmt(Dim::Mass, *v)).strong());
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(220.0, 12.0), egui::Sense::hover());
+                    ui.painter().rect_filled(r, 3.0, p.dim.gamma_multiply(0.2));
+                    let f = (*v / total) as f32;
+                    ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(r.width() * f, r.height())), 3.0, cols[i % cols.len()]);
+                    ui.painter().text(egui::pos2(r.right() + 6.0, r.center().y), egui::Align2::LEFT_CENTER, format!("{:.1}%", 100.0 * f), egui::FontId::proportional(12.0), p.dim);
                     ui.end_row();
-                };
-                row(&format!("Minimum {}", s.objective_label), u.fmt(Dim::Mass, d.objective));
-                row("Wing loading", u.fmt(Dim::WingLoading, d.ws));
-                row(&s.axis_label, format!("{:.3}", d.loading));
-                row("Wing area", u.fmt(Dim::Area, d.wing_area));
-                row("Active", d.active.join(", "));
-                row("Payload", u.fmt(Dim::Mass, d.sized.payload));
-                row("Fuel", u.fmt(Dim::Mass, d.sized.fuel));
-                row("Wing", u.fmt(Dim::Mass, d.sized.wing));
-                row("Engines", u.fmt(Dim::Mass, d.sized.engine));
-                row("Other empty", u.fmt(Dim::Mass, d.sized.fixed));
-                if d.sized.lift_system > 0.0 {
-                    row("Lift system", u.fmt(Dim::Mass, d.sized.lift_system));
                 }
             });
         });
@@ -98,12 +117,27 @@ pub fn buildup(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem)
         theme::card_frame(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             theme::card_title(ui, "Constraint margins at the design point");
-            for (n, v) in &d.per_constraint {
-                match v {
-                    Some(v) => ui.label(format!("{n}: needs {v:.3} ({:+.1}% margin)", 100.0 * (d.loading - v) / d.loading)),
-                    None => ui.label(format!("{n}: unreachable")),
-                };
-            }
+            egui::Grid::new("margins").num_columns(3).spacing([16.0, 6.0]).show(ui, |ui| {
+                for (n, v) in &d.per_constraint {
+                    ui.label(n);
+                    match v {
+                        Some(v) => {
+                            let m = 100.0 * (d.loading - v) / d.loading;
+                            let (r, _) = ui.allocate_exact_size(egui::vec2(220.0, 12.0), egui::Sense::hover());
+                            ui.painter().rect_filled(r, 3.0, p.dim.gamma_multiply(0.2));
+                            let f = (v / d.loading).clamp(0.0, 1.0) as f32;
+                            let c = if m < 1.0 { p.warn } else { p.good };
+                            ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(r.width() * f, r.height())), 3.0, c);
+                            ui.label(format!("needs {v:.3} ({m:+.1}% margin)"));
+                        }
+                        None => {
+                            ui.label("");
+                            ui.colored_label(p.bad, "unreachable");
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
         });
         if results.len() > 1 {
             ui.add_space(8.0);

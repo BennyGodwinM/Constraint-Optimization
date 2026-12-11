@@ -1,0 +1,1 @@
+ok: 'Lightweight fighter (example)' with 7 constraints and 6 mission segments

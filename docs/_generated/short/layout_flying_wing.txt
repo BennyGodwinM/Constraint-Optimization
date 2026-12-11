@@ -1,0 +1,7 @@
+Flying-wing strike aircraft (layout example)  (solved in 0.9 ms on 4 threads)
+  objective      minimum takeoff weight = 8504.3 lb
+  W/S            53.1 psf
+  T/W            0.833
+  wing area      160.2 ft²
+  active         Takeoff 1500 ft
+  buildup        payload 3968.3 lb | fuel 1208.4 lb | wing 944.9 lb | engine 885.9 lb | other 1496.7 lb

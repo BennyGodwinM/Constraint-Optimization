@@ -75,10 +75,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/ruff-action@v3
         with:
-          args: check python
+          version: "0.17.7"
+          args: check
+          src: python
       - uses: astral-sh/ruff-action@v3
         with:
-          args: format --check python
+          version: "0.17.7"
+          args: format --check
+          src: python
 
   ui-smoke:
     runs-on: ubuntu-latest

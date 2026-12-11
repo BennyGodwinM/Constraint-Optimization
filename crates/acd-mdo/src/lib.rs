@@ -119,6 +119,10 @@ pub fn find_engine(cfg: &EngineConfig) -> Option<PathBuf> {
         cands.push(d.join("engine"));
     }
     cands.extend(source_engine());
+    // A binary run from a checkout's target/{debug,release} folder: look for python/ in the parents.
+    if let Some(d) = exe_dir() {
+        cands.extend(d.ancestors().skip(1).take(4).map(|a| a.join("python")));
+    }
     cands.into_iter().find(|d| has(d)).map(|d| d.canonicalize().unwrap_or(d))
 }
 
@@ -131,7 +135,7 @@ fn command(cfg: &EngineConfig) -> Result<(Command, String), MdoError> {
         path.push(old);
     }
     let mut cmd = Command::new(&py);
-    cmd.env("PYTHONPATH", path).env("PYTHONIOENCODING", "utf-8").env("OPENMDAO_REPORTS", "0");
+    cmd.env("PYTHONPATH", path).env("PYTHONDONTWRITEBYTECODE", "1").env("PYTHONIOENCODING", "utf-8").env("OPENMDAO_REPORTS", "0");
     Ok((cmd, py.display().to_string()))
 }
 
