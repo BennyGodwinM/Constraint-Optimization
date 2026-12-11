@@ -173,6 +173,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let s = solve(&p);
             let dt = t0.elapsed();
             println!("{}  (solved in {:.1} ms on {} threads)", s.name, dt.as_secs_f64() * 1e3, rayon_threads());
+            let mut infeasible: Option<String> = None;
             match &s.design {
                 None => {
                     let r = p.resolve();
@@ -183,7 +184,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     } else {
                         "no (W/S, loading) point satisfies all constraints within the sweep and the weight closure; relax a constraint, widen the sweep, or check fixed_fraction, engine_specific and wing_mass_per_area".to_string()
                     };
-                    return Err(format!("no feasible design point found: {why}"));
+                    infeasible = Some(format!("no feasible design point found: {why}"));
                 }
                 Some(d) => {
                     println!("  objective      minimum {} = {}", s.objective_label, u.fmt(Dim::Mass, d.objective));
@@ -227,6 +228,10 @@ fn run(cli: Cli) -> Result<(), String> {
                 for f in acd_report::write_all(&input, &formats, &dir).map_err(|e| e.to_string())? {
                     println!("wrote {}", f.display());
                 }
+            }
+            // Reports are still written (with no design point) so the failure can be inspected.
+            if let Some(e) = infeasible {
+                return Err(e);
             }
             Ok(())
         }

@@ -156,7 +156,7 @@ fn component_weights_example_gives_positive_buildup() {
 
 #[test]
 fn component_weights_rejects_unknown_input_naming_method() {
-    let text = std::fs::read_to_string(format!("{}/../../examples/component_weights_gaa.toml", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let text = std::fs::read_to_string(format!("{}/../../examples/component_weights_gaa.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
     let bad = text.replace("n_p = 4.0", "n_p = 4.0\nbogus = 1.0");
     let e = Project::from_toml(&bad).unwrap_err().to_string();
     assert!(e.contains("raymer_ga") && e.contains("bogus"), "{e}");
