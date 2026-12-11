@@ -1,6 +1,10 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod help;
 mod surface3d;
+mod tab_editor;
+mod tab_overview;
+mod theme;
 mod tab_mdo;
 mod tab_pareto;
 mod tab_report;
@@ -44,6 +48,8 @@ pub struct Ctx<'a> {
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
+    Overview,
+    Editor,
     Diagram,
     Surface,
     Buildup,
@@ -54,7 +60,9 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Tab, &'static str); 7] = [
+    const ALL: [(Tab, &'static str); 9] = [
+        (Tab::Overview, "Overview"),
+        (Tab::Editor, "Edit project"),
         (Tab::Diagram, "Constraint diagram"),
         (Tab::Surface, "3D weight surface"),
         (Tab::Buildup, "Buildup"),
@@ -99,6 +107,9 @@ struct App {
     mdo: tab_mdo::State,
     tools: tab_tools::State,
     report: tab_report::State,
+    overview: tab_overview::State,
+    editor: tab_editor::State,
+    help: help::State,
 }
 
 impl App {
@@ -111,8 +122,11 @@ impl App {
             Some("mdo") => Tab::Optimizer,
             Some("tools") => Tab::Tools,
             Some("report") => Tab::Report,
-            _ => Tab::Diagram,
+            Some("editor") => Tab::Editor,
+            Some("diagram") => Tab::Diagram,
+            _ => Tab::Overview,
         };
+        theme::apply(&cc.egui_ctx, true);
         App {
             units: project.units,
             project,
@@ -132,6 +146,9 @@ impl App {
             mdo: Default::default(),
             tools: Default::default(),
             report: Default::default(),
+            overview: Default::default(),
+            editor: Default::default(),
+            help: Default::default(),
         }
     }
 
@@ -440,6 +457,7 @@ impl eframe::App for App {
         if self.dirty {
             self.request_solve();
         }
+        help::show_guide(ctx, &mut self.help);
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(&self.status);
@@ -458,6 +476,9 @@ impl eframe::App for App {
                 for (t, label) in Tab::ALL {
                     ui.selectable_value(&mut self.tab, t, label);
                 }
+                if ui.button("? Guide").clicked() {
+                    self.help.open = !self.help.open;
+                }
             });
             ui.separator();
             if self.results.is_empty() {
@@ -465,6 +486,15 @@ impl eframe::App for App {
                 return;
             }
             match self.tab {
+                Tab::Overview => {
+                    let c = Ctx { project: &self.project, solution: self.results.first().map(|r| &r.1), results: &self.results, units: self.units, egui: ctx };
+                    tab_overview::show(&mut self.overview, ui, &c);
+                }
+                Tab::Editor => {
+                    if tab_editor::show(&mut self.editor, ui, &mut self.project, self.units) {
+                        self.dirty = true;
+                    }
+                }
                 Tab::Diagram => self.diagram(ui),
                 Tab::Surface => {
                     let s = &self.results[0].1;
