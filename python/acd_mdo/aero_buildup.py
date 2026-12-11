@@ -37,7 +37,10 @@ def form_factor(c: dict, mach):
     if kind == "lifting":
         cs = np.cos(c["sweep_max_t_deg"] * (np.pi / 180.0))
         tc = c["tc"]
-        comp = max(1.34 * mach**0.18 * cs**0.28, 1.0) if mach > 0 else 1.0
+        comp = 1.0
+        if mach > 0:
+            c_m = 1.34 * mach**0.18 * cs**0.28
+            comp = c_m if ph._re(c_m) > 1.0 else 1.0  # real-part switch keeps the complex step valid
         return (1.0 + 0.6 / c.get("xc_max", 0.3) * tc + 100.0 * tc**4) * comp
     if kind == "fuselage":
         f = c["fineness"]
@@ -81,3 +84,23 @@ def mach_drag_divergence(kappa, tc, sweep_deg, cl):
 def wave_drag(mach, kappa, tc, sweep_deg, cl):
     mcrit = mach_drag_divergence(kappa, tc, sweep_deg, cl) - (0.1 / 80.0) ** (1.0 / 3.0)
     return 20.0 * (mach - mcrit) ** 4 if ph._re(mach) > ph._re(mcrit) else 0.0 * mach
+
+
+def with_geometry(b: dict, g: dict) -> dict:
+    """Couple the buildup to the MDO wing geometry (``[mdo.geometry]``).
+
+    The wing components (``g["wing_components"]``; default: every lifting component whose name contains "wing", else the
+    first lifting one) take the geometry's thickness ratio, and their sweep of maximum thickness moves with the leading
+    edge sweep (``sweep - le_sweep_deg`` of the buildup). Aspect ratio and leading-edge sweep go to the induced-drag
+    factor ``k1`` (Raymer Eqs. 12.47 to 12.49). All other components are unchanged.
+    """
+    lifting = [c["name"] for c in b["components"] if c["form"] == "lifting"]
+    names = g.get("wing_components") or [n for n in lifting if "wing" in n.lower()] or lifting[:1]
+    missing = set(names) - set(lifting)
+    if missing:
+        raise ValueError(f"geometry.wing_components {sorted(missing)} are not lifting components of [aero_buildup]")
+    comps = [
+        {**c, "tc": g["thickness"], "sweep_max_t_deg": c["sweep_max_t_deg"] + (g["sweep"] - b["le_sweep_deg"])} if c["name"] in names else c
+        for c in b["components"]
+    ]
+    return {**b, "components": comps, "aspect_ratio": g["aspect_ratio"], "le_sweep_deg": g["sweep"]}

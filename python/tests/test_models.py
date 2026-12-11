@@ -221,3 +221,15 @@ def test_cost_objective_dapca_hand_check_and_optimum():
     assert c["unit"] == pytest.approx(c["program"] / q)
     r = run(p, {"objective": "cost", "check_totals": True, "cost": {"quantity": 300}})
     assert r["status"] == "optimal" and r["derivative_check"]["ok"]
+
+
+def test_jet_engine_cost_follows_raymer_eq_18_8():
+    """Raymer 6th ed. Eq. 18.8 (p. 697): 3112 [9.66 T(kN) + 243.25 M + 1.74 Tt(K) - 2228] (mks form, same coefficient as fps)."""
+    p = project.load(EX / "fighter.toml")[0]
+    p["cost"] = {"max_speed_kt": 600.0, "turbine_inlet_k": 1500.0}
+    thrust_n = 2 * 60000.0
+    c = ph.program_cost({**p, "cost": {**p["cost"], "engines": 2.0}}, 4000.0, 2000.0, thrust_n, max_mach=1.8)
+    book = 3112.0 * (9.66 * 60.0 + 243.25 * 1.8 + 1.74 * 1500.0 - 2228.0)
+    assert c["engine_unit"] == pytest.approx(book, rel=6e-3)  # the book's mks constants are rounded
+    fps = 3112.0 * (0.043 * 60000.0 / 4.4482216152605 + 243.25 * 1.8 + 0.969 * 1500.0 * 1.8 - 2228.0)
+    assert c["engine_unit"] == pytest.approx(fps, rel=1e-6)
