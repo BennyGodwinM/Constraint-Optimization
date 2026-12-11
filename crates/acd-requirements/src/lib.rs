@@ -250,7 +250,10 @@ impl Library {
                 e.push(format!("typical {}: unknown class '{}'", t.id, t.class));
             }
             if t.values.is_empty() || t.source.is_empty() {
-                e.push(format!("typical {}: values and a source are required", t.id));
+                e.push(format!(
+                    "typical {}: values and a source are required",
+                    t.id
+                ));
             }
             if t.basis != Basis::Textbook {
                 e.push(format!("typical {}: basis must be textbook", t.id));

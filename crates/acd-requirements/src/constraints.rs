@@ -61,7 +61,9 @@ fn ft(m: f64) -> f64 {
 impl Library {
     /// `[[constraints]]` blocks for the class, with the specification's defining numbers.
     pub fn constraints_for(&self, class: &str, p: &Program) -> Result<String, ConstraintError> {
-        let c = self.class(class).ok_or_else(|| ConstraintError::UnknownClass(class.into()))?;
+        let c = self
+            .class(class)
+            .ok_or_else(|| ConstraintError::UnknownClass(class.into()))?;
         let has = |id: &str| c.requirement.iter().any(|r| r.id == id);
         let mut s = format!(
             "# Constraints for class '{class}' from MIL-STD-3013 definitions (acd-requirements).\n\
@@ -74,7 +76,10 @@ impl Library {
         let hot = get(self, "atmosphere.hot_day_ground", "isa_offset_sl_k")?;
         if has("takeoff_total_distance") {
             if let Some(d) = p.takeoff_distance_ft {
-                for (suffix, dt) in [("", 0.0), (" hot day", if p.hot_day { hot } else { f64::NAN })] {
+                for (suffix, dt) in [
+                    ("", 0.0),
+                    (" hot day", if p.hot_day { hot } else { f64::NAN }),
+                ] {
                     if dt.is_nan() {
                         continue;
                     }
@@ -106,7 +111,12 @@ impl Library {
                 );
             }
         }
-        let ps_case = |s: &mut String, name: &str, pt: Point, roc_rule: &str, n: f64| -> Result<(), ConstraintError> {
+        let ps_case = |s: &mut String,
+                       name: &str,
+                       pt: Point,
+                       roc_rule: &str,
+                       n: f64|
+         -> Result<(), ConstraintError> {
             let ps = get(self, roc_rule, "ps")?;
             let _ = write!(
                 s,
@@ -135,7 +145,11 @@ impl Library {
         }
         if has("level_max_speed") {
             if let Some(pt) = p.max_speed {
-                let ps = get(self, "cruise.speed_definitions", "level_speed_rate_of_climb_margin")?;
+                let ps = get(
+                    self,
+                    "cruise.speed_definitions",
+                    "level_speed_rate_of_climb_margin",
+                )?;
                 let _ = write!(
                     s,
                     "\n[[constraints]]\nname = \"Maximum speed M{} (Ps = 500 ft/min margin, MIL-STD-3013 3.5.16.1)\"\ntype = \"specific_excess_power\"\naltitude = \"{:.0} ft\"\nmach = {}\nn = 1.0\nps = \"{:.4} ft/s\"\n",

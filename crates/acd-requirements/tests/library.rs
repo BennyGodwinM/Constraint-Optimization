@@ -104,7 +104,8 @@ fn mission_profiles_are_well_formed() {
         "reserves",
         "pattern",
         "maneuver",
-        "rendezvous", "ground",
+        "rendezvous",
+        "ground",
         "accelerate",
     ];
     for p in &l.profiles {
@@ -249,27 +250,45 @@ fn typical_values_cover_the_main_classes_and_are_textbook_basis() {
     }
     assert!(l.typical.iter().all(|t| t.basis == Basis::Textbook));
     // Raymer Table 5.1: jet trainer T/W 0.4.
-    let t = l.typical.iter().find(|t| t.id == "trainer.thrust_to_weight.1").unwrap();
+    let t = l
+        .typical
+        .iter()
+        .find(|t| t.id == "trainer.thrust_to_weight.1")
+        .unwrap();
     assert_eq!(t.values["typical_tw"].as_f64(), Some(0.4));
 }
 
 /// Book quotes must appear in the book text when it is available.
 #[test]
 fn typical_quotes_are_found_in_the_book_text() {
-    let root = std::env::var("ACD_BOOKS_ROOT").unwrap_or_else(|_| "/mnt/project-files/aircraft-app".into());
+    let root = std::env::var("ACD_BOOKS_ROOT")
+        .unwrap_or_else(|_| "/mnt/project-files/aircraft-app".into());
     let root = PathBuf::from(root);
     if !root.join("books").exists() {
         eprintln!("book text not found: skipping");
         return;
     }
     let l = lib();
-    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let norm = |s: &str| {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
     let mut cache: std::collections::HashMap<String, String> = Default::default();
     let mut bad = Vec::new();
     for t in &l.typical {
         for c in &t.source {
-            let rel = l.source(&c.doc).unwrap().url.strip_prefix("local:").unwrap().to_string();
-            let text = cache.entry(rel.clone()).or_insert_with(|| norm(&std::fs::read_to_string(root.join(&rel)).unwrap_or_default()));
+            let rel = l
+                .source(&c.doc)
+                .unwrap()
+                .url
+                .strip_prefix("local:")
+                .unwrap()
+                .to_string();
+            let text = cache.entry(rel.clone()).or_insert_with(|| {
+                norm(&std::fs::read_to_string(root.join(&rel)).unwrap_or_default())
+            });
             assert!(!text.is_empty(), "book text missing: {rel}");
             if !text.contains(&norm(&c.quote)) {
                 bad.push(format!("{}: '{}' not in {}", t.id, c.quote, rel));

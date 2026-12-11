@@ -8,11 +8,29 @@ fn program() -> Program {
         landing_roll_ft: Some(2500.0),
         landing_beta: Some(0.7),
         antiskid: true,
-        service_ceiling: Some(Point { altitude_ft: 50000.0, mach: 0.9 }),
-        cruise_ceiling: Some(Point { altitude_ft: 40000.0, mach: 0.85 }),
-        combat_ceiling: Some(Point { altitude_ft: 30000.0, mach: 0.9 }),
-        max_speed: Some(Point { altitude_ft: 36000.0, mach: 1.8 }),
-        sustained_turn: Some((Point { altitude_ft: 10000.0, mach: 0.9 }, 5.0)),
+        service_ceiling: Some(Point {
+            altitude_ft: 50000.0,
+            mach: 0.9,
+        }),
+        cruise_ceiling: Some(Point {
+            altitude_ft: 40000.0,
+            mach: 0.85,
+        }),
+        combat_ceiling: Some(Point {
+            altitude_ft: 30000.0,
+            mach: 0.9,
+        }),
+        max_speed: Some(Point {
+            altitude_ft: 36000.0,
+            mach: 1.8,
+        }),
+        sustained_turn: Some((
+            Point {
+                altitude_ft: 10000.0,
+                mach: 0.9,
+            },
+            5.0,
+        )),
     }
 }
 
@@ -29,11 +47,18 @@ fn every_class_emits_constraints_the_solver_accepts() {
             constraints: Vec<acd_core::constraints::Constraint>,
         }
         let w: W = toml::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}\n{text}", c.id));
-        assert!(w.constraints.len() >= 4, "{}: {} constraints", c.id, w.constraints.len());
+        assert!(
+            w.constraints.len() >= 4,
+            "{}: {} constraints",
+            c.id,
+            w.constraints.len()
+        );
         // 2. Replaces the constraints of a real project, which still validates and solves.
         let mut project = acd_core::project::Project::from_toml(base).unwrap();
         project.constraints = w.constraints;
-        project.validate().unwrap_or_else(|e| panic!("{}: {e}", c.id));
+        project
+            .validate()
+            .unwrap_or_else(|e| panic!("{}: {e}", c.id));
         assert!(!project.constraints.is_empty());
     }
 }
