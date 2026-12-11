@@ -4,12 +4,12 @@ mod help;
 mod surface3d;
 mod tab_diagram;
 mod tab_editor;
-mod tab_overview;
-mod theme;
 mod tab_mdo;
+mod tab_overview;
 mod tab_pareto;
 mod tab_report;
 mod tab_tools;
+mod theme;
 mod worker;
 
 use acd_core::layout::Layout;
@@ -19,7 +19,9 @@ use acd_core::sizing::Objective;
 use acd_core::units::{Dim, UnitSystem};
 use acd_core::weights::{Adjust, RaymerClass, RoskamClass, WeightModel};
 use acd_core::{Project, Solution};
-use eframe::egui::{self, vec2, Align, Color32, CornerRadius, Id, Pos2, Rect, RichText, Sense, Stroke, UiBuilder};
+use eframe::egui::{
+    self, vec2, Align, Color32, CornerRadius, Id, Pos2, Rect, RichText, Sense, Stroke, UiBuilder,
+};
 use std::path::PathBuf;
 use worker::{Request, Worker};
 
@@ -88,7 +90,9 @@ fn family(w: &WeightModel) -> Family {
 fn combo(ui: &mut egui::Ui, label: &str) -> egui::ComboBox {
     ui.add_space(2.0);
     ui.label(RichText::new(label).small().weak());
-    egui::ComboBox::from_id_salt(label).width(ui.available_width() - 6.0).truncate()
+    egui::ComboBox::from_id_salt(label)
+        .width(ui.available_width() - 6.0)
+        .truncate()
 }
 
 struct App {
@@ -181,7 +185,10 @@ impl App {
     }
 
     fn load(&mut self, path: PathBuf) {
-        match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| Project::from_toml(&t).map_err(|e| e.to_string())) {
+        match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| Project::from_toml(&t).map_err(|e| e.to_string()))
+        {
             Ok(p) => {
                 self.path_text = path.display().to_string();
                 self.set_project(p, format!("Loaded {}", path.display()));
@@ -193,7 +200,10 @@ impl App {
     fn save(&mut self, path: PathBuf) {
         let mut p = self.project.clone();
         p.units = self.units;
-        self.status = match toml::to_string_pretty(&p).map_err(|e| e.to_string()).and_then(|t| std::fs::write(&path, t).map_err(|e| e.to_string())) {
+        self.status = match toml::to_string_pretty(&p)
+            .map_err(|e| e.to_string())
+            .and_then(|t| std::fs::write(&path, t).map_err(|e| e.to_string()))
+        {
             Ok(()) => format!("Saved {}", path.display()),
             Err(e) => format!("Could not save project: {e}"),
         };
@@ -212,9 +222,14 @@ impl App {
 
     fn request_solve(&mut self) {
         self.generation += 1;
-        self.worker.post(Request { generation: self.generation, project: self.project.clone(), overlay: self.overlay.clone() });
+        self.worker.post(Request {
+            generation: self.generation,
+            project: self.project.clone(),
+            overlay: self.overlay.clone(),
+        });
         self.solving = true;
-        self.solve_started.get_or_insert_with(std::time::Instant::now);
+        self.solve_started
+            .get_or_insert_with(std::time::Instant::now);
         self.dirty = false;
     }
 
@@ -260,131 +275,176 @@ impl App {
                 }
             });
         });
-        egui::CollapsingHeader::new("Setup").default_open(true).show(ui, |ui| {
-            combo(ui, "Units").selected_text(format!("{:?}", self.units)).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.units, UnitSystem::Si, "SI");
-                ui.selectable_value(&mut self.units, UnitSystem::Imperial, "Imperial");
-            });
-            let mut obj = self.project.objective;
-            combo(ui, "Minimize").selected_text(obj.label()).show_ui(ui, |ui| {
-                ui.selectable_value(&mut obj, Objective::TakeoffWeight, "takeoff weight");
-                ui.selectable_value(&mut obj, Objective::EmptyWeight, "empty weight");
-                ui.selectable_value(&mut obj, Objective::FuelWeight, "fuel weight");
-            });
-            if obj != self.project.objective {
-                self.project.objective = obj;
-                ch = true;
-            }
-            let mut m = self.project.method;
-            combo(ui, "Method").selected_text(m.label()).show_ui(ui, |ui| {
-                for &x in Method::ALL.iter() {
-                    ui.selectable_value(&mut m, x, x.label()).on_hover_text(x.citation());
+        egui::CollapsingHeader::new("Setup")
+            .default_open(true)
+            .show(ui, |ui| {
+                combo(ui, "Units")
+                    .selected_text(format!("{:?}", self.units))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.units, UnitSystem::Si, "SI");
+                        ui.selectable_value(&mut self.units, UnitSystem::Imperial, "Imperial");
+                    });
+                let mut obj = self.project.objective;
+                combo(ui, "Minimize")
+                    .selected_text(obj.label())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut obj, Objective::TakeoffWeight, "takeoff weight");
+                        ui.selectable_value(&mut obj, Objective::EmptyWeight, "empty weight");
+                        ui.selectable_value(&mut obj, Objective::FuelWeight, "fuel weight");
+                    });
+                if obj != self.project.objective {
+                    self.project.objective = obj;
+                    ch = true;
                 }
-            });
-            if m != self.project.method {
-                self.project.method = m;
-                ch = true;
-            }
-            ui.label("Overlay methods on the diagram:");
-            ui.horizontal_wrapped(|ui| {
-                for &x in Method::ALL.iter() {
-                    let mut on = self.overlay.contains(&x);
-                    if ui.checkbox(&mut on, x.label()).changed() {
-                        if on {
-                            self.overlay.push(x);
-                        } else {
-                            self.overlay.retain(|y| *y != x);
+                let mut m = self.project.method;
+                combo(ui, "Method")
+                    .selected_text(m.label())
+                    .show_ui(ui, |ui| {
+                        for &x in Method::ALL.iter() {
+                            ui.selectable_value(&mut m, x, x.label())
+                                .on_hover_text(x.citation());
                         }
-                        ch = true;
+                    });
+                if m != self.project.method {
+                    self.project.method = m;
+                    ch = true;
+                }
+                ui.label("Overlay methods on the diagram:");
+                ui.horizontal_wrapped(|ui| {
+                    for &x in Method::ALL.iter() {
+                        let mut on = self.overlay.contains(&x);
+                        if ui.checkbox(&mut on, x.label()).changed() {
+                            if on {
+                                self.overlay.push(x);
+                            } else {
+                                self.overlay.retain(|y| *y != x);
+                            }
+                            ch = true;
+                        }
                     }
-                }
-            });
-            let mut kind = self.project.layout.kind;
-            combo(ui, "Layout").selected_text(kind.label()).show_ui(ui, |ui| {
-                for &k in Layout::all() {
-                    ui.selectable_value(&mut kind, k, k.label()).on_hover_text(k.description());
-                }
-            });
-            let mut lift = self.project.layout.lift_system;
-            combo(ui, "Lift system").selected_text(lift.label()).show_ui(ui, |ui| {
-                for &l in Layout::all_lift_systems() {
-                    ui.selectable_value(&mut lift, l, l.label()).on_hover_text(l.description());
-                }
-            });
-            if kind != self.project.layout.kind || lift != self.project.layout.lift_system {
-                self.project.layout.kind = kind;
-                self.project.layout.lift_system = lift;
-                ch = true;
-            }
-            let fam = family(&self.project.weight_model);
-            let mut new_fam = fam;
-            combo(ui, "Weight model").selected_text(self.project.weight_model.label()).show_ui(ui, |ui| {
-                ui.selectable_value(&mut new_fam, Family::Simple, "Simple");
-                ui.selectable_value(&mut new_fam, Family::Raymer, "Raymer (Table 3.1)");
-                ui.selectable_value(&mut new_fam, Family::Roskam, "Roskam Part I");
-            });
-            if new_fam != fam {
-                self.project.weight_model = match new_fam {
-                    Family::Simple => WeightModel::Simple,
-                    Family::Raymer => WeightModel::Raymer { class: RaymerClass::all()[0], composite: false, variable_sweep: false, adjust: Adjust::default() },
-                    Family::Roskam => WeightModel::Roskam { class: RoskamClass::all()[0], adjust: Adjust::default() },
-                };
-                ch = true;
-            }
-            match &mut self.project.weight_model {
-                WeightModel::Raymer { class, composite, variable_sweep, .. } => {
-                    let mut c = *class;
-                    combo(ui, "Raymer class").selected_text(c.label()).show_ui(ui, |ui| {
-                        for &x in RaymerClass::all() {
-                            ui.selectable_value(&mut c, x, x.label());
+                });
+                let mut kind = self.project.layout.kind;
+                combo(ui, "Layout")
+                    .selected_text(kind.label())
+                    .show_ui(ui, |ui| {
+                        for &k in Layout::all() {
+                            ui.selectable_value(&mut kind, k, k.label())
+                                .on_hover_text(k.description());
                         }
                     });
-                    ch |= c != *class;
-                    *class = c;
-                    ch |= ui.checkbox(composite, "Composite structure").changed();
-                    ch |= ui.checkbox(variable_sweep, "Variable sweep").changed();
-                }
-                WeightModel::Roskam { class, .. } => {
-                    let mut c = *class;
-                    combo(ui, "Roskam class").selected_text(c.label()).show_ui(ui, |ui| {
-                        for &x in RoskamClass::all() {
-                            ui.selectable_value(&mut c, x, x.label());
+                let mut lift = self.project.layout.lift_system;
+                combo(ui, "Lift system")
+                    .selected_text(lift.label())
+                    .show_ui(ui, |ui| {
+                        for &l in Layout::all_lift_systems() {
+                            ui.selectable_value(&mut lift, l, l.label())
+                                .on_hover_text(l.description());
                         }
                     });
-                    ch |= c != *class;
-                    *class = c;
+                if kind != self.project.layout.kind || lift != self.project.layout.lift_system {
+                    self.project.layout.kind = kind;
+                    self.project.layout.lift_system = lift;
+                    ch = true;
                 }
-                _ => {}
-            }
-        });
-        egui::CollapsingHeader::new("Aerodynamics").default_open(true).show(ui, |ui| {
-            let a = &mut self.project.aero;
-            ch |= lslider(ui, "CD0", &mut a.cd0, 0.008..=0.05);
-            ch |= lslider(ui, "K1", &mut a.k1, 0.03..=0.25);
-            ch |= lslider(ui, "CLmax clean", &mut a.cl_max_clean, 0.8..=2.2);
-            ch |= lslider(ui, "CLmax takeoff", &mut a.cl_max_takeoff, 1.0..=3.0);
-            ch |= lslider(ui, "CLmax landing", &mut a.cl_max_landing, 1.0..=3.5);
-        });
-        egui::CollapsingHeader::new("Weights").default_open(true).show(ui, |ui| {
-            let m = &mut self.project.masses;
-            let scale = self.units.show(Dim::Mass, 1.0).0;
-            let unit = self.units.show(Dim::Mass, 1.0).1;
-            let mut payload = m.payload.0 * scale;
-            ui.label(format!("payload ({unit})"));
-            if ui.add_sized([ui.available_width(), 18.0], egui::Slider::new(&mut payload, 100.0 * scale..=60000.0 * scale).logarithmic(true).clamping(egui::SliderClamping::Never)).changed() {
-                m.payload.0 = payload / scale;
-                ch = true;
-            }
-            ch |= lslider(ui, "fixed fraction", &mut m.fixed_fraction, 0.05..=0.45);
-            ch |= lslider(ui, "wing kg/m²", &mut m.wing_mass_per_area, 5.0..=80.0);
-            ch |= lslider(ui, "engine T/W", &mut m.engine_specific, 2.0..=15.0);
-        });
+                let fam = family(&self.project.weight_model);
+                let mut new_fam = fam;
+                combo(ui, "Weight model")
+                    .selected_text(self.project.weight_model.label())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut new_fam, Family::Simple, "Simple");
+                        ui.selectable_value(&mut new_fam, Family::Raymer, "Raymer (Table 3.1)");
+                        ui.selectable_value(&mut new_fam, Family::Roskam, "Roskam Part I");
+                    });
+                if new_fam != fam {
+                    self.project.weight_model = match new_fam {
+                        Family::Simple => WeightModel::Simple,
+                        Family::Raymer => WeightModel::Raymer {
+                            class: RaymerClass::all()[0],
+                            composite: false,
+                            variable_sweep: false,
+                            adjust: Adjust::default(),
+                        },
+                        Family::Roskam => WeightModel::Roskam {
+                            class: RoskamClass::all()[0],
+                            adjust: Adjust::default(),
+                        },
+                    };
+                    ch = true;
+                }
+                match &mut self.project.weight_model {
+                    WeightModel::Raymer {
+                        class,
+                        composite,
+                        variable_sweep,
+                        ..
+                    } => {
+                        let mut c = *class;
+                        combo(ui, "Raymer class")
+                            .selected_text(c.label())
+                            .show_ui(ui, |ui| {
+                                for &x in RaymerClass::all() {
+                                    ui.selectable_value(&mut c, x, x.label());
+                                }
+                            });
+                        ch |= c != *class;
+                        *class = c;
+                        ch |= ui.checkbox(composite, "Composite structure").changed();
+                        ch |= ui.checkbox(variable_sweep, "Variable sweep").changed();
+                    }
+                    WeightModel::Roskam { class, .. } => {
+                        let mut c = *class;
+                        combo(ui, "Roskam class")
+                            .selected_text(c.label())
+                            .show_ui(ui, |ui| {
+                                for &x in RoskamClass::all() {
+                                    ui.selectable_value(&mut c, x, x.label());
+                                }
+                            });
+                        ch |= c != *class;
+                        *class = c;
+                    }
+                    _ => {}
+                }
+            });
+        egui::CollapsingHeader::new("Aerodynamics")
+            .default_open(true)
+            .show(ui, |ui| {
+                let a = &mut self.project.aero;
+                ch |= lslider(ui, "CD0", &mut a.cd0, 0.008..=0.05);
+                ch |= lslider(ui, "K1", &mut a.k1, 0.03..=0.25);
+                ch |= lslider(ui, "CLmax clean", &mut a.cl_max_clean, 0.8..=2.2);
+                ch |= lslider(ui, "CLmax takeoff", &mut a.cl_max_takeoff, 1.0..=3.0);
+                ch |= lslider(ui, "CLmax landing", &mut a.cl_max_landing, 1.0..=3.5);
+            });
+        egui::CollapsingHeader::new("Weights")
+            .default_open(true)
+            .show(ui, |ui| {
+                let m = &mut self.project.masses;
+                let scale = self.units.show(Dim::Mass, 1.0).0;
+                let unit = self.units.show(Dim::Mass, 1.0).1;
+                let mut payload = m.payload.0 * scale;
+                ui.label(format!("payload ({unit})"));
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 18.0],
+                        egui::Slider::new(&mut payload, 100.0 * scale..=60000.0 * scale)
+                            .logarithmic(true)
+                            .clamping(egui::SliderClamping::Never),
+                    )
+                    .changed()
+                {
+                    m.payload.0 = payload / scale;
+                    ch = true;
+                }
+                ch |= lslider(ui, "fixed fraction", &mut m.fixed_fraction, 0.05..=0.45);
+                ch |= lslider(ui, "wing kg/m²", &mut m.wing_mass_per_area, 5.0..=80.0);
+                ch |= lslider(ui, "engine T/W", &mut m.engine_specific, 2.0..=15.0);
+            });
         if ch {
             self.dirty = true;
         }
     }
 }
-
 
 impl App {
     fn goto(&mut self, t: Tab, now: f64) {
@@ -402,102 +462,207 @@ impl App {
 
     fn top_bar(&mut self, ctx: &egui::Context) {
         let p = theme::pal(ctx);
-        let frame = egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, p.border));
-        egui::TopBottomPanel::top("top").exact_height(46.0).show_separator_line(false).frame(frame).show(ctx, |ui| {
-            ui.horizontal_centered(|ui| {
-                if theme::icon_button(ui, "menu", "Show or hide the sidebar", |pt, r, c, _| theme::paint_menu(pt, r, c)).clicked() {
-                    self.sidebar_open = !self.sidebar_open;
-                }
-                // Logo: accent tile with a constraint-curve glyph.
-                let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-                ui.painter().rect_filled(r, CornerRadius::same(6), p.accent);
-                let g = r.shrink(5.0);
-                let pts: Vec<Pos2> = (0..=10)
-                    .map(|i| {
-                        let t = i as f32 / 10.0;
-                        Pos2::new(g.left() + t * g.width(), g.bottom() - g.height() * (0.15 + 0.85 * (1.0 - t).powi(2)))
+        let frame = egui::Frame::NONE
+            .fill(p.panel)
+            .inner_margin(egui::Margin::symmetric(12, 0))
+            .stroke(Stroke::new(1.0_f32, p.border));
+        egui::TopBottomPanel::top("top")
+            .exact_height(46.0)
+            .show_separator_line(false)
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    if theme::icon_button(ui, "menu", "Show or hide the sidebar", |pt, r, c, _| {
+                        theme::paint_menu(pt, r, c)
                     })
-                    .collect();
-                ui.painter().add(egui::Shape::line(pts, Stroke::new(1.8_f32, Color32::WHITE)));
-                ui.label(RichText::new("Aircraft Constraint Designer").strong().size(15.0));
-                ui.add_space(6.0);
-                ui.label(RichText::new(&self.project.name).color(p.dim));
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let running = self.mdo.is_running();
-                    let label = if running { "Optimizing…" } else { "▶ Optimize" };
-                    let opt = egui::Button::new(RichText::new(label).strong().color(Color32::WHITE)).fill(p.accent).corner_radius(CornerRadius::same(14)).min_size(vec2(0.0, 26.0));
-                    if ui.add_enabled(!running, opt).on_hover_text("Run the OpenMDAO optimizer on this project in the background").on_disabled_hover_text("An optimizer run is in progress; see the Optimizer tab").clicked() {
-                        self.mdo.request_run();
-                        self.tab = Tab::Optimizer;
+                    .clicked()
+                    {
+                        self.sidebar_open = !self.sidebar_open;
                     }
-                    let guide = egui::Button::new(RichText::new("? Guide").strong()).corner_radius(CornerRadius::same(14)).min_size(vec2(0.0, 26.0));
-                    if ui.add(guide).on_hover_text("Open the searchable guide").clicked() {
-                        self.help.open = !self.help.open;
-                    }
-                    let dark = self.dark;
-                    let tip = if dark { "Switch to the light theme" } else { "Switch to the dark theme" };
-                    if theme::icon_button(ui, "theme", tip, |pt, r, c, bg| theme::paint_theme(pt, r, c, bg, dark)).clicked() {
-                        self.set_dark(ctx, !dark);
-                    }
+                    // Logo: accent tile with a constraint-curve glyph.
+                    let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+                    ui.painter().rect_filled(r, CornerRadius::same(6), p.accent);
+                    let g = r.shrink(5.0);
+                    let pts: Vec<Pos2> = (0..=10)
+                        .map(|i| {
+                            let t = i as f32 / 10.0;
+                            Pos2::new(
+                                g.left() + t * g.width(),
+                                g.bottom() - g.height() * (0.15 + 0.85 * (1.0 - t).powi(2)),
+                            )
+                        })
+                        .collect();
+                    ui.painter()
+                        .add(egui::Shape::line(pts, Stroke::new(1.8_f32, Color32::WHITE)));
+                    ui.label(
+                        RichText::new("Aircraft Constraint Designer")
+                            .strong()
+                            .size(15.0),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(&self.project.name).color(p.dim));
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        let running = self.mdo.is_running();
+                        let label = if running {
+                            "Optimizing…"
+                        } else {
+                            "▶ Optimize"
+                        };
+                        let opt =
+                            egui::Button::new(RichText::new(label).strong().color(Color32::WHITE))
+                                .fill(p.accent)
+                                .corner_radius(CornerRadius::same(14))
+                                .min_size(vec2(0.0, 26.0));
+                        if ui
+                            .add_enabled(!running, opt)
+                            .on_hover_text(
+                                "Run the OpenMDAO optimizer on this project in the background",
+                            )
+                            .on_disabled_hover_text(
+                                "An optimizer run is in progress; see the Optimizer tab",
+                            )
+                            .clicked()
+                        {
+                            self.mdo.request_run();
+                            self.tab = Tab::Optimizer;
+                        }
+                        let guide = egui::Button::new(RichText::new("? Guide").strong())
+                            .corner_radius(CornerRadius::same(14))
+                            .min_size(vec2(0.0, 26.0));
+                        if ui
+                            .add(guide)
+                            .on_hover_text("Open the searchable guide")
+                            .clicked()
+                        {
+                            self.help.open = !self.help.open;
+                        }
+                        let dark = self.dark;
+                        let tip = if dark {
+                            "Switch to the light theme"
+                        } else {
+                            "Switch to the dark theme"
+                        };
+                        if theme::icon_button(ui, "theme", tip, |pt, r, c, bg| {
+                            theme::paint_theme(pt, r, c, bg, dark)
+                        })
+                        .clicked()
+                        {
+                            self.set_dark(ctx, !dark);
+                        }
+                    });
                 });
             });
-        });
     }
 
     /// Tab strip with an animated selection underline. Returns the clicked tab and the strip's rect.
     fn tab_strip(&mut self, ctx: &egui::Context) -> (Option<Tab>, Rect) {
         let p = theme::pal(ctx);
-        let frame = egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin::symmetric(10, 0)).stroke(Stroke::new(1.0_f32, p.border));
+        let frame = egui::Frame::NONE
+            .fill(p.panel)
+            .inner_margin(egui::Margin::symmetric(10, 0))
+            .stroke(Stroke::new(1.0_f32, p.border));
         let mut clicked = None;
-        let out = egui::TopBottomPanel::top("tabs").exact_height(36.0).show_separator_line(false).frame(frame).show(ctx, |ui| {
-            let mut sel = Rect::NOTHING;
-            egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    for (t, label) in Tab::ALL {
-                        let selected = t == self.tab;
-                        let font = egui::FontId::proportional(13.5);
-                        let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), p.text);
-                        let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 26.0, 36.0), Sense::click());
-                        let h = ctx.animate_bool_with_time(Id::new(("tab-h", label)), resp.hovered() && !selected, 0.12);
-                        let bg = rect.shrink2(vec2(0.0, 5.0));
-                        ui.painter().rect_filled(bg, CornerRadius::same(6), p.card_hover.gamma_multiply(h));
-                        let col = if selected { p.text } else { p.dim.lerp_to_gamma(p.text, h) };
-                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, font, col);
-                        if selected {
-                            sel = rect;
-                        }
-                        if resp.clicked() {
-                            clicked = Some(t);
-                        }
-                    }
-                });
-                // Underline glides between tabs (animated edges, no layout change).
-                let l = ctx.animate_value_with_time(Id::new("ul-l"), sel.left() + 8.0, 0.16);
-                let r = ctx.animate_value_with_time(Id::new("ul-r"), sel.right() - 8.0, 0.16);
-                let y = sel.bottom() - 1.0;
-                ui.painter().rect_filled(Rect::from_min_max(Pos2::new(l, y - 2.5), Pos2::new(r.max(l + 1.0), y)), CornerRadius::same(2), p.accent);
+        let out = egui::TopBottomPanel::top("tabs")
+            .exact_height(36.0)
+            .show_separator_line(false)
+            .frame(frame)
+            .show(ctx, |ui| {
+                let mut sel = Rect::NOTHING;
+                egui::ScrollArea::horizontal()
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            for (t, label) in Tab::ALL {
+                                let selected = t == self.tab;
+                                let font = egui::FontId::proportional(13.5);
+                                let galley = ui.painter().layout_no_wrap(
+                                    label.to_string(),
+                                    font.clone(),
+                                    p.text,
+                                );
+                                let (rect, resp) = ui.allocate_exact_size(
+                                    vec2(galley.size().x + 26.0, 36.0),
+                                    Sense::click(),
+                                );
+                                let h = ctx.animate_bool_with_time(
+                                    Id::new(("tab-h", label)),
+                                    resp.hovered() && !selected,
+                                    0.12,
+                                );
+                                let bg = rect.shrink2(vec2(0.0, 5.0));
+                                ui.painter().rect_filled(
+                                    bg,
+                                    CornerRadius::same(6),
+                                    p.card_hover.gamma_multiply(h),
+                                );
+                                let col = if selected {
+                                    p.text
+                                } else {
+                                    p.dim.lerp_to_gamma(p.text, h)
+                                };
+                                ui.painter().text(
+                                    rect.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    label,
+                                    font,
+                                    col,
+                                );
+                                if selected {
+                                    sel = rect;
+                                }
+                                if resp.clicked() {
+                                    clicked = Some(t);
+                                }
+                            }
+                        });
+                        // Underline glides between tabs (animated edges, no layout change).
+                        let l =
+                            ctx.animate_value_with_time(Id::new("ul-l"), sel.left() + 8.0, 0.16);
+                        let r =
+                            ctx.animate_value_with_time(Id::new("ul-r"), sel.right() - 8.0, 0.16);
+                        let y = sel.bottom() - 1.0;
+                        ui.painter().rect_filled(
+                            Rect::from_min_max(Pos2::new(l, y - 2.5), Pos2::new(r.max(l + 1.0), y)),
+                            CornerRadius::same(2),
+                            p.accent,
+                        );
+                    });
             });
-        });
         (clicked, out.response.rect)
     }
 
     fn status_bar(&mut self, ctx: &egui::Context, busy: bool) {
         let p = theme::pal(ctx);
-        let frame = egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, p.border));
-        egui::TopBottomPanel::bottom("status").exact_height(26.0).show_separator_line(false).frame(frame).show(ctx, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.label(RichText::new(&self.status).small().color(p.dim));
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-                    let state = if self.solving { "solving".to_string() } else { format!("solved in {:.1} ms", self.last_solve_ms) };
-                    ui.label(RichText::new(format!("{state} · {threads} threads")).small().color(p.dim));
-                    if ctx.animate_bool_with_time(Id::new("busy-ind"), busy, 0.15) > 0.01 {
-                        ui.add(egui::Spinner::new().size(12.0).color(p.accent));
-                    }
+        let frame = egui::Frame::NONE
+            .fill(p.panel)
+            .inner_margin(egui::Margin::symmetric(12, 0))
+            .stroke(Stroke::new(1.0_f32, p.border));
+        egui::TopBottomPanel::bottom("status")
+            .exact_height(26.0)
+            .show_separator_line(false)
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.label(RichText::new(&self.status).small().color(p.dim));
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+                        let state = if self.solving {
+                            "solving".to_string()
+                        } else {
+                            format!("solved in {:.1} ms", self.last_solve_ms)
+                        };
+                        ui.label(
+                            RichText::new(format!("{state} · {threads} threads"))
+                                .small()
+                                .color(p.dim),
+                        );
+                        if ctx.animate_bool_with_time(Id::new("busy-ind"), busy, 0.15) > 0.01 {
+                            ui.add(egui::Spinner::new().size(12.0).color(p.accent));
+                        }
+                    });
                 });
             });
-        });
     }
 
     /// Thin indeterminate bar along the top of the tab strip while a slow solve runs.
@@ -508,34 +673,66 @@ impl App {
         }
         let p = theme::pal(ctx);
         let t = ctx.input(|i| i.time);
-        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::new("busy-layer")));
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            Id::new("busy-layer"),
+        ));
         let w = strip.width();
         let seg = w * 0.28;
         let x = strip.left() + ((t * 0.9) % 1.0) as f32 * (w + seg) - seg;
-        let r = Rect::from_min_max(Pos2::new(x.max(strip.left()), strip.top()), Pos2::new((x + seg).min(strip.right()), strip.top() + 2.0));
+        let r = Rect::from_min_max(
+            Pos2::new(x.max(strip.left()), strip.top()),
+            Pos2::new((x + seg).min(strip.right()), strip.top() + 2.0),
+        );
         painter.rect_filled(r, 0.0, p.accent.gamma_multiply(a));
         ctx.request_repaint();
     }
 
     fn sidebar(&mut self, ctx: &egui::Context) {
         let p = theme::pal(ctx);
-        let w = ctx.animate_value_with_time(Id::new("sidebar-w"), if self.sidebar_open { SIDEBAR_W } else { 0.0 }, 0.18);
+        let w = ctx.animate_value_with_time(
+            Id::new("sidebar-w"),
+            if self.sidebar_open { SIDEBAR_W } else { 0.0 },
+            0.18,
+        );
         if w < 2.0 {
             return;
         }
-        let frame = egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin { left: 8, right: 0, top: 8, bottom: 0 }).stroke(Stroke::new(1.0_f32, p.border));
-        egui::SidePanel::left("controls").exact_width(w).resizable(false).show_separator_line(false).frame(frame).show(ctx, |ui| {
-            // Lay the content out at its full width and let the panel clip it while it slides.
-            let full = Rect::from_min_size(ui.max_rect().min, vec2(SIDEBAR_W - 8.0, ui.max_rect().height()));
-            let mut child = ui.new_child(UiBuilder::new().max_rect(full).layout(egui::Layout::top_down(Align::Min)));
-            child.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
-            child.set_opacity((w / SIDEBAR_W).clamp(0.0, 1.0));
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut child, |ui| {
-                ui.set_max_width(SIDEBAR_W - 26.0);
-                self.controls(ui);
-                ui.add_space(12.0);
+        let frame = egui::Frame::NONE
+            .fill(p.panel)
+            .inner_margin(egui::Margin {
+                left: 8,
+                right: 0,
+                top: 8,
+                bottom: 0,
+            })
+            .stroke(Stroke::new(1.0_f32, p.border));
+        egui::SidePanel::left("controls")
+            .exact_width(w)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(frame)
+            .show(ctx, |ui| {
+                // Lay the content out at its full width and let the panel clip it while it slides.
+                let full = Rect::from_min_size(
+                    ui.max_rect().min,
+                    vec2(SIDEBAR_W - 8.0, ui.max_rect().height()),
+                );
+                let mut child = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(full)
+                        .layout(egui::Layout::top_down(Align::Min)),
+                );
+                child.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
+                child.set_opacity((w / SIDEBAR_W).clamp(0.0, 1.0));
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(&mut child, |ui| {
+                        ui.set_max_width(SIDEBAR_W - 26.0);
+                        self.controls(ui);
+                        ui.add_space(12.0);
+                    });
             });
-        });
     }
 }
 
@@ -551,7 +748,10 @@ impl eframe::App for App {
             *n += 1;
             let dt = t0.elapsed().as_secs_f64();
             if dt >= 1.0 {
-                eprintln!("ACD_UI_FPS: {n} frames in {dt:.2} s = {:.1} fps", *n as f64 / dt);
+                eprintln!(
+                    "ACD_UI_FPS: {n} frames in {dt:.2} s = {:.1} fps",
+                    *n as f64 / dt
+                );
                 *t0 = std::time::Instant::now();
                 *n = 0;
             }
@@ -567,7 +767,10 @@ impl eframe::App for App {
                     self.tab = *t;
                     ctx.request_repaint();
                 } else {
-                    eprintln!("ACD_UI_SELFTEST: visited {} tabs without a panic", Tab::ALL.len());
+                    eprintln!(
+                        "ACD_UI_SELFTEST: visited {} tabs without a panic",
+                        Tab::ALL.len()
+                    );
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             } else {
@@ -578,7 +781,9 @@ impl eframe::App for App {
             self.request_solve();
         }
         // Only show the busy indicators for solves that take noticeable time, so fast ones do not flicker.
-        let busy = self.solve_started.is_some_and(|t| t.elapsed().as_millis() > 120);
+        let busy = self
+            .solve_started
+            .is_some_and(|t| t.elapsed().as_millis() > 120);
         if self.solving && !busy {
             ctx.request_repaint_after(std::time::Duration::from_millis(130));
         }
@@ -665,17 +870,32 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let size = std::env::var("ACD_UI_SIZE")
         .ok()
-        .and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?])))
+        .and_then(|s| {
+            s.split_once('x')
+                .and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?]))
+        })
         .unwrap_or([1360.0, 820.0]);
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size(size).with_min_inner_size([900.0, 600.0]).with_title("Aircraft Constraint Designer"),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size(size)
+            .with_min_inner_size([900.0, 600.0])
+            .with_title("Aircraft Constraint Designer"),
         ..Default::default()
     };
     eframe::run_native("acd-ui", opts, Box::new(|cc| Ok(Box::new(App::new(cc)))))
 }
 
 /// A slider with its full label on its own line above a full-width track, so labels never truncate.
-fn lslider(ui: &mut egui::Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>) -> bool {
+fn lslider(
+    ui: &mut egui::Ui,
+    label: &str,
+    v: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+) -> bool {
     ui.label(label);
-    ui.add_sized([ui.available_width(), 18.0], egui::Slider::new(v, range).clamping(egui::SliderClamping::Never)).changed()
+    ui.add_sized(
+        [ui.available_width(), 18.0],
+        egui::Slider::new(v, range).clamping(egui::SliderClamping::Never),
+    )
+    .changed()
 }

@@ -125,7 +125,11 @@ pub struct Spec {
 
 impl Spec {
     pub const fn new(unit: U, rule: Rule) -> Spec {
-        Spec { unit, rule, typ: None }
+        Spec {
+            unit,
+            rule,
+            typ: None,
+        }
     }
     pub const fn typ(mut self, lo: f64, hi: f64) -> Spec {
         self.typ = Some((lo, hi));
@@ -146,16 +150,28 @@ pub const RED: Color32 = Color32::from_rgb(220, 70, 70);
 pub const AMBER: Color32 = Color32::from_rgb(220, 160, 40);
 
 fn outline(ui: &Ui, r: &egui::Response, c: Color32) {
-    ui.painter().rect_stroke(r.rect.expand(1.0), 3.0_f32, Stroke::new(1.5_f32, c), StrokeKind::Outside);
+    ui.painter().rect_stroke(
+        r.rect.expand(1.0),
+        3.0_f32,
+        Stroke::new(1.5_f32, c),
+        StrokeKind::Outside,
+    );
 }
 
 /// Reset-to-loaded button; returns the base value when clicked.
-fn reset_button(ui: &mut Ui, base: Option<f64>, cur: f64, shown: impl Fn(f64) -> String) -> Option<f64> {
+fn reset_button(
+    ui: &mut Ui,
+    base: Option<f64>,
+    cur: f64,
+    shown: impl Fn(f64) -> String,
+) -> Option<f64> {
     let b = base?;
     if (b - cur).abs() <= 1e-12 * b.abs().max(cur.abs()).max(1e-300) {
         return None;
     }
-    let r = ui.small_button("reset").on_hover_text(format!("Reset to loaded value ({})", shown(b)));
+    let r = ui
+        .small_button("reset")
+        .on_hover_text(format!("Reset to loaded value ({})", shown(b)));
     r.clicked().then_some(b)
 }
 
@@ -217,10 +233,19 @@ pub fn count(ui: &mut Ui, cx: &Cx, path: &str, v: &mut usize, min: usize, max: u
         if *v < min || *v > max {
             cx.errors.set(cx.errors.get() + 1);
             outline(ui, &r, RED);
-            ui.label(RichText::new(format!("use {min} to {max}")).small().color(RED));
+            ui.label(
+                RichText::new(format!("use {min} to {max}"))
+                    .small()
+                    .color(RED),
+            );
         }
         if let Some(b) = cx.base.pointer(path).and_then(|b| b.as_u64()) {
-            if b as usize != *v && ui.small_button("reset").on_hover_text(format!("Reset to loaded value ({b})")).clicked() {
+            if b as usize != *v
+                && ui
+                    .small_button("reset")
+                    .on_hover_text(format!("Reset to loaded value ({b})"))
+                    .clicked()
+            {
                 *v = b as usize;
                 changed = true;
             }
@@ -230,17 +255,36 @@ pub fn count(ui: &mut Ui, cx: &Cx, path: &str, v: &mut usize, min: usize, max: u
 }
 
 /// Optional number: a checkbox ("override") plus a field. `default` is used when switched on.
-pub fn opt_num(ui: &mut Ui, cx: &Cx, path: &str, v: &mut Option<f64>, default: f64, spec: Spec) -> bool {
+pub fn opt_num(
+    ui: &mut Ui,
+    cx: &Cx,
+    path: &str,
+    v: &mut Option<f64>,
+    default: f64,
+    spec: Spec,
+) -> bool {
     opt_num_note(ui, cx, path, v, default, spec, None)
 }
 
 /// Like [`opt_num`] with custom text for the "not overridden" state.
 #[allow(clippy::too_many_arguments)]
-pub fn opt_num_note(ui: &mut Ui, cx: &Cx, path: &str, v: &mut Option<f64>, default: f64, spec: Spec, note: Option<&str>) -> bool {
+pub fn opt_num_note(
+    ui: &mut Ui,
+    cx: &Cx,
+    path: &str,
+    v: &mut Option<f64>,
+    default: f64,
+    spec: Spec,
+    note: Option<&str>,
+) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         let mut on = v.is_some();
-        if ui.checkbox(&mut on, "").on_hover_text("Override the built-in value").changed() {
+        if ui
+            .checkbox(&mut on, "")
+            .on_hover_text("Override the built-in value")
+            .changed()
+        {
             *v = on.then_some(default);
             changed = true;
         }
@@ -248,7 +292,10 @@ pub fn opt_num_note(ui: &mut Ui, cx: &Cx, path: &str, v: &mut Option<f64>, defau
             Some(x) => changed |= num(ui, cx, path, x, spec),
             None => {
                 let (f, l, _) = spec.unit.conv(cx.sys);
-                let t = note.map_or_else(|| format!("auto ({} {l})", format_sig(default * f)), |n| format!("auto ({n})"));
+                let t = note.map_or_else(
+                    || format!("auto ({} {l})", format_sig(default * f)),
+                    |n| format!("auto ({n})"),
+                );
                 ui.label(RichText::new(t).weak());
             }
         }
@@ -268,16 +315,26 @@ pub fn row(ui: &mut Ui, label: &str, topic: &str, add: impl FnOnce(&mut Ui) -> b
 }
 
 /// Mach or true airspeed. Mach wins when both are present (as in the solver).
-pub fn mach_or_speed(ui: &mut Ui, cx: &Cx, base: &str, alt_m: f64, mach: &mut Option<f64>, speed: &mut Option<acd_core::units::Speed>) -> bool {
+pub fn mach_or_speed(
+    ui: &mut Ui,
+    cx: &Cx,
+    base: &str,
+    alt_m: f64,
+    mach: &mut Option<f64>,
+    speed: &mut Option<acd_core::units::Speed>,
+) -> bool {
     let mut changed = false;
     let a = acd_core::atmosphere::isa(alt_m).sound_speed;
     ui.horizontal(|ui| {
         let is_mach = mach.is_some();
         let mut m = is_mach;
-        egui::ComboBox::from_id_salt(format!("{base}/ms")).width(64.0).selected_text(if m { "Mach" } else { "Speed" }).show_ui(ui, |ui| {
-            ui.selectable_value(&mut m, true, "Mach");
-            ui.selectable_value(&mut m, false, "Speed");
-        });
+        egui::ComboBox::from_id_salt(format!("{base}/ms"))
+            .width(64.0)
+            .selected_text(if m { "Mach" } else { "Speed" })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut m, true, "Mach");
+                ui.selectable_value(&mut m, false, "Speed");
+            });
         if m != is_mach {
             changed = true;
             if m {
@@ -289,10 +346,29 @@ pub fn mach_or_speed(ui: &mut Ui, cx: &Cx, base: &str, alt_m: f64, mach: &mut Op
             }
         }
         if let Some(x) = mach {
-            changed |= num(ui, cx, &format!("{base}/mach"), x, Spec::new(U::None, Rule::NonNeg).typ(0.05, 3.5));
-            ui.label(RichText::new(format!("= {} {}", format_sig(to_display(U::Dim(Dim::Speed), cx.sys, *x * a)), U::Dim(Dim::Speed).conv(cx.sys).1)).weak());
+            changed |= num(
+                ui,
+                cx,
+                &format!("{base}/mach"),
+                x,
+                Spec::new(U::None, Rule::NonNeg).typ(0.05, 3.5),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "= {} {}",
+                    format_sig(to_display(U::Dim(Dim::Speed), cx.sys, *x * a)),
+                    U::Dim(Dim::Speed).conv(cx.sys).1
+                ))
+                .weak(),
+            );
         } else if let Some(s) = speed {
-            changed |= num(ui, cx, &format!("{base}/speed"), &mut s.0, Spec::new(U::Dim(Dim::Speed), Rule::Pos));
+            changed |= num(
+                ui,
+                cx,
+                &format!("{base}/speed"),
+                &mut s.0,
+                Spec::new(U::Dim(Dim::Speed), Rule::Pos),
+            );
             ui.label(RichText::new(format!("= M {}", format_sig(s.0 / a))).weak());
         }
     });
@@ -311,9 +387,14 @@ mod tests {
         assert_eq!(parse_input(u, UnitSystem::Si, "5000").unwrap(), 5000.0);
         // Typed units win.
         assert!((parse_input(u, UnitSystem::Si, "5000 ft").unwrap() - 1524.0).abs() < 1e-9);
-        assert!((parse_input(U::Dim(Dim::Speed), UnitSystem::Si, "250 kt").unwrap() - 128.611).abs() < 1e-2);
+        assert!(
+            (parse_input(U::Dim(Dim::Speed), UnitSystem::Si, "250 kt").unwrap() - 128.611).abs()
+                < 1e-2
+        );
         assert!((parse_input(U::Rate, UnitSystem::Imperial, "1000").unwrap() - 5.08).abs() < 1e-9);
-        assert!((parse_input(U::Range, UnitSystem::Si, "400 nmi").unwrap() - 740_800.0).abs() < 1e-6);
+        assert!(
+            (parse_input(U::Range, UnitSystem::Si, "400 nmi").unwrap() - 740_800.0).abs() < 1e-6
+        );
         // Errors are messages, not panics.
         assert!(parse_input(u, UnitSystem::Si, "5 kg").is_err());
         assert!(parse_input(u, UnitSystem::Si, "abc").is_err());
@@ -323,13 +404,26 @@ mod tests {
 
     #[test]
     fn display_round_trip() {
-        let units = [U::None, U::Dim(Dim::Length), U::Dim(Dim::Speed), U::Dim(Dim::Mass), U::Dim(Dim::Time), U::Dim(Dim::WingLoading), U::Dim(Dim::Sfc), U::Rate, U::Range];
+        let units = [
+            U::None,
+            U::Dim(Dim::Length),
+            U::Dim(Dim::Speed),
+            U::Dim(Dim::Mass),
+            U::Dim(Dim::Time),
+            U::Dim(Dim::WingLoading),
+            U::Dim(Dim::Sfc),
+            U::Rate,
+            U::Range,
+        ];
         for sys in [UnitSystem::Si, UnitSystem::Imperial] {
             for u in units {
                 for si in [0.0, 0.0123, 1.0, 77.7, 12_345.6, 3.0e6] {
                     let text = format_sig(to_display(u, sys, si));
                     let back = parse_input(u, sys, &text).unwrap();
-                    assert!((back - si).abs() <= 2e-4 * si.abs().max(1e-9), "{u:?} {sys:?} {si} -> {text} -> {back}");
+                    assert!(
+                        (back - si).abs() <= 2e-4 * si.abs().max(1e-9),
+                        "{u:?} {sys:?} {si} -> {text} -> {back}"
+                    );
                 }
             }
         }

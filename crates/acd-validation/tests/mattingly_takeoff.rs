@@ -15,8 +15,20 @@ use acd_validation::*;
 /// `a = -(beta / (rho g psi)) ln{1 - psi k^2 beta / (CLmax (alpha T/W - beta mu))}`,
 /// `b = t_R k sqrt(2 beta / (rho CLmax))`.
 #[allow(clippy::too_many_arguments)]
-fn book_ws_case6(tw: f64, alpha: f64, beta: f64, mu: f64, k: f64, t_r: f64, rho: f64, cl_max: f64, psi: f64, s_to: f64) -> f64 {
-    let a = -(beta / (rho * G_FT * psi)) * (1.0 - psi * k * k * beta / (cl_max * (alpha * tw - beta * mu))).ln();
+fn book_ws_case6(
+    tw: f64,
+    alpha: f64,
+    beta: f64,
+    mu: f64,
+    k: f64,
+    t_r: f64,
+    rho: f64,
+    cl_max: f64,
+    psi: f64,
+    s_to: f64,
+) -> f64 {
+    let a = -(beta / (rho * G_FT * psi))
+        * (1.0 - psi * k * k * beta / (cl_max * (alpha * tw - beta * mu))).ln();
     let b = t_r * k * (2.0 * beta / (rho * cl_max)).sqrt();
     let x = (-b + (b * b + 4.0 * a * s_to).sqrt()) / (2.0 * a);
     x * x
@@ -26,8 +38,16 @@ fn book_ws_case6(tw: f64, alpha: f64, beta: f64, mu: f64, k: f64, t_r: f64, rho:
 /// beta 1, rho 0.002047 slug/ft3, CLmax 2, k_TO 1.2, mu 0.05, t_R 3 s, alpha 0.9006, psi 0.3612.
 #[test]
 fn book_case_6_table_p50_is_reproduced_by_the_closed_form() {
-    for (tw, want) in [(0.4, 15.5), (0.8, 46.4), (1.2, 68.7), (1.6, 86.9), (2.0, 103.0)] {
-        let got = book_ws_case6(tw, 0.9006, 1.0, 0.05, 1.2, 3.0, 0.002047, 2.0, 0.3612, 1500.0);
+    for (tw, want) in [
+        (0.4, 15.5),
+        (0.8, 46.4),
+        (1.2, 68.7),
+        (1.6, 86.9),
+        (2.0, 103.0),
+    ] {
+        let got = book_ws_case6(
+            tw, 0.9006, 1.0, 0.05, 1.2, 3.0, 0.002047, 2.0, 0.3612, 1500.0,
+        );
         assert_rel(&format!("Case 6 T/W={tw}"), got, want, 5e-3);
     }
 }
@@ -59,7 +79,9 @@ fn engine_takeoff_constraint_recovers_the_field_length_via_the_book_equations() 
     let (cl_max, k, mu, t_r) = (2.0, 1.2, 0.05, 3.0);
     let (cd0, k1) = (0.014, 0.18);
     let a = aero(cd0, k1, cl_max);
-    let p = Propulsion::LowBypassMax { throttle_ratio: 1.07 };
+    let p = Propulsion::LowBypassMax {
+        throttle_ratio: 1.07,
+    };
     let c = constraint("name='takeoff'\ntype='takeoff_roll'\naltitude='2000 ft'\ndistance='1500 ft'\nmu=0.05\nliftoff_speed_factor=1.2\nrotation_time=3.0\nbeta=1.0");
     let atm = isa(2000.0 * FT);
     let rho = atm.density / SLUG_FT3 * 1.0; // slug/ft3
@@ -79,7 +101,9 @@ fn engine_takeoff_constraint_recovers_the_field_length_via_the_book_equations() 
 #[test]
 fn engine_takeoff_reduces_to_case_5_without_drag_or_friction() {
     let a = aero(0.0, 0.0, 2.0);
-    let p = Propulsion::LowBypassMax { throttle_ratio: 1.0 };
+    let p = Propulsion::LowBypassMax {
+        throttle_ratio: 1.0,
+    };
     let c = constraint("name='to'\ntype='takeoff_roll'\naltitude='2000 ft'\ndistance='1500 ft'\nmu=0.0\nliftoff_speed_factor=1.2\nrotation_time=3.0\nbeta=1.0");
     let atm = isa(2000.0 * FT);
     for ws in [30.0, 60.0, 90.0] {
@@ -87,6 +111,11 @@ fn engine_takeoff_reduces_to_case_5_without_drag_or_friction() {
         let v_to = 1.2 * (2.0 * ws * PSF / (atm.density * 2.0)).sqrt();
         let alpha = p.alpha(2000.0 * FT, 0.7 * v_to / atm.sound_speed);
         let s = v_to * v_to / (2.0 * acd_core::atmosphere::G0 * alpha * tw) + 3.0 * v_to;
-        assert_rel(&format!("Case 5 field length W/S={ws}"), s / FT, 1500.0, 1e-9);
+        assert_rel(
+            &format!("Case 5 field length W/S={ws}"),
+            s / FT,
+            1500.0,
+            1e-9,
+        );
     }
 }

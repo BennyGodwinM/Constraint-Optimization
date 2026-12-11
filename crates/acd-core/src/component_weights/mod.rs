@@ -54,11 +54,19 @@ pub struct Buildup {
 
 impl Buildup {
     pub fn new(method: &str) -> Self {
-        Buildup { method: method.into(), components: Vec::new() }
+        Buildup {
+            method: method.into(),
+            components: Vec::new(),
+        }
     }
 
     pub fn push(&mut self, name: &str, group: Group, lb: f64, source: &str) {
-        self.components.push(Component { name: name.into(), group, lb, source: source.into() });
+        self.components.push(Component {
+            name: name.into(),
+            group,
+            lb,
+            source: source.into(),
+        });
     }
 
     pub fn total_lb(&self) -> f64 {
@@ -66,11 +74,18 @@ impl Buildup {
     }
 
     pub fn group_lb(&self, g: Group) -> f64 {
-        self.components.iter().filter(|c| c.group == g).map(|c| c.lb).sum()
+        self.components
+            .iter()
+            .filter(|c| c.group == g)
+            .map(|c| c.lb)
+            .sum()
     }
 
     pub fn get(&self, name: &str) -> Option<f64> {
-        self.components.iter().find(|c| c.name == name).map(|c| c.lb)
+        self.components
+            .iter()
+            .find(|c| c.name == name)
+            .map(|c| c.lb)
     }
 }
 
@@ -177,17 +192,28 @@ impl Buildup {
     /// Non-empty groups in fixed order with subtotals and percent of total.
     pub fn grouped(&self) -> Vec<GroupRows<'_>> {
         let total = self.total_lb();
-        [Group::Structure, Group::Propulsion, Group::Systems, Group::Equipment]
-            .into_iter()
-            .filter_map(|g| {
-                let rows: Vec<&Component> = self.components.iter().filter(|c| c.group == g).collect();
-                if rows.is_empty() {
-                    return None;
-                }
-                let lb = rows.iter().map(|c| c.lb).sum::<f64>();
-                Some(GroupRows { group: g, label: g.label(), lb, pct: if total > 0.0 { 100.0 * lb / total } else { 0.0 }, rows })
+        [
+            Group::Structure,
+            Group::Propulsion,
+            Group::Systems,
+            Group::Equipment,
+        ]
+        .into_iter()
+        .filter_map(|g| {
+            let rows: Vec<&Component> = self.components.iter().filter(|c| c.group == g).collect();
+            if rows.is_empty() {
+                return None;
+            }
+            let lb = rows.iter().map(|c| c.lb).sum::<f64>();
+            Some(GroupRows {
+                group: g,
+                label: g.label(),
+                lb,
+                pct: if total > 0.0 { 100.0 * lb / total } else { 0.0 },
+                rows,
             })
-            .collect()
+        })
+        .collect()
     }
 
     /// Plain-text grouped table with subtotals, percent of total and, when given, a comparison to
@@ -199,14 +225,24 @@ impl Buildup {
         for g in self.grouped() {
             s += &format!("  {:<34}{:>10.1} lb {:>6.1} %\n", g.label, g.lb, g.pct);
             for c in g.rows {
-                s += &format!("    {:<32}{:>10.1} lb {:>6.1} %   {}\n", c.name, c.lb, pct(c.lb), c.source);
+                s += &format!(
+                    "    {:<32}{:>10.1} lb {:>6.1} %   {}\n",
+                    c.name,
+                    c.lb,
+                    pct(c.lb),
+                    c.source
+                );
             }
         }
         s += &format!("  {:<34}{:>10.1} lb\n", "Total", total);
         if let Some(e) = sized_empty_kg {
             let e_lb = e * LB_PER_KG;
             if e_lb > 0.0 {
-                s += &format!("  Sized empty weight               {:>10.1} lb  (buildup is {:+.1} %)\n", e_lb, 100.0 * (total / e_lb - 1.0));
+                s += &format!(
+                    "  Sized empty weight               {:>10.1} lb  (buildup is {:+.1} %)\n",
+                    e_lb,
+                    100.0 * (total / e_lb - 1.0)
+                );
             }
         }
         s
@@ -216,7 +252,13 @@ impl Buildup {
 impl ComponentWeights {
     /// A copy with the solved gross weight, wing area and thrust/power written into `inputs`
     /// (only when `from_sizing`). `w0_kg`, `s_m2`, `installed` (N, or W for propeller aircraft).
-    pub fn with_sizing(&self, w0_kg: f64, s_m2: f64, installed: f64, propeller: bool) -> ComponentWeights {
+    pub fn with_sizing(
+        &self,
+        w0_kg: f64,
+        s_m2: f64,
+        installed: f64,
+        propeller: bool,
+    ) -> ComponentWeights {
         let mut c = self.clone();
         if !self.from_sizing {
             return c;
@@ -239,7 +281,11 @@ impl ComponentWeights {
                 set("sw", ft2);
                 if !propeller {
                     set("thrust", lbf);
-                    let n_en = self.inputs.get("n_en").and_then(|v| v.as_float().or(v.as_integer().map(|i| i as f64))).unwrap_or(0.0);
+                    let n_en = self
+                        .inputs
+                        .get("n_en")
+                        .and_then(|v| v.as_float().or(v.as_integer().map(|i| i as f64)))
+                        .unwrap_or(0.0);
                     if n_en > 0.0 {
                         set("thrust_per_engine", lbf / n_en);
                     }
@@ -269,10 +315,18 @@ impl ComponentWeights {
         c
     }
 
-    fn run<T: serde::de::DeserializeOwned>(&self, f: impl Fn(&T) -> Buildup) -> Result<Buildup, String> {
+    fn run<T: serde::de::DeserializeOwned>(
+        &self,
+        f: impl Fn(&T) -> Buildup,
+    ) -> Result<Buildup, String> {
         let i: T = toml::Value::Table(self.inputs.clone())
             .try_into()
-            .map_err(|e| format!("[component_weights.inputs] for method `{}`: {e}", self.method.name()))?;
+            .map_err(|e| {
+                format!(
+                    "[component_weights.inputs] for method `{}`: {e}",
+                    self.method.name()
+                )
+            })?;
         Ok(f(&i))
     }
 
@@ -288,7 +342,10 @@ impl ComponentWeights {
             CwMethod::NicolaiLightUtility => self.run(nicolai::estimate_light_utility)?,
         };
         if !b.total_lb().is_finite() {
-            return Err(format!("component weight method `{}` gave a non-finite total; check the inputs", self.method.name()));
+            return Err(format!(
+                "component weight method `{}` gave a non-finite total; check the inputs",
+                self.method.name()
+            ));
         }
         Ok(b)
     }
@@ -298,12 +355,20 @@ impl ComponentWeights {
         let c = self.with_sizing(1000.0, 10.0, 1000.0, false);
         match c.method {
             CwMethod::RaymerGa => c.run::<raymer_ga::Inputs>(|_| Buildup::default()).map(drop),
-            CwMethod::RaymerTransport => c.run::<raymer_transport::Inputs>(|_| Buildup::default()).map(drop),
-            CwMethod::RaymerFighter => c.run::<raymer_fighter::Inputs>(|_| Buildup::default()).map(drop),
-            CwMethod::RoskamPart5 => c.run::<roskam_part5::Inputs>(|_| Buildup::default()).map(drop),
+            CwMethod::RaymerTransport => c
+                .run::<raymer_transport::Inputs>(|_| Buildup::default())
+                .map(drop),
+            CwMethod::RaymerFighter => c
+                .run::<raymer_fighter::Inputs>(|_| Buildup::default())
+                .map(drop),
+            CwMethod::RoskamPart5 => c
+                .run::<roskam_part5::Inputs>(|_| Buildup::default())
+                .map(drop),
             CwMethod::Torenbeek => c.run::<torenbeek::Inputs>(|_| Buildup::default()).map(drop),
             CwMethod::Nicolai => c.run::<nicolai::Inputs>(|_| Buildup::default()).map(drop),
-            CwMethod::NicolaiLightUtility => c.run::<nicolai::LightUtilityInputs>(|_| Buildup::default()).map(drop),
+            CwMethod::NicolaiLightUtility => c
+                .run::<nicolai::LightUtilityInputs>(|_| Buildup::default())
+                .map(drop),
         }
     }
 }

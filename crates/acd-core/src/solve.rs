@@ -60,7 +60,9 @@ pub struct Solution {
 }
 
 fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
-    (0..n).map(|i| a + (b - a) * i as f64 / (n - 1) as f64).collect()
+    (0..n)
+        .map(|i| a + (b - a) * i as f64 / (n - 1) as f64)
+        .collect()
 }
 
 /// Solve with the method stored in the project (`p.method`).
@@ -80,12 +82,30 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
     let res = p.resolve();
     let (aero, cons, lay) = (&res.aero, &res.constraints, &res.layout);
     let bound = |ws: f64| lay.apply_floor(boundary(method, cons, aero, &p.propulsion, ws));
-    let size = |ws: f64, loading: f64| size_with(&p.masses, &p.weight_model, lay, &p.mission, aero, ws, loading);
+    let size = |ws: f64, loading: f64| {
+        size_with(
+            &p.masses,
+            &p.weight_model,
+            lay,
+            &p.mission,
+            aero,
+            ws,
+            loading,
+        )
+    };
     let (ws_cap, cap_driver) = max_wing_loading(method, cons, aero, &p.propulsion);
     let ws_hi = p.sweep.ws_max.0.min(ws_cap);
-    let ws_grid = linspace(p.sweep.ws_min.0, ws_hi.max(p.sweep.ws_min.0 * 1.0001), p.sweep.n_ws);
+    let ws_grid = linspace(
+        p.sweep.ws_min.0,
+        ws_hi.max(p.sweep.ws_min.0 * 1.0001),
+        p.sweep.n_ws,
+    );
 
-    let mut names: Vec<String> = cons.iter().filter(|c| !c.is_wing_loading_limit()).map(|c| c.name.clone()).collect();
+    let mut names: Vec<String> = cons
+        .iter()
+        .filter(|c| !c.is_wing_loading_limit())
+        .map(|c| c.name.clone())
+        .collect();
     if let Some((n, _)) = &lay.hover_floor {
         names.push(n.clone());
     }
@@ -97,7 +117,10 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
     // The mission depends only on W/S: integrate it once per wing-loading column.
     let fuel_fracs: Vec<f64> = ws_grid
         .par_iter()
-        .map(|&ws| crate::mission::fuel_fraction(&p.mission, aero, ws, p.masses.fuel_reserve_factor).fuel_fraction)
+        .map(|&ws| {
+            crate::mission::fuel_fraction(&p.mission, aero, ws, p.masses.fuel_reserve_factor)
+                .fuel_fraction
+        })
         .collect();
 
     // Boundary curve (parallel over wing loading).
@@ -116,8 +139,14 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
         .collect();
 
     // Surface over (loading, ws).
-    let max_req = curve.iter().filter_map(|c| c.required).fold(0.0_f64, f64::max);
-    let l_max = p.sweep.loading_max.unwrap_or(if max_req > 0.0 { 1.4 * max_req } else { 1.0 });
+    let max_req = curve
+        .iter()
+        .filter_map(|c| c.required)
+        .fold(0.0_f64, f64::max);
+    let l_max = p
+        .sweep
+        .loading_max
+        .unwrap_or(if max_req > 0.0 { 1.4 * max_req } else { 1.0 });
     let l_grid = linspace(l_max / p.sweep.n_loading as f64, l_max, p.sweep.n_loading);
     // Indexed parallel collect writes every cell straight into the output buffer (no serial
     // zero-fill, no per-row allocation); `with_min_len` keeps tasks coarse enough to pay for themselves.
@@ -130,12 +159,25 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
             let (i, j) = (k / nx, k % nx);
             let l = l_grid[i];
             match curve[j].required {
-                Some(r) if l >= r => crate::sizing::size_core(&p.masses, &p.weight_model, lay, fuel_fracs[j], aero, ws_grid[j], l).map(|s| s.objective(p.objective)),
+                Some(r) if l >= r => crate::sizing::size_core(
+                    &p.masses,
+                    &p.weight_model,
+                    lay,
+                    fuel_fracs[j],
+                    aero,
+                    ws_grid[j],
+                    l,
+                )
+                .map(|s| s.objective(p.objective)),
                 _ => None,
             }
         })
         .collect();
-    let surface = Surface { ws: ws_grid.clone(), loading: l_grid, objective: grid };
+    let surface = Surface {
+        ws: ws_grid.clone(),
+        loading: l_grid,
+        objective: grid,
+    };
 
     // Minimum along the boundary, refined with golden-section search.
     let f = |ws: f64| -> f64 {
@@ -173,14 +215,18 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
         }
         let ws = 0.5 * (a + b);
         // Keep the grid optimum if refinement somehow did worse.
-        let ws = if f(ws) <= curve[i].objective.unwrap_or(f64::INFINITY) { ws } else { ws_grid[i] };
+        let ws = if f(ws) <= curve[i].objective.unwrap_or(f64::INFINITY) {
+            ws
+        } else {
+            ws_grid[i]
+        };
         let bd = bound(ws);
         let req = bd.required?;
         let sized = size(ws, req)?;
         let active = bd
             .per_constraint
             .iter()
-            .filter(|(_, v)| v.map_or(false, |v| v >= req * 0.995))
+            .filter(|(_, v)| v.is_some_and(|v| v >= req * 0.995))
             .map(|(n, _)| n.clone())
             .collect();
         let w_n = sized.w0 * crate::atmosphere::G0;
@@ -197,7 +243,15 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
     });
 
     let mut notes = Vec::new();
-    if p.propulsion.is_propeller() && p.constraints.iter().any(|c| c.enabled && matches!(c.kind, crate::constraints::ConstraintKind::TakeoffRoll { .. })) {
+    if p.propulsion.is_propeller()
+        && p.constraints.iter().any(|c| {
+            c.enabled
+                && matches!(
+                    c.kind,
+                    crate::constraints::ConstraintKind::TakeoffRoll { .. }
+                )
+        })
+    {
         notes.push("Takeoff power uses the cruise propeller efficiency at 0.7 V_TO. Static and low-speed efficiency is lower, so the takeoff power loading is optimistic.".to_string());
     }
     let component_weights = p.component_weights.as_ref().and_then(|cw| {
@@ -228,10 +282,12 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
         wing_loading_driver: cap_driver,
         wing_loading_limits: cons
             .iter()
-            .filter_map(|c| match crate::methods::evaluate(method, c, aero, &p.propulsion, 1.0) {
-                crate::constraints::Limit::MaxWingLoading(w) => Some((c.name.clone(), w)),
-                _ => None,
-            })
+            .filter_map(
+                |c| match crate::methods::evaluate(method, c, aero, &p.propulsion, 1.0) {
+                    crate::constraints::Limit::MaxWingLoading(w) => Some((c.name.clone(), w)),
+                    _ => None,
+                },
+            )
             .collect(),
         curve,
         surface,

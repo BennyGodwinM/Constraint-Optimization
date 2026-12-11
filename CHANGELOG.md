@@ -9,6 +9,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Changed
+- Code is formatted with rustfmt and clean under clippy `-D warnings`; the rustfmt, clippy and MSRV CI jobs are now gates (MSRV is 1.89, set by the dependencies).
+
 ### Fixed
 - OpenMDAO `cost` objective: the jet engine cost coefficient is 3112 as printed in Raymer Eq. 18.8 (p. 697), not 1548; Python now agrees with the Rust cost model (#20).
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes

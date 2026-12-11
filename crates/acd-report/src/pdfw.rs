@@ -13,10 +13,18 @@ pub struct Rgb(pub f64, pub f64, pub f64);
 
 impl Rgb {
     pub fn hex(h: u32) -> Rgb {
-        Rgb(((h >> 16) & 255) as f64 / 255.0, ((h >> 8) & 255) as f64 / 255.0, (h & 255) as f64 / 255.0)
+        Rgb(
+            ((h >> 16) & 255) as f64 / 255.0,
+            ((h >> 8) & 255) as f64 / 255.0,
+            (h & 255) as f64 / 255.0,
+        )
     }
     pub fn mix(self, o: Rgb, t: f64) -> Rgb {
-        Rgb(self.0 + (o.0 - self.0) * t, self.1 + (o.1 - self.1) * t, self.2 + (o.2 - self.2) * t)
+        Rgb(
+            self.0 + (o.0 - self.0) * t,
+            self.1 + (o.1 - self.1) * t,
+            self.2 + (o.2 - self.2) * t,
+        )
     }
 }
 
@@ -39,14 +47,18 @@ impl Font {
 
 // Helvetica advance widths (1/1000 em) for ASCII 32..=126.
 const W_REG: [u16; 95] = [
-    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667,
-    556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722,
-    500, 500, 500, 334, 260, 334, 584,
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
 ];
 const W_BOLD: [u16; 95] = [
-    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722,
-    611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778,
-    556, 556, 500, 389, 280, 389, 584,
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667,
+    611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556,
+    278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
 ];
 
 /// Map a Unicode char to a WinAnsi byte (`None` = unsupported).
@@ -134,7 +146,11 @@ fn n(v: f64) -> String {
 
 impl Page {
     pub fn new(w: f64, h: f64) -> Page {
-        Page { w, h, ops: String::new() }
+        Page {
+            w,
+            h,
+            ops: String::new(),
+        }
     }
     fn y(&self, y: f64) -> f64 {
         self.h - y
@@ -175,9 +191,24 @@ impl Page {
         self.ops.push_str("Q\n");
     }
     pub fn clip_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
-        let _ = writeln!(self.ops, "{} {} {} {} re W n", n(x), n(self.y(y + h)), n(w), n(h));
+        let _ = writeln!(
+            self.ops,
+            "{} {} {} {} re W n",
+            n(x),
+            n(self.y(y + h)),
+            n(w),
+            n(h)
+        );
     }
-    pub fn rect(&mut self, x: f64, y: f64, w: f64, h: f64, fill: Option<Rgb>, stroke: Option<(Rgb, f64)>) {
+    pub fn rect(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        fill: Option<Rgb>,
+        stroke: Option<(Rgb, f64)>,
+    ) {
         self.save();
         if let Some(c) = fill {
             self.fill(c);
@@ -192,7 +223,14 @@ impl Page {
             (false, true) => "S",
             _ => "n",
         };
-        let _ = writeln!(self.ops, "{} {} {} {} re {op}", n(x), n(self.y(y + h)), n(w), n(h));
+        let _ = writeln!(
+            self.ops,
+            "{} {} {} {} re {op}",
+            n(x),
+            n(self.y(y + h)),
+            n(w),
+            n(h)
+        );
         self.restore();
     }
     pub fn line(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, c: Rgb, lw: f64) {
@@ -205,7 +243,13 @@ impl Page {
         self.stroke(c);
         self.width(lw);
         for (i, (x, y)) in pts.iter().enumerate() {
-            let _ = writeln!(self.ops, "{} {} {}", n(*x), n(self.y(*y)), if i == 0 { "m" } else { "l" });
+            let _ = writeln!(
+                self.ops,
+                "{} {} {}",
+                n(*x),
+                n(self.y(*y)),
+                if i == 0 { "m" } else { "l" }
+            );
         }
         self.ops.push_str("S\n");
     }
@@ -215,7 +259,13 @@ impl Page {
         }
         self.fill(c);
         for (i, (x, y)) in pts.iter().enumerate() {
-            let _ = writeln!(self.ops, "{} {} {}", n(*x), n(self.y(*y)), if i == 0 { "m" } else { "l" });
+            let _ = writeln!(
+                self.ops,
+                "{} {} {}",
+                n(*x),
+                n(self.y(*y)),
+                if i == 0 { "m" } else { "l" }
+            );
         }
         self.ops.push_str("f\n");
     }
@@ -244,7 +294,15 @@ impl Page {
             return;
         }
         self.fill(c);
-        let _ = writeln!(self.ops, "BT /{} {} Tf {} {} Td {} Tj ET", font.res(), n(size), n(x), n(self.y(y)), pdf_string(s));
+        let _ = writeln!(
+            self.ops,
+            "BT /{} {} Tf {} {} Td {} Tj ET",
+            font.res(),
+            n(size),
+            n(x),
+            n(self.y(y)),
+            pdf_string(s)
+        );
     }
     pub fn text_right(&mut self, x: f64, y: f64, s: &str, font: Font, size: f64, c: Rgb) {
         self.text(x - text_width(s, font, size), y, s, font, size, c);
@@ -256,7 +314,15 @@ impl Page {
     pub fn text_vertical(&mut self, x: f64, y: f64, s: &str, font: Font, size: f64, c: Rgb) {
         self.fill(c);
         let w = text_width(s, font, size);
-        let _ = writeln!(self.ops, "BT /{} {} Tf 0 1 -1 0 {} {} Tm {} Tj ET", font.res(), n(size), n(x), n(self.y(y) - w / 2.0), pdf_string(s));
+        let _ = writeln!(
+            self.ops,
+            "BT /{} {} Tf 0 1 -1 0 {} {} Tm {} Tj ET",
+            font.res(),
+            n(size),
+            n(x),
+            n(self.y(y) - w / 2.0),
+            pdf_string(s)
+        );
     }
 }
 
@@ -267,7 +333,10 @@ pub struct Doc {
 
 impl Doc {
     pub fn new(title: &str) -> Doc {
-        Doc { title: title.into(), pages: Vec::new() }
+        Doc {
+            title: title.into(),
+            pages: Vec::new(),
+        }
     }
 
     pub fn finish(&self) -> Vec<u8> {
@@ -276,12 +345,20 @@ impl Doc {
         // 1 catalog, 2 pages, 3..5 fonts, 6 ExtGState dict, 7 info; then page/content pairs.
         objs.push("<< /Type /Catalog /Pages 2 0 R >>".into());
         let kids: Vec<String> = (0..np).map(|i| format!("{} 0 R", 8 + 2 * i)).collect();
-        objs.push(format!("<< /Type /Pages /Count {np} /Kids [{}] >>", kids.join(" ")));
+        objs.push(format!(
+            "<< /Type /Pages /Count {np} /Kids [{}] >>",
+            kids.join(" ")
+        ));
         for f in ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique"] {
-            objs.push(format!("<< /Type /Font /Subtype /Type1 /BaseFont /{f} /Encoding /WinAnsiEncoding >>"));
+            objs.push(format!(
+                "<< /Type /Font /Subtype /Type1 /BaseFont /{f} /Encoding /WinAnsiEncoding >>"
+            ));
         }
         objs.push("<< /GS0 << /ca 1 /CA 1 >> /GS1 << /ca 0.5 >> /GS2 << /ca 0.25 >> /GS3 << /ca 0.12 >> >>".into());
-        objs.push(format!("<< /Title {} /Producer (acd-report) /Creator (acd-report) >>", pdf_string(&self.title)));
+        objs.push(format!(
+            "<< /Title {} /Producer (acd-report) /Creator (acd-report) >>",
+            pdf_string(&self.title)
+        ));
         for (i, p) in self.pages.iter().enumerate() {
             objs.push(format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Contents {} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /ExtGState 6 0 R >> >>",
@@ -289,7 +366,11 @@ impl Doc {
                 n(p.h),
                 9 + 2 * i
             ));
-            objs.push(format!("<< /Length {} >>\nstream\n{}endstream", p.ops.len(), p.ops));
+            objs.push(format!(
+                "<< /Length {} >>\nstream\n{}endstream",
+                p.ops.len(),
+                p.ops
+            ));
         }
         let mut out: Vec<u8> = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
         let mut offs = Vec::new();
@@ -298,11 +379,19 @@ impl Doc {
             out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
         }
         let xref = out.len();
-        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes(),
+        );
         for o in offs {
             out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
         }
-        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R /Info 7 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R /Info 7 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
         out
     }
 }

@@ -9,8 +9,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  # Oldest Rust the workspace is expected to build with. Raise it deliberately, never by accident.
-  MSRV: "1.82"
+  # Oldest Rust the workspace is expected to build with: set by the dependencies (uuid needs 1.89). Raise it deliberately.
+  MSRV: "1.89"
 jobs:
   test:
     name: test (Windows)
@@ -22,13 +22,9 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --release --workspace --locked
 
-  # fmt, clippy and MSRV currently REPORT without blocking (continue-on-error): the app code
-  # predates these checks. Once the app thread has cleaned them up, delete the continue-on-error line
-  # of each job (and add the job names to branch protection) to make them gates.
   fmt:
-    name: rustfmt (report only)
+    name: rustfmt
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -37,9 +33,8 @@ jobs:
       - run: cargo fmt --all -- --check
 
   clippy:
-    name: clippy (report only)
+    name: clippy
     runs-on: windows-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -49,9 +44,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   msrv:
-    name: MSRV (report only)
+    name: MSRV
     runs-on: windows-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master

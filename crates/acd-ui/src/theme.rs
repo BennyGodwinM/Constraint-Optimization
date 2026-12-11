@@ -2,7 +2,8 @@
 //! Owned by the overview/theme developer.
 
 use eframe::egui::{
-    self, epaint::Mesh, vec2, Color32, CornerRadius, Context, FontId, Margin, Pos2, Rect, Stroke, StrokeKind, TextStyle, Ui,
+    self, epaint::Mesh, vec2, Color32, Context, CornerRadius, FontId, Margin, Pos2, Rect, Stroke,
+    StrokeKind, TextStyle, Ui,
 };
 use std::path::PathBuf;
 
@@ -83,15 +84,27 @@ pub fn series_color(i: usize) -> Color32 {
 /// Apply fonts, spacing and colours at startup and when the light/dark choice changes.
 pub fn apply(ctx: &Context, dark: bool) {
     let p = palette(dark);
-    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    let mut v = if dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
     let r = CornerRadius::same(RADIUS - 2);
     v.panel_fill = p.bg;
     v.window_fill = p.panel;
     v.window_stroke = Stroke::new(1.0_f32, p.border);
     v.window_corner_radius = CornerRadius::same(RADIUS + 2);
     v.menu_corner_radius = CornerRadius::same(RADIUS - 2);
-    v.extreme_bg_color = if dark { Color32::from_rgb(0x0a, 0x0c, 0x10) } else { Color32::WHITE };
-    v.faint_bg_color = if dark { Color32::from_rgb(0x14, 0x18, 0x1e) } else { Color32::from_rgb(0xf1, 0xf4, 0xf8) };
+    v.extreme_bg_color = if dark {
+        Color32::from_rgb(0x0a, 0x0c, 0x10)
+    } else {
+        Color32::WHITE
+    };
+    v.faint_bg_color = if dark {
+        Color32::from_rgb(0x14, 0x18, 0x1e)
+    } else {
+        Color32::from_rgb(0xf1, 0xf4, 0xf8)
+    };
     v.code_bg_color = p.card_hover;
     v.hyperlink_color = p.accent;
     v.warn_fg_color = p.warn;
@@ -99,7 +112,12 @@ pub fn apply(ctx: &Context, dark: bool) {
     v.weak_text_color = Some(p.dim);
     v.selection.bg_fill = p.accent.gamma_multiply(if dark { 0.45 } else { 0.30 });
     v.selection.stroke = Stroke::new(1.0_f32, p.accent);
-    v.window_shadow = egui::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(if dark { 120 } else { 40 }) };
+    v.window_shadow = egui::Shadow {
+        offset: [0, 6],
+        blur: 24,
+        spread: 0,
+        color: Color32::from_black_alpha(if dark { 120 } else { 40 }),
+    };
     v.popup_shadow = v.window_shadow;
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = p.panel;
@@ -120,7 +138,13 @@ pub fn apply(ctx: &Context, dark: bool) {
     w.active.fg_stroke = Stroke::new(1.5_f32, p.text);
     w.open.bg_fill = p.card_hover;
     w.open.weak_bg_fill = p.card_hover;
-    for x in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+    for x in [
+        &mut w.noninteractive,
+        &mut w.inactive,
+        &mut w.hovered,
+        &mut w.active,
+        &mut w.open,
+    ] {
         x.corner_radius = r;
     }
     ctx.set_visuals(v);
@@ -135,11 +159,16 @@ pub fn apply(ctx: &Context, dark: bool) {
         s.spacing.indent = 14.0;
         s.interaction.tooltip_delay = 0.25;
         s.animation_time = 0.12;
-        s.text_styles.insert(TextStyle::Heading, FontId::proportional(19.0));
-        s.text_styles.insert(TextStyle::Body, FontId::proportional(13.5));
-        s.text_styles.insert(TextStyle::Button, FontId::proportional(13.5));
-        s.text_styles.insert(TextStyle::Small, FontId::proportional(11.5));
-        s.text_styles.insert(TextStyle::Monospace, FontId::monospace(12.5));
+        s.text_styles
+            .insert(TextStyle::Heading, FontId::proportional(19.0));
+        s.text_styles
+            .insert(TextStyle::Body, FontId::proportional(13.5));
+        s.text_styles
+            .insert(TextStyle::Button, FontId::proportional(13.5));
+        s.text_styles
+            .insert(TextStyle::Small, FontId::proportional(11.5));
+        s.text_styles
+            .insert(TextStyle::Monospace, FontId::monospace(12.5));
     });
 }
 
@@ -148,20 +177,30 @@ pub fn apply(ctx: &Context, dark: bool) {
 // ---------------------------------------------------------------------------------------------
 
 /// Per-user config directory `<base>/acd`, where base is APPDATA (Windows), XDG_CONFIG_HOME or ~/.config.
-pub fn config_dir_from(appdata: Option<&str>, xdg: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
+pub fn config_dir_from(
+    appdata: Option<&str>,
+    xdg: Option<&str>,
+    home: Option<&str>,
+) -> Option<PathBuf> {
     fn nonempty(s: Option<&str>) -> Option<&str> {
         s.filter(|v| !v.is_empty())
     }
     let base = if cfg!(windows) {
         nonempty(appdata).map(PathBuf::from)
     } else {
-        nonempty(xdg).map(PathBuf::from).or_else(|| nonempty(home).map(|h| PathBuf::from(h).join(".config")))
+        nonempty(xdg)
+            .map(PathBuf::from)
+            .or_else(|| nonempty(home).map(|h| PathBuf::from(h).join(".config")))
     }?;
     Some(base.join("acd"))
 }
 
 fn config_file() -> Option<PathBuf> {
-    let (a, x, h) = (std::env::var("APPDATA").ok(), std::env::var("XDG_CONFIG_HOME").ok(), std::env::var("HOME").ok());
+    let (a, x, h) = (
+        std::env::var("APPDATA").ok(),
+        std::env::var("XDG_CONFIG_HOME").ok(),
+        std::env::var("HOME").ok(),
+    );
     config_dir_from(a.as_deref(), x.as_deref(), h.as_deref()).map(|d| d.join("theme.txt"))
 }
 
@@ -210,7 +249,11 @@ impl Tween {
         if !self.init {
             return self.to;
         }
-        let t = if dur <= 0.0 { 1.0 } else { (now - self.start) / dur };
+        let t = if dur <= 0.0 {
+            1.0
+        } else {
+            (now - self.start) / dur
+        };
         self.from + (self.to - self.from) * ease_out_cubic(t)
     }
 
@@ -221,7 +264,12 @@ impl Tween {
     /// Move toward `target`; the first call snaps. Returns true when the target changed.
     pub fn set(&mut self, now: f64, dur: f64, target: f64) -> bool {
         if !self.init {
-            *self = Tween { from: target, to: target, start: now, init: true };
+            *self = Tween {
+                from: target,
+                to: target,
+                start: now,
+                init: true,
+            };
             return false;
         }
         if target == self.to {
@@ -319,7 +367,12 @@ pub fn caption(ui: &mut Ui, text: &str, topic: &str) {
 
 /// Section label inside cards.
 pub fn card_title(ui: &mut Ui, text: &str) {
-    ui.label(egui::RichText::new(text.to_uppercase()).small().strong().weak());
+    ui.label(
+        egui::RichText::new(text.to_uppercase())
+            .small()
+            .strong()
+            .weak(),
+    );
 }
 
 /// Animated loading placeholder (a soft highlight sweeping across a rounded block).
@@ -345,7 +398,8 @@ pub fn shimmer(ui: &mut Ui, rect: Rect) {
     mesh.add_triangle(1, 2, 5);
     mesh.add_triangle(1, 5, 4);
     painter.add(mesh);
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(33));
 }
 
 /// Allocate a shimmering block of the given size.
@@ -358,26 +412,52 @@ pub fn skeleton(ui: &mut Ui, size: egui::Vec2) {
 pub fn triangle(ui: &Ui, center: Pos2, up: bool, size: f32, color: Color32) {
     let h = size * 0.5;
     let s = if up { -1.0 } else { 1.0 };
-    let pts = vec![Pos2::new(center.x - h, center.y - s * h * 0.6), Pos2::new(center.x + h, center.y - s * h * 0.6), Pos2::new(center.x, center.y + s * h * 0.8)];
-    ui.painter().add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+    let pts = vec![
+        Pos2::new(center.x - h, center.y - s * h * 0.6),
+        Pos2::new(center.x + h, center.y - s * h * 0.6),
+        Pos2::new(center.x, center.y + s * h * 0.8),
+    ];
+    ui.painter()
+        .add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
 }
 
 /// Flat icon button with a hover background; `paint` draws the glyph inside the rect.
-pub fn icon_button(ui: &mut Ui, id: &str, tip: &str, paint: impl FnOnce(&egui::Painter, Rect, Color32, Color32)) -> egui::Response {
+pub fn icon_button(
+    ui: &mut Ui,
+    id: &str,
+    tip: &str,
+    paint: impl FnOnce(&egui::Painter, Rect, Color32, Color32),
+) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
     let resp = resp.on_hover_text(tip);
     let p = pal(ui.ctx());
-    let a = ui.ctx().animate_bool_with_time(egui::Id::new(("icon", id)), resp.hovered(), 0.12);
-    ui.painter().rect(rect, CornerRadius::same(6), p.card_hover.gamma_multiply(a), Stroke::new(1.0_f32, p.border.gamma_multiply(a)), StrokeKind::Inside);
+    let a = ui
+        .ctx()
+        .animate_bool_with_time(egui::Id::new(("icon", id)), resp.hovered(), 0.12);
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(6),
+        p.card_hover.gamma_multiply(a),
+        Stroke::new(1.0_f32, p.border.gamma_multiply(a)),
+        StrokeKind::Inside,
+    );
     let col = if resp.hovered() { p.text } else { p.dim };
-    paint(ui.painter(), rect.shrink(7.0), col, p.panel.lerp_to_gamma(p.card_hover, a));
+    paint(
+        ui.painter(),
+        rect.shrink(7.0),
+        col,
+        p.panel.lerp_to_gamma(p.card_hover, a),
+    );
     resp
 }
 
 pub fn paint_menu(pt: &egui::Painter, r: Rect, col: Color32) {
     for k in 0..3 {
         let y = r.top() + r.height() * (0.15 + 0.35 * k as f32);
-        pt.line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], Stroke::new(1.6_f32, col));
+        pt.line_segment(
+            [Pos2::new(r.left(), y), Pos2::new(r.right(), y)],
+            Stroke::new(1.6_f32, col),
+        );
     }
 }
 
@@ -393,7 +473,10 @@ pub fn paint_theme(pt: &egui::Painter, r: Rect, col: Color32, bg: Color32, dark:
         for k in 0..8 {
             let a = k as f32 * std::f32::consts::FRAC_PI_4;
             let d = vec2(a.cos(), a.sin());
-            pt.line_segment([c + d * rad * 0.75, c + d * rad * 1.05], Stroke::new(1.5_f32, col));
+            pt.line_segment(
+                [c + d * rad * 0.75, c + d * rad * 1.05],
+                Stroke::new(1.5_f32, col),
+            );
         }
     }
 }
@@ -446,13 +529,24 @@ mod tests {
 
     #[test]
     fn config_dir_selection() {
-        let d = config_dir_from(Some("C:\\Users\\x\\AppData\\Roaming"), Some("/xdg"), Some("/home/x")).unwrap();
+        let d = config_dir_from(
+            Some("C:\\Users\\x\\AppData\\Roaming"),
+            Some("/xdg"),
+            Some("/home/x"),
+        )
+        .unwrap();
         if cfg!(windows) {
             assert!(d.ends_with("acd") && d.starts_with("C:\\Users"));
         } else {
             assert_eq!(d, PathBuf::from("/xdg/acd"));
-            assert_eq!(config_dir_from(None, None, Some("/home/x")).unwrap(), PathBuf::from("/home/x/.config/acd"));
-            assert_eq!(config_dir_from(None, Some(""), Some("/home/x")).unwrap(), PathBuf::from("/home/x/.config/acd"));
+            assert_eq!(
+                config_dir_from(None, None, Some("/home/x")).unwrap(),
+                PathBuf::from("/home/x/.config/acd")
+            );
+            assert_eq!(
+                config_dir_from(None, Some(""), Some("/home/x")).unwrap(),
+                PathBuf::from("/home/x/.config/acd")
+            );
         }
         assert!(config_dir_from(None, None, None).is_none());
     }

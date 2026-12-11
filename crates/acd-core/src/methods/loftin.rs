@@ -27,17 +27,31 @@ pub fn takeoff_thrust_loading(sigma: f64, cl_max_to: f64, s_tofl: f64, ws: f64) 
 
 pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Option<Limit> {
     match &c.kind {
-        ConstraintKind::LandingRoll { altitude, distance, .. } => {
+        ConstraintKind::LandingRoll {
+            altitude, distance, ..
+        } => {
             let sigma = c.atmosphere(altitude.0).sigma;
             // beta is the landing-to-takeoff mass ratio m_ML/m_MTO (Tables 5.2, 5.3).
-            Some(Limit::MaxWingLoading(landing_wing_loading(sigma, aero.cl_max_landing, distance.0, c.beta)))
+            Some(Limit::MaxWingLoading(landing_wing_loading(
+                sigma,
+                aero.cl_max_landing,
+                distance.0,
+                c.beta,
+            )))
         }
-        ConstraintKind::TakeoffRoll { altitude, distance, .. } => {
+        ConstraintKind::TakeoffRoll {
+            altitude, distance, ..
+        } => {
             if matches!(prop, Propulsion::Propeller { .. }) {
                 return None; // the regression is for jets
             }
             let sigma = c.atmosphere(altitude.0).sigma;
-            Some(Limit::Loading(takeoff_thrust_loading(sigma, aero.cl_max_takeoff, distance.0, c.beta * ws)))
+            Some(Limit::Loading(takeoff_thrust_loading(
+                sigma,
+                aero.cl_max_takeoff,
+                distance.0,
+                c.beta * ws,
+            )))
         }
         _ => None,
     }

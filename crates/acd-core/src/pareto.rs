@@ -31,7 +31,14 @@ pub enum Metric {
 }
 
 impl Metric {
-    pub const ALL: [Metric; 6] = [Metric::TakeoffWeight, Metric::EmptyWeight, Metric::FuelWeight, Metric::WingArea, Metric::InstalledPower, Metric::Cost];
+    pub const ALL: [Metric; 6] = [
+        Metric::TakeoffWeight,
+        Metric::EmptyWeight,
+        Metric::FuelWeight,
+        Metric::WingArea,
+        Metric::InstalledPower,
+        Metric::Cost,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -51,7 +58,9 @@ impl Metric {
             "we" | "empty" | "empty_weight" => Some(Metric::EmptyWeight),
             "wf" | "fuel" | "fuel_weight" => Some(Metric::FuelWeight),
             "s" | "area" | "wing_area" => Some(Metric::WingArea),
-            "thrust" | "power" | "installed" | "installed_power" | "t" | "p" => Some(Metric::InstalledPower),
+            "thrust" | "power" | "installed" | "installed_power" | "t" | "p" => {
+                Some(Metric::InstalledPower)
+            }
             "cost" | "usd" | "price" => Some(Metric::Cost),
             _ => None,
         }
@@ -60,7 +69,9 @@ impl Metric {
     /// Convert an SI value for display, returning `(value, unit)`.
     pub fn display(self, u: UnitSystem, propeller: bool, si: f64) -> (f64, &'static str) {
         match self {
-            Metric::TakeoffWeight | Metric::EmptyWeight | Metric::FuelWeight => u.show(Dim::Mass, si),
+            Metric::TakeoffWeight | Metric::EmptyWeight | Metric::FuelWeight => {
+                u.show(Dim::Mass, si)
+            }
             Metric::WingArea => u.show(Dim::Area, si),
             Metric::InstalledPower if propeller => match u {
                 UnitSystem::Si => (si / 1000.0, "kW"),
@@ -141,9 +152,24 @@ pub fn candidates(p: &Project, s: &Solution) -> Vec<Candidate> {
     let eval = |ws: f64, l: f64, on_boundary: bool| -> Option<Candidate> {
         let z = size(&p.masses, &p.mission, &aero, ws, l)?;
         let w_n = z.w0 * G0;
-        Some(Candidate { ws, loading: l, w0: z.w0, empty: z.empty, fuel: z.fuel, wing_area: w_n / ws, installed: l * w_n, cost: crate::cost::estimate(&cost_in, z.empty, vmax, mmax, l * w_n, propeller).per_aircraft, on_boundary })
+        Some(Candidate {
+            ws,
+            loading: l,
+            w0: z.w0,
+            empty: z.empty,
+            fuel: z.fuel,
+            wing_area: w_n / ws,
+            installed: l * w_n,
+            cost: crate::cost::estimate(&cost_in, z.empty, vmax, mmax, l * w_n, propeller)
+                .per_aircraft,
+            on_boundary,
+        })
     };
-    let mut out: Vec<Candidate> = s.curve.par_iter().filter_map(|c| eval(c.ws, c.required?, true)).collect();
+    let mut out: Vec<Candidate> = s
+        .curve
+        .par_iter()
+        .filter_map(|c| eval(c.ws, c.required?, true))
+        .collect();
     let cells: Vec<Candidate> = s
         .surface
         .loading
@@ -176,7 +202,11 @@ pub fn dominates(a: &[f64], b: &[f64]) -> bool {
 }
 
 fn cmp_vec(a: &[f64], b: &[f64]) -> Ordering {
-    a.iter().zip(b).map(|(x, y)| x.total_cmp(y)).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| x.total_cmp(y))
+        .find(|o| o.is_ne())
+        .unwrap_or(Ordering::Equal)
 }
 
 /// Skyline of a set of (index, values) rows, minimising all coordinates.
@@ -199,7 +229,15 @@ pub fn non_dominated(points: &[Vec<f64>]) -> Vec<usize> {
     let merged = points
         .par_chunks(2048)
         .enumerate()
-        .map(|(c, chunk)| skyline(chunk.iter().enumerate().map(|(i, v)| (c * 2048 + i, v.clone())).collect()))
+        .map(|(c, chunk)| {
+            skyline(
+                chunk
+                    .iter()
+                    .enumerate()
+                    .map(|(i, v)| (c * 2048 + i, v.clone()))
+                    .collect(),
+            )
+        })
         .reduce(Vec::new, |mut a, b| {
             a.extend(b);
             skyline(a)
@@ -219,33 +257,76 @@ fn normalised_scores(values: &[Vec<f64>], weights: &[f64]) -> Vec<f64> {
     let wsum: f64 = weights.iter().sum::<f64>().max(f64::MIN_POSITIVE);
     values
         .iter()
-        .map(|v| (0..k).map(|j| weights[j] / wsum * if hi[j] > lo[j] { (v[j] - lo[j]) / (hi[j] - lo[j]) } else { 0.0 }).sum())
+        .map(|v| {
+            (0..k)
+                .map(|j| {
+                    weights[j] / wsum
+                        * if hi[j] > lo[j] {
+                            (v[j] - lo[j]) / (hi[j] - lo[j])
+                        } else {
+                            0.0
+                        }
+                })
+                .sum()
+        })
         .collect()
 }
 
 /// Non-dominated front over the feasible design space for `objectives` (at least one).
 /// With `weights` (same length as `objectives`) each point also receives a normalised
 /// weighted-sum score and `best_score` marks the winner.
-pub fn pareto_front(p: &Project, s: &Solution, objectives: &[Metric], weights: Option<&[f64]>) -> ParetoResult {
+pub fn pareto_front(
+    p: &Project,
+    s: &Solution,
+    objectives: &[Metric],
+    weights: Option<&[f64]>,
+) -> ParetoResult {
     let cands = candidates(p, s);
     front_of(cands, objectives, weights)
 }
 
 /// Same as [`pareto_front`] for an explicit candidate list (useful for tests and reuse).
-pub fn front_of(cands: Vec<Candidate>, objectives: &[Metric], weights: Option<&[f64]>) -> ParetoResult {
+pub fn front_of(
+    cands: Vec<Candidate>,
+    objectives: &[Metric],
+    weights: Option<&[f64]>,
+) -> ParetoResult {
     let n = cands.len();
-    let vals: Vec<Vec<f64>> = cands.par_iter().map(|c| objectives.iter().map(|&m| c.metric(m)).collect()).collect();
+    let vals: Vec<Vec<f64>> = cands
+        .par_iter()
+        .map(|c| objectives.iter().map(|&m| c.metric(m)).collect())
+        .collect();
     let mut idx = non_dominated(&vals);
-    idx.sort_by(|&a, &b| cmp_vec(&vals[a], &vals[b]).then(cands[a].ws.total_cmp(&cands[b].ws)).then(cands[a].loading.total_cmp(&cands[b].loading)));
+    idx.sort_by(|&a, &b| {
+        cmp_vec(&vals[a], &vals[b])
+            .then(cands[a].ws.total_cmp(&cands[b].ws))
+            .then(cands[a].loading.total_cmp(&cands[b].loading))
+    });
     let fv: Vec<Vec<f64>> = idx.iter().map(|&i| vals[i].clone()).collect();
-    let scores = weights.filter(|w| w.len() == objectives.len()).map(|w| normalised_scores(&fv, w));
-    let best_score = scores.as_ref().and_then(|sc| sc.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i));
+    let scores = weights
+        .filter(|w| w.len() == objectives.len())
+        .map(|w| normalised_scores(&fv, w));
+    let best_score = scores.as_ref().and_then(|sc| {
+        sc.iter()
+            .enumerate()
+            .min_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(i, _)| i)
+    });
     let front = idx
         .into_iter()
         .enumerate()
-        .map(|(k, i)| FrontPoint { candidate: cands[i].clone(), values: vals[i].clone(), score: scores.as_ref().map(|s| s[k]) })
+        .map(|(k, i)| FrontPoint {
+            candidate: cands[i].clone(),
+            values: vals[i].clone(),
+            score: scores.as_ref().map(|s| s[k]),
+        })
         .collect();
-    ParetoResult { objectives: objectives.to_vec(), candidates_evaluated: n, front, best_score }
+    ParetoResult {
+        objectives: objectives.to_vec(),
+        candidates_evaluated: n,
+        front,
+        best_score,
+    }
 }
 
 /// Weight vectors on the simplex lattice with `divisions` steps per axis.
@@ -272,15 +353,27 @@ pub fn simplex_weights(k: usize, divisions: usize) -> Vec<Vec<f64>> {
 
 /// Weighted-sum sweep: for each weight vector on the simplex lattice, the candidate that
 /// minimises the normalised weighted sum.  Evaluated in parallel over the weight vectors.
-pub fn weighted_sweep(p: &Project, s: &Solution, objectives: &[Metric], divisions: usize) -> Vec<WeightedPoint> {
+pub fn weighted_sweep(
+    p: &Project,
+    s: &Solution,
+    objectives: &[Metric],
+    divisions: usize,
+) -> Vec<WeightedPoint> {
     sweep_of(&candidates(p, s), objectives, divisions)
 }
 
-pub fn sweep_of(cands: &[Candidate], objectives: &[Metric], divisions: usize) -> Vec<WeightedPoint> {
+pub fn sweep_of(
+    cands: &[Candidate],
+    objectives: &[Metric],
+    divisions: usize,
+) -> Vec<WeightedPoint> {
     if cands.is_empty() {
         return Vec::new();
     }
-    let vals: Vec<Vec<f64>> = cands.iter().map(|c| objectives.iter().map(|&m| c.metric(m)).collect()).collect();
+    let vals: Vec<Vec<f64>> = cands
+        .iter()
+        .map(|c| objectives.iter().map(|&m| c.metric(m)).collect())
+        .collect();
     let k = objectives.len();
     let (mut lo, mut hi) = (vec![f64::INFINITY; k], vec![f64::NEG_INFINITY; k]);
     for v in &vals {
@@ -289,15 +382,38 @@ pub fn sweep_of(cands: &[Candidate], objectives: &[Metric], divisions: usize) ->
             hi[j] = hi[j].max(v[j]);
         }
     }
-    let norm: Vec<Vec<f64>> = vals.iter().map(|v| (0..k).map(|j| if hi[j] > lo[j] { (v[j] - lo[j]) / (hi[j] - lo[j]) } else { 0.0 }).collect()).collect();
+    let norm: Vec<Vec<f64>> = vals
+        .iter()
+        .map(|v| {
+            (0..k)
+                .map(|j| {
+                    if hi[j] > lo[j] {
+                        (v[j] - lo[j]) / (hi[j] - lo[j])
+                    } else {
+                        0.0
+                    }
+                })
+                .collect()
+        })
+        .collect();
     simplex_weights(k, divisions)
         .into_par_iter()
         .map(|w| {
             let score = |i: usize| -> f64 { (0..k).map(|j| w[j] * norm[i][j]).sum() };
             let best = (0..cands.len())
-                .min_by(|&a, &b| score(a).total_cmp(&score(b)).then(cmp_vec(&vals[a], &vals[b])).then(a.cmp(&b)))
+                .min_by(|&a, &b| {
+                    score(a)
+                        .total_cmp(&score(b))
+                        .then(cmp_vec(&vals[a], &vals[b]))
+                        .then(a.cmp(&b))
+                })
                 .unwrap_or(0);
-            WeightedPoint { score: score(best), weights: w, candidate: cands[best].clone(), values: vals[best].clone() }
+            WeightedPoint {
+                score: score(best),
+                weights: w,
+                candidate: cands[best].clone(),
+                values: vals[best].clone(),
+            }
         })
         .collect()
 }
@@ -307,7 +423,17 @@ mod tests {
     use super::*;
 
     fn cand(w0: f64, fuel: f64) -> Candidate {
-        Candidate { ws: w0, loading: fuel, w0, empty: 0.0, fuel, wing_area: 1.0, installed: 1.0, cost: 1.0, on_boundary: false }
+        Candidate {
+            ws: w0,
+            loading: fuel,
+            w0,
+            empty: 0.0,
+            fuel,
+            wing_area: 1.0,
+            installed: 1.0,
+            cost: 1.0,
+            on_boundary: false,
+        }
     }
 
     #[test]
@@ -317,7 +443,10 @@ mod tests {
         let mut c: Vec<Candidate> = front_pts.iter().map(|&(a, b)| cand(a, b)).collect();
         for i in 0..200 {
             let (a, b) = front_pts[i % 5];
-            c.push(cand(a + 0.1 + (i % 7) as f64 * 0.3, b + 0.2 + (i % 11) as f64 * 0.2));
+            c.push(cand(
+                a + 0.1 + (i % 7) as f64 * 0.3,
+                b + 0.2 + (i % 11) as f64 * 0.2,
+            ));
         }
         let r = front_of(c, &[Metric::TakeoffWeight, Metric::FuelWeight], None);
         let got: Vec<(f64, f64)> = r.front.iter().map(|f| (f.values[0], f.values[1])).collect();
@@ -329,7 +458,9 @@ mod tests {
     fn no_point_dominates_another_on_random_data() {
         let mut x = 12345u64;
         let mut rnd = || {
-            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (x >> 33) as f64 / (1u64 << 31) as f64
         };
         let pts: Vec<Vec<f64>> = (0..6000).map(|_| vec![rnd(), rnd(), rnd()]).collect();
@@ -352,7 +483,17 @@ mod tests {
 
     #[test]
     fn weighted_sweep_hits_extremes_and_lies_on_front() {
-        let c: Vec<Candidate> = [(1.0, 9.0), (2.0, 5.0), (3.0, 3.0), (5.0, 2.0), (9.0, 1.0), (6.0, 6.0)].iter().map(|&(a, b)| cand(a, b)).collect();
+        let c: Vec<Candidate> = [
+            (1.0, 9.0),
+            (2.0, 5.0),
+            (3.0, 3.0),
+            (5.0, 2.0),
+            (9.0, 1.0),
+            (6.0, 6.0),
+        ]
+        .iter()
+        .map(|&(a, b)| cand(a, b))
+        .collect();
         let sw = sweep_of(&c, &[Metric::TakeoffWeight, Metric::FuelWeight], 10);
         assert_eq!(sw.len(), 11);
         assert_eq!(sw[0].values, vec![9.0, 1.0]); // weights (0,1): min fuel
@@ -363,14 +504,21 @@ mod tests {
     #[test]
     fn simplex_lattice_size() {
         assert_eq!(simplex_weights(3, 4).len(), 15);
-        assert!(simplex_weights(3, 4).iter().all(|w| (w.iter().sum::<f64>() - 1.0).abs() < 1e-12));
+        assert!(simplex_weights(3, 4)
+            .iter()
+            .all(|w| (w.iter().sum::<f64>() - 1.0).abs() < 1e-12));
     }
 
     #[test]
     fn example_project_front_is_consistent() {
         let p = Project::from_toml(include_str!("../../../examples/fighter.toml")).unwrap();
         let s = crate::solve(&p);
-        let r = pareto_front(&p, &s, &[Metric::TakeoffWeight, Metric::InstalledPower], Some(&[0.5, 0.5]));
+        let r = pareto_front(
+            &p,
+            &s,
+            &[Metric::TakeoffWeight, Metric::InstalledPower],
+            Some(&[0.5, 0.5]),
+        );
         assert!(r.front.len() > 3);
         assert!(r.best_score.is_some());
         for a in &r.front {
@@ -382,7 +530,15 @@ mod tests {
         let d = s.design.as_ref().unwrap();
         assert!(r.front[0].values[0] >= d.sized.w0 * (1.0 - 1e-6));
         assert!(r.front[0].values[0] <= d.sized.w0 * 1.01);
-        let again = pareto_front(&p, &s, &[Metric::TakeoffWeight, Metric::InstalledPower], Some(&[0.5, 0.5]));
-        assert_eq!(serde_json::to_string(&r).unwrap(), serde_json::to_string(&again).unwrap());
+        let again = pareto_front(
+            &p,
+            &s,
+            &[Metric::TakeoffWeight, Metric::InstalledPower],
+            Some(&[0.5, 0.5]),
+        );
+        assert_eq!(
+            serde_json::to_string(&r).unwrap(),
+            serde_json::to_string(&again).unwrap()
+        );
     }
 }

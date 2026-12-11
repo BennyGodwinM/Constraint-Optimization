@@ -34,14 +34,20 @@ pub fn landing_wing_loading(s_l_ft: f64, sigma: f64, cl_max: f64) -> Option<f64>
 
 pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Option<Limit> {
     match &c.kind {
-        ConstraintKind::LandingRoll { altitude, distance, .. } => {
+        ConstraintKind::LandingRoll {
+            altitude, distance, ..
+        } => {
             let sigma = c.atmosphere(altitude.0).sigma;
-            Some(match landing_wing_loading(distance.0 * FT, sigma, aero.cl_max_landing) {
-                Some(w) => Limit::MaxWingLoading(w / c.beta),
-                None => Limit::Impossible,
-            })
+            Some(
+                match landing_wing_loading(distance.0 * FT, sigma, aero.cl_max_landing) {
+                    Some(w) => Limit::MaxWingLoading(w / c.beta),
+                    None => Limit::Impossible,
+                },
+            )
         }
-        ConstraintKind::TakeoffRoll { altitude, distance, .. } => {
+        ConstraintKind::TakeoffRoll {
+            altitude, distance, ..
+        } => {
             if prop.is_propeller() {
                 return None;
             }

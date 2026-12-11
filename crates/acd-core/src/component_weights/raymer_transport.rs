@@ -171,14 +171,28 @@ pub fn estimate(i: &Inputs) -> Buildup {
 
     // 15.28 fuselage
     let kws = k_ws(i.taper, i.span, i.length, i.sweep);
-    let fus = 0.3280 * i.k_door * i.k_lg * nz_w.powf(0.5) * i.length.powf(0.25) * i.s_f.powf(0.302) * (1.0 + kws).powf(0.04) * i.l_over_d.powf(0.10);
+    let fus = 0.3280
+        * i.k_door
+        * i.k_lg
+        * nz_w.powf(0.5)
+        * i.length.powf(0.25)
+        * i.s_f.powf(0.302)
+        * (1.0 + kws).powf(0.04)
+        * i.l_over_d.powf(0.10);
     b.push("Fuselage", Group::Structure, fus, "Raymer Eq. 15.28");
 
     // 15.29, 15.30 landing gear
     b.push(
         "Main landing gear",
         Group::Structure,
-        0.0106 * i.k_mp * i.w_l.powf(0.888) * i.n_l.powf(0.25) * i.l_m.powf(0.4) * i.n_mw.powf(0.321) * i.n_mss.powf(-0.5) * i.v_stall.powf(0.1),
+        0.0106
+            * i.k_mp
+            * i.w_l.powf(0.888)
+            * i.n_l.powf(0.25)
+            * i.l_m.powf(0.4)
+            * i.n_mw.powf(0.321)
+            * i.n_mss.powf(-0.5)
+            * i.v_stall.powf(0.1),
         "Raymer Eq. 15.29",
     );
     b.push(
@@ -189,32 +203,117 @@ pub fn estimate(i: &Inputs) -> Buildup {
     );
 
     // Bare engines are an input. Wec = 2.331 Wen^0.901 Kp Ktr is "engine and contents" per nacelle.
-    b.push("Engines (bare)", Group::Propulsion, i.w_en * i.n_en, "Input: engine data");
+    b.push(
+        "Engines (bare)",
+        Group::Propulsion,
+        i.w_en * i.n_en,
+        "Input: engine data",
+    );
     let w_ec = 2.331 * i.w_en.powf(0.901) * i.k_p * i.k_tr;
     // 15.31 nacelle group
-    let nac = 0.6724 * i.k_ng * i.n_lt.powf(0.10) * i.n_w.powf(0.294) * i.n_z.powf(0.119) * w_ec.powf(0.611) * i.n_en.powf(0.984) * i.s_n.powf(0.224);
-    b.push("Nacelle group", Group::Propulsion, nac, "Raymer Eq. 15.31 (includes air induction and pylon)");
-    b.push("Engine controls", Group::Propulsion, 5.0 * i.n_en + 0.80 * i.l_ec, "Raymer Eq. 15.32");
-    b.push("Starter (pneumatic)", Group::Propulsion, 49.19 * (i.n_en * i.w_en / 1000.0).powf(0.541), "Raymer Eq. 15.33");
-    let fuel = 2.405 * i.v_t.powf(0.606) * (1.0 + i.v_i / i.v_t).powf(-1.0) * (1.0 + i.v_p / i.v_t) * i.n_t.powf(0.5);
+    let nac = 0.6724
+        * i.k_ng
+        * i.n_lt.powf(0.10)
+        * i.n_w.powf(0.294)
+        * i.n_z.powf(0.119)
+        * w_ec.powf(0.611)
+        * i.n_en.powf(0.984)
+        * i.s_n.powf(0.224);
+    b.push(
+        "Nacelle group",
+        Group::Propulsion,
+        nac,
+        "Raymer Eq. 15.31 (includes air induction and pylon)",
+    );
+    b.push(
+        "Engine controls",
+        Group::Propulsion,
+        5.0 * i.n_en + 0.80 * i.l_ec,
+        "Raymer Eq. 15.32",
+    );
+    b.push(
+        "Starter (pneumatic)",
+        Group::Propulsion,
+        49.19 * (i.n_en * i.w_en / 1000.0).powf(0.541),
+        "Raymer Eq. 15.33",
+    );
+    let fuel = 2.405
+        * i.v_t.powf(0.606)
+        * (1.0 + i.v_i / i.v_t).powf(-1.0)
+        * (1.0 + i.v_p / i.v_t)
+        * i.n_t.powf(0.5);
     b.push("Fuel system", Group::Propulsion, fuel, "Raymer Eq. 15.34");
 
     // 15.35 flight controls
-    let fc = 145.9 * i.n_f.powf(0.554) * (1.0 + i.n_m / i.n_f).powf(-1.0) * i.s_cs.powf(0.20) * (i.i_yaw * 1e-6).powf(0.07);
+    let fc = 145.9
+        * i.n_f.powf(0.554)
+        * (1.0 + i.n_m / i.n_f).powf(-1.0)
+        * i.s_cs.powf(0.20)
+        * (i.i_yaw * 1e-6).powf(0.07);
     b.push("Flight controls", Group::Systems, fc, "Raymer Eq. 15.35");
     if i.w_apu > 0.0 {
-        b.push("APU (installed)", Group::Systems, 2.2 * i.w_apu, "Raymer Eq. 15.36");
+        b.push(
+            "APU (installed)",
+            Group::Systems,
+            2.2 * i.w_apu,
+            "Raymer Eq. 15.36",
+        );
     }
-    b.push("Instruments", Group::Systems, 4.509 * i.k_r * i.k_tp * i.n_c.powf(0.541) * i.n_en * (i.l_f + i.span).powf(0.5), "Raymer Eq. 15.37");
-    b.push("Hydraulics", Group::Systems, 0.2673 * i.n_f * (i.l_f + i.span).powf(0.937), "Raymer Eq. 15.38");
-    b.push("Electrical", Group::Systems, 7.291 * i.r_kva.powf(0.782) * i.l_a.powf(0.346) * i.n_gen.powf(0.10), "Raymer Eq. 15.39");
-    b.push("Avionics", Group::Equipment, 1.73 * i.w_uav.powf(0.983), "Raymer Eq. 15.40");
-    b.push("Furnishings", Group::Equipment, 0.0577 * i.n_c.powf(0.1) * i.w_c.powf(0.393) * i.s_f.powf(0.75), "Raymer Eq. 15.41 (excludes cargo handling gear and seats)");
-    b.push("Air conditioning", Group::Equipment, 62.36 * i.n_p.powf(0.25) * (i.v_pr / 1000.0).powf(0.604) * i.w_uav.powf(0.10), "Raymer Eq. 15.42");
-    b.push("Anti-ice", Group::Equipment, 0.002 * i.w_dg, "Raymer Eq. 15.43");
-    b.push("Handling gear", Group::Equipment, 3.0e-4 * i.w_dg, "Raymer Eq. 15.44");
+    b.push(
+        "Instruments",
+        Group::Systems,
+        4.509 * i.k_r * i.k_tp * i.n_c.powf(0.541) * i.n_en * (i.l_f + i.span).powf(0.5),
+        "Raymer Eq. 15.37",
+    );
+    b.push(
+        "Hydraulics",
+        Group::Systems,
+        0.2673 * i.n_f * (i.l_f + i.span).powf(0.937),
+        "Raymer Eq. 15.38",
+    );
+    b.push(
+        "Electrical",
+        Group::Systems,
+        7.291 * i.r_kva.powf(0.782) * i.l_a.powf(0.346) * i.n_gen.powf(0.10),
+        "Raymer Eq. 15.39",
+    );
+    b.push(
+        "Avionics",
+        Group::Equipment,
+        1.73 * i.w_uav.powf(0.983),
+        "Raymer Eq. 15.40",
+    );
+    b.push(
+        "Furnishings",
+        Group::Equipment,
+        0.0577 * i.n_c.powf(0.1) * i.w_c.powf(0.393) * i.s_f.powf(0.75),
+        "Raymer Eq. 15.41 (excludes cargo handling gear and seats)",
+    );
+    b.push(
+        "Air conditioning",
+        Group::Equipment,
+        62.36 * i.n_p.powf(0.25) * (i.v_pr / 1000.0).powf(0.604) * i.w_uav.powf(0.10),
+        "Raymer Eq. 15.42",
+    );
+    b.push(
+        "Anti-ice",
+        Group::Equipment,
+        0.002 * i.w_dg,
+        "Raymer Eq. 15.43",
+    );
+    b.push(
+        "Handling gear",
+        Group::Equipment,
+        3.0e-4 * i.w_dg,
+        "Raymer Eq. 15.44",
+    );
     if i.cargo_floor_area > 0.0 {
-        b.push("Military cargo handling system", Group::Equipment, 2.4 * i.cargo_floor_area, "Raymer Eq. 15.45");
+        b.push(
+            "Military cargo handling system",
+            Group::Equipment,
+            2.4 * i.cargo_floor_area,
+            "Raymer Eq. 15.45",
+        );
     }
     b
 }
@@ -226,23 +325,89 @@ mod tests {
     /// A 150,000 lb twin-jet transport.
     fn transport() -> Inputs {
         Inputs {
-            w_dg: 150_000.0, n_z: 3.75, sw: 1400.0, aspect_ratio: 9.5, t_c_root: 0.14, taper: 0.28, sweep: 0.44, s_csw: 300.0,
-            k_uht: 1.0, f_w: 12.0, b_h: 40.0, s_ht: 330.0, l_t: 55.0, k_y: 16.5, k_z: 55.0, sweep_ht: 0.47,
-            aspect_ratio_ht: 5.0, s_e: 70.0, ht_over_hv: 0.0, s_vt: 280.0, sweep_vt: 0.6, aspect_ratio_vt: 1.8,
-            t_c_vt_root: 0.10, k_door: 1.06, k_lg: 1.0, length: 120.0, span: 115.0, s_f: 4500.0, l_over_d: 11.0,
-            k_mp: 1.0, k_np: 1.0, w_l: 125_000.0, n_l: 4.2, l_m: 70.0, l_n: 55.0, n_mw: 4.0, n_mss: 2.0, n_nw: 2.0,
-            v_stall: 120.0, n_en: 2.0, w_en: 5000.0, k_p: 1.0, k_tr: 1.18, k_ng: 1.0, n_lt: 14.0, n_w: 6.0, s_n: 320.0,
-            l_ec: 60.0, v_t: 6500.0, v_i: 6500.0, v_p: 0.0, n_t: 4.0, n_f: 6.0, n_m: 1.0, s_cs: 600.0, i_yaw: 1.2e7,
-            k_r: 1.0, k_tp: 1.0, n_c: 2.0, n_p: 150.0, v_pr: 9000.0, l_f: 120.0, r_kva: 50.0, l_a: 60.0, n_gen: 2.0,
-            w_uav: 1200.0, w_c: 15_000.0, w_apu: 0.0, cargo_floor_area: 0.0,
+            w_dg: 150_000.0,
+            n_z: 3.75,
+            sw: 1400.0,
+            aspect_ratio: 9.5,
+            t_c_root: 0.14,
+            taper: 0.28,
+            sweep: 0.44,
+            s_csw: 300.0,
+            k_uht: 1.0,
+            f_w: 12.0,
+            b_h: 40.0,
+            s_ht: 330.0,
+            l_t: 55.0,
+            k_y: 16.5,
+            k_z: 55.0,
+            sweep_ht: 0.47,
+            aspect_ratio_ht: 5.0,
+            s_e: 70.0,
+            ht_over_hv: 0.0,
+            s_vt: 280.0,
+            sweep_vt: 0.6,
+            aspect_ratio_vt: 1.8,
+            t_c_vt_root: 0.10,
+            k_door: 1.06,
+            k_lg: 1.0,
+            length: 120.0,
+            span: 115.0,
+            s_f: 4500.0,
+            l_over_d: 11.0,
+            k_mp: 1.0,
+            k_np: 1.0,
+            w_l: 125_000.0,
+            n_l: 4.2,
+            l_m: 70.0,
+            l_n: 55.0,
+            n_mw: 4.0,
+            n_mss: 2.0,
+            n_nw: 2.0,
+            v_stall: 120.0,
+            n_en: 2.0,
+            w_en: 5000.0,
+            k_p: 1.0,
+            k_tr: 1.18,
+            k_ng: 1.0,
+            n_lt: 14.0,
+            n_w: 6.0,
+            s_n: 320.0,
+            l_ec: 60.0,
+            v_t: 6500.0,
+            v_i: 6500.0,
+            v_p: 0.0,
+            n_t: 4.0,
+            n_f: 6.0,
+            n_m: 1.0,
+            s_cs: 600.0,
+            i_yaw: 1.2e7,
+            k_r: 1.0,
+            k_tp: 1.0,
+            n_c: 2.0,
+            n_p: 150.0,
+            v_pr: 9000.0,
+            l_f: 120.0,
+            r_kva: 50.0,
+            l_a: 60.0,
+            n_gen: 2.0,
+            w_uav: 1200.0,
+            w_c: 15_000.0,
+            w_apu: 0.0,
+            cargo_floor_area: 0.0,
         }
     }
 
     #[test]
     fn wing_matches_hand_calculation() {
         let i = transport();
-        let want = 0.0051 * (150_000f64 * 3.75).powf(0.557) * 1400f64.powf(0.649) * 9.5f64.sqrt() * 0.14f64.powf(-0.4)
-            * 1.28f64.powf(0.1) / 0.44f64.cos() * 300f64.powf(0.1);
+        let want = 0.0051
+            * (150_000f64 * 3.75).powf(0.557)
+            * 1400f64.powf(0.649)
+            * 9.5f64.sqrt()
+            * 0.14f64.powf(-0.4)
+            * 1.28f64.powf(0.1)
+            / 0.44f64.cos()
+            * 300f64.powf(0.1);
         assert!((estimate(&i).get("Wing").unwrap() - want).abs() < 1e-8);
     }
 

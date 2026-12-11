@@ -31,8 +31,19 @@ fn atmosphere_matches_appendix_b_values_quoted_in_the_example() {
 #[test]
 fn table_2_e3_dry_thrust_lapse_versus_throttle_ratio() {
     let h = 30_000.0 * FT;
-    for (tr, want) in [(1.00, 0.3278), (1.05, 0.4359), (1.06, 0.4576), (1.07, 0.4792), (1.08, 0.5008)] {
-        assert_rel(&format!("alpha_dry TR={tr}"), dry(tr).alpha(h, 1.5), want, 2e-3);
+    for (tr, want) in [
+        (1.00, 0.3278),
+        (1.05, 0.4359),
+        (1.06, 0.4576),
+        (1.07, 0.4792),
+        (1.08, 0.5008),
+    ] {
+        assert_rel(
+            &format!("alpha_dry TR={tr}"),
+            dry(tr).alpha(h, 1.5),
+            want,
+            2e-3,
+        );
     }
 }
 
@@ -41,27 +52,61 @@ fn table_2_e3_dry_thrust_lapse_versus_throttle_ratio() {
 #[test]
 fn wet_thrust_lapse_values_quoted_for_each_constraint() {
     let p = wet(1.07);
-    assert_rel("alpha_wet 1.6M/30kft (combat turn 1)", p.alpha(30_000.0 * FT, 1.6), 0.7829, 5e-3);
-    assert_rel("alpha_wet 0.9M/30kft (combat turn 2)", p.alpha(30_000.0 * FT, 0.9), 0.5033, 5e-3);
-    assert_rel("alpha_wet 1.2M/30kft (acceleration)", p.alpha(30_000.0 * FT, 1.2), 0.7216, 5e-3);
-    assert_rel("alpha_wet 1.8M/40kft (max Mach)", p.alpha(40_000.0 * FT, 1.8), 0.5575, 5e-3);
+    assert_rel(
+        "alpha_wet 1.6M/30kft (combat turn 1)",
+        p.alpha(30_000.0 * FT, 1.6),
+        0.7829,
+        5e-3,
+    );
+    assert_rel(
+        "alpha_wet 0.9M/30kft (combat turn 2)",
+        p.alpha(30_000.0 * FT, 0.9),
+        0.5033,
+        5e-3,
+    );
+    assert_rel(
+        "alpha_wet 1.2M/30kft (acceleration)",
+        p.alpha(30_000.0 * FT, 1.2),
+        0.7216,
+        5e-3,
+    );
+    assert_rel(
+        "alpha_wet 1.8M/40kft (max Mach)",
+        p.alpha(40_000.0 * FT, 1.8),
+        0.5575,
+        5e-3,
+    );
 }
 
 /// p. 51: supersonic penetration and escape dash, 1.5 M / 30 kft, no afterburning, beta 0.78.
 #[test]
 fn supercruise_constraint_table_p51() {
-    let c = constraint("name='supercruise'\ntype='cruise'\naltitude='30000 ft'\nmach=1.5\nbeta=0.78");
+    let c =
+        constraint("name='supercruise'\ntype='cruise'\naltitude='30000 ft'\nmach=1.5\nbeta=0.78");
     let a = aero(0.028, 0.27, 2.0);
     let p = dry(1.07);
-    for (ws, want) in [(20.0, 2.90), (40.0, 1.46), (60.0, 0.986), (80.0, 0.752), (100.0, 0.614), (120.0, 0.524)] {
-        assert_rel(&format!("supercruise W/S={ws}"), required(&c, &a, &p, ws), want, 1e-2);
+    for (ws, want) in [
+        (20.0, 2.90),
+        (40.0, 1.46),
+        (60.0, 0.986),
+        (80.0, 0.752),
+        (100.0, 0.614),
+        (120.0, 0.524),
+    ] {
+        assert_rel(
+            &format!("supercruise W/S={ws}"),
+            required(&c, &a, &p, ws),
+            want,
+            1e-2,
+        );
     }
 }
 
 /// p. 44, Sec. 2.4.1: the same constraint for the other throttle ratios (T_SL/W_TO table).
 #[test]
 fn supercruise_throttle_ratio_matrix_p45() {
-    let c = constraint("name='supercruise'\ntype='cruise'\naltitude='30000 ft'\nmach=1.5\nbeta=0.78");
+    let c =
+        constraint("name='supercruise'\ntype='cruise'\naltitude='30000 ft'\nmach=1.5\nbeta=0.78");
     let a = aero(0.028, 0.27, 2.0);
     // The p. 45 matrix is for beta = 0.78 with the dry lapse of Table 2.E3.
     let rows = [
@@ -73,7 +118,12 @@ fn supercruise_throttle_ratio_matrix_p45() {
     ];
     for (tr, vals) in rows {
         for (ws, want) in [20.0, 40.0, 60.0, 80.0, 100.0, 120.0].into_iter().zip(vals) {
-            assert_rel(&format!("TR={tr} W/S={ws}"), required(&c, &a, &dry(tr), ws), want, 1.5e-2);
+            assert_rel(
+                &format!("TR={tr} W/S={ws}"),
+                required(&c, &a, &dry(tr), ws),
+                want,
+                1.5e-2,
+            );
         }
     }
 }
@@ -81,20 +131,46 @@ fn supercruise_throttle_ratio_matrix_p45() {
 /// p. 51: combat turn 1, 1.6 M / 30 kft, one 360 deg 5 g sustained turn, afterburning.
 #[test]
 fn combat_turn_1_table_p51() {
-    let c = constraint("name='turn1'\ntype='turn'\naltitude='30000 ft'\nmach=1.6\nn=5.0\nbeta=0.78");
+    let c =
+        constraint("name='turn1'\ntype='turn'\naltitude='30000 ft'\nmach=1.6\nn=5.0\nbeta=0.78");
     let a = aero(0.028, 0.288, 2.0);
-    for (ws, want) in [(20.0, 2.12), (40.0, 1.21), (60.0, 0.970), (80.0, 0.901), (100.0, 0.899), (120.0, 0.931)] {
-        assert_rel(&format!("turn 1 W/S={ws}"), required(&c, &a, &wet(1.07), ws), want, 1e-2);
+    for (ws, want) in [
+        (20.0, 2.12),
+        (40.0, 1.21),
+        (60.0, 0.970),
+        (80.0, 0.901),
+        (100.0, 0.899),
+        (120.0, 0.931),
+    ] {
+        assert_rel(
+            &format!("turn 1 W/S={ws}"),
+            required(&c, &a, &wet(1.07), ws),
+            want,
+            1e-2,
+        );
     }
 }
 
 /// p. 52: combat turn 2, 0.9 M / 30 kft, afterburning.
 #[test]
 fn combat_turn_2_table_p52() {
-    let c = constraint("name='turn2'\ntype='turn'\naltitude='30000 ft'\nmach=0.9\nn=5.0\nbeta=0.78");
+    let c =
+        constraint("name='turn2'\ntype='turn'\naltitude='30000 ft'\nmach=0.9\nn=5.0\nbeta=0.78");
     let a = aero(0.016, 0.18, 2.0);
-    for (ws, want) in [(20.0, 0.872), (40.0, 0.893), (60.0, 1.10), (80.0, 1.36), (100.0, 1.64), (120.0, 1.92)] {
-        assert_rel(&format!("turn 2 W/S={ws}"), required(&c, &a, &wet(1.07), ws), want, 1e-2);
+    for (ws, want) in [
+        (20.0, 0.872),
+        (40.0, 0.893),
+        (60.0, 1.10),
+        (80.0, 1.36),
+        (100.0, 1.64),
+        (120.0, 1.92),
+    ] {
+        assert_rel(
+            &format!("turn 2 W/S={ws}"),
+            required(&c, &a, &wet(1.07), ws),
+            want,
+            1e-2,
+        );
     }
 }
 
@@ -109,8 +185,20 @@ fn horizontal_acceleration_table_p53() {
     let text = format!("name='accel'\ntype='specific_excess_power'\naltitude='30000 ft'\nmach=1.2\nn=1.0\nps={ps}\nbeta=0.78");
     let c = constraint(&text);
     let a = aero(0.028, 0.216, 2.0);
-    for (ws, want) in [(20.0, 1.77), (40.0, 1.16), (60.0, 0.963), (80.0, 0.866), (100.0, 0.810), (120.0, 0.775)] {
-        assert_rel(&format!("acceleration W/S={ws}"), required(&c, &a, &wet(1.07), ws), want, 1e-2);
+    for (ws, want) in [
+        (20.0, 1.77),
+        (40.0, 1.16),
+        (60.0, 0.963),
+        (80.0, 0.866),
+        (100.0, 0.810),
+        (120.0, 0.775),
+    ] {
+        assert_rel(
+            &format!("acceleration W/S={ws}"),
+            required(&c, &a, &wet(1.07), ws),
+            want,
+            1e-2,
+        );
     }
 }
 
@@ -119,8 +207,20 @@ fn horizontal_acceleration_table_p53() {
 fn maximum_mach_table_p54() {
     let c = constraint("name='vmax'\ntype='cruise'\naltitude='40000 ft'\nmach=1.8\nbeta=0.78");
     let a = aero(0.028, 0.324, 2.0);
-    for (ws, want) in [(20.0, 2.25), (40.0, 1.14), (60.0, 0.770), (80.0, 0.592), (100.0, 0.487), (120.0, 0.421)] {
-        assert_rel(&format!("max Mach W/S={ws}"), required(&c, &a, &wet(1.07), ws), want, 1e-2);
+    for (ws, want) in [
+        (20.0, 2.25),
+        (40.0, 1.14),
+        (60.0, 0.770),
+        (80.0, 0.592),
+        (100.0, 0.487),
+        (120.0, 0.421),
+    ] {
+        assert_rel(
+            &format!("max Mach W/S={ws}"),
+            required(&c, &a, &wet(1.07), ws),
+            want,
+            1e-2,
+        );
     }
 }
 

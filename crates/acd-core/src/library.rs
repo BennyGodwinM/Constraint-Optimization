@@ -119,16 +119,25 @@ pub struct SourceNote {
 }
 
 const fn read(item: &'static str, reference: &'static str) -> SourceNote {
-    SourceNote { item, reference, basis: Basis::Read }
+    SourceNote {
+        item,
+        reference,
+        basis: Basis::Read,
+    }
 }
 const fn placeholder(item: &'static str, reference: &'static str) -> SourceNote {
-    SourceNote { item, reference, basis: Basis::Placeholder }
+    SourceNote {
+        item,
+        reference,
+        basis: Basis::Placeholder,
+    }
 }
 
 const ROSKAM_T21: &str = "Roskam, Airplane Design Part I, Table 2.1";
 const RAYMER_T33: &str = "Raymer, Aircraft Design 6th ed., Table 3.3";
 const RAYMER_T34: &str = "Raymer, Aircraft Design 6th ed., Table 3.4";
-const NICOLAI_T12: &str = "Nicolai & Carichner, Fundamentals of Aircraft and Airship Design Vol.1, Table 1.2";
+const NICOLAI_T12: &str =
+    "Nicolai & Carichner, Fundamentals of Aircraft and Airship Design Vol.1, Table 1.2";
 
 /// A class preset: the project plus its provenance notes.
 #[derive(Clone, Debug)]
@@ -162,7 +171,8 @@ impl Params {
         landing: Option<&str>,
     ) -> Result<Params, LibraryError> {
         let q = |s: Option<&str>, d: Dim| -> Result<Option<f64>, LibraryError> {
-            s.map(|s| parse_quantity(s, d).map_err(|e| LibraryError::Invalid(e.to_string()))).transpose()
+            s.map(|s| parse_quantity(s, d).map_err(|e| LibraryError::Invalid(e.to_string())))
+                .transpose()
         };
         Ok(Params {
             name: None,
@@ -197,7 +207,12 @@ pub fn classes() -> &'static [AircraftClass] {
 pub fn template(class: AircraftClass) -> Template {
     let project = Project::from_toml(class.toml()).expect("bundled class template must parse");
     let (summary, sources) = notes(class);
-    Template { class, summary, project, sources }
+    Template {
+        class,
+        summary,
+        project,
+        sources,
+    }
 }
 
 /// Raw commented TOML text of the preset (the same text as `examples/class_<id>.toml`).
@@ -230,10 +245,18 @@ pub fn instantiate(class: AircraftClass, params: &Params) -> Result<Project, Lib
         let total: f64 = p
             .mission
             .iter()
-            .filter_map(|s| if let Segment::Cruise { range, .. } = s { Some(range.0) } else { None })
+            .filter_map(|s| {
+                if let Segment::Cruise { range, .. } = s {
+                    Some(range.0)
+                } else {
+                    None
+                }
+            })
             .sum();
         if total <= 0.0 {
-            return Err(LibraryError::Invalid("this class has no cruise segment to scale".into()));
+            return Err(LibraryError::Invalid(
+                "this class has no cruise segment to scale".into(),
+            ));
         }
         for s in &mut p.mission {
             if let Segment::Cruise { range, .. } = s {
@@ -264,7 +287,8 @@ pub fn instantiate(class: AircraftClass, params: &Params) -> Result<Project, Lib
 
 /// Instantiate by class identifier.
 pub fn instantiate_by_id(id: &str, params: &Params) -> Result<Project, LibraryError> {
-    let class = AircraftClass::from_id(id).ok_or_else(|| LibraryError::UnknownClass(id.to_string()))?;
+    let class =
+        AircraftClass::from_id(id).ok_or_else(|| LibraryError::UnknownClass(id.to_string()))?;
     instantiate(class, params)
 }
 
@@ -282,7 +306,11 @@ pub fn to_toml(class: AircraftClass, params: &Params) -> Result<String, LibraryE
         class.id().replace('-', "_")
     );
     for n in template(class).sources {
-        let tag = if n.basis == Basis::Read { "read" } else { "PLACEHOLDER" };
+        let tag = if n.basis == Basis::Read {
+            "read"
+        } else {
+            "PLACEHOLDER"
+        };
         out.push_str(&format!("#   [{tag}] {}: {}\n", n.item, n.reference));
     }
     out.push('\n');
@@ -379,11 +407,18 @@ mod tests {
     #[test]
     fn every_class_instantiates_validates_and_solves() {
         for &c in classes() {
-            let p = instantiate(c, &Params::default()).unwrap_or_else(|e| panic!("{}: {e}", c.id()));
+            let p =
+                instantiate(c, &Params::default()).unwrap_or_else(|e| panic!("{}: {e}", c.id()));
             p.validate().unwrap();
             let s = solve(&p);
-            let d = s.design.unwrap_or_else(|| panic!("{} has no feasible design", c.id()));
-            assert!(d.objective > 0.0 && d.ws > 0.0 && d.loading > 0.0, "{}", c.id());
+            let d = s
+                .design
+                .unwrap_or_else(|| panic!("{} has no feasible design", c.id()));
+            assert!(
+                d.objective > 0.0 && d.ws > 0.0 && d.loading > 0.0,
+                "{}",
+                c.id()
+            );
             assert!(d.sized.fuel > 0.0, "{}", c.id());
         }
     }
@@ -392,12 +427,33 @@ mod tests {
     fn every_class_has_the_standard_constraint_kinds_and_labels() {
         for &c in classes() {
             let t = template(c);
-            let has = |f: fn(&ConstraintKind) -> bool| t.project.constraints.iter().any(|x| f(&x.kind));
-            assert!(has(|k| matches!(k, ConstraintKind::TakeoffRoll { .. })), "{} takeoff", c.id());
-            assert!(has(|k| matches!(k, ConstraintKind::LandingRoll { .. })), "{} landing", c.id());
-            assert!(has(|k| matches!(k, ConstraintKind::Cruise { .. })), "{} cruise", c.id());
-            assert!(t.sources.iter().any(|n| n.basis == Basis::Read), "{} sources", c.id());
-            assert!(c.toml().contains("PLACEHOLDER"), "{} must label placeholders", c.id());
+            let has =
+                |f: fn(&ConstraintKind) -> bool| t.project.constraints.iter().any(|x| f(&x.kind));
+            assert!(
+                has(|k| matches!(k, ConstraintKind::TakeoffRoll { .. })),
+                "{} takeoff",
+                c.id()
+            );
+            assert!(
+                has(|k| matches!(k, ConstraintKind::LandingRoll { .. })),
+                "{} landing",
+                c.id()
+            );
+            assert!(
+                has(|k| matches!(k, ConstraintKind::Cruise { .. })),
+                "{} cruise",
+                c.id()
+            );
+            assert!(
+                t.sources.iter().any(|n| n.basis == Basis::Read),
+                "{} sources",
+                c.id()
+            );
+            assert!(
+                c.toml().contains("PLACEHOLDER"),
+                "{} must label placeholders",
+                c.id()
+            );
             assert!(!t.project.mission.is_empty());
         }
     }
@@ -407,7 +463,10 @@ mod tests {
         for &c in classes() {
             assert_eq!(AircraftClass::from_id(c.id()), Some(c));
         }
-        assert_eq!(AircraftClass::from_id("UAS_Male"), Some(AircraftClass::UasMale));
+        assert_eq!(
+            AircraftClass::from_id("UAS_Male"),
+            Some(AircraftClass::UasMale)
+        );
         assert_eq!(AircraftClass::from_id("nope"), None);
         let mut ids: Vec<_> = classes().iter().map(|c| c.id()).collect();
         ids.sort();
@@ -418,13 +477,25 @@ mod tests {
     #[test]
     fn parameters_are_applied() {
         let base = instantiate(AircraftClass::Fighter, &Params::default()).unwrap();
-        let prm = Params::parse(Some("3000 kg"), Some("600 nmi"), Some("2000 ft"), Some("1800 ft")).unwrap();
+        let prm = Params::parse(
+            Some("3000 kg"),
+            Some("600 nmi"),
+            Some("2000 ft"),
+            Some("1800 ft"),
+        )
+        .unwrap();
         let p = instantiate(AircraftClass::Fighter, &prm).unwrap();
         assert!((p.masses.payload.0 - 3000.0).abs() < 1e-9);
         let cruise: f64 = p
             .mission
             .iter()
-            .filter_map(|s| if let Segment::Cruise { range, .. } = s { Some(range.0) } else { None })
+            .filter_map(|s| {
+                if let Segment::Cruise { range, .. } = s {
+                    Some(range.0)
+                } else {
+                    None
+                }
+            })
             .sum();
         assert!((cruise - 600.0 * 1852.0).abs() < 1e-6);
         let roll = p.constraints.iter().find_map(|c| match &c.kind {
@@ -434,13 +505,23 @@ mod tests {
         assert!((roll.unwrap() - 2000.0 * 0.3048).abs() < 1e-9);
         let w = |p: &Project| solve(p).design.unwrap().objective;
         assert!(w(&p) > w(&base));
-        assert!(instantiate(AircraftClass::Fighter, &Params { payload_kg: Some(-1.0), ..Default::default() }).is_err());
+        assert!(instantiate(
+            AircraftClass::Fighter,
+            &Params {
+                payload_kg: Some(-1.0),
+                ..Default::default()
+            }
+        )
+        .is_err());
     }
 
     #[test]
     fn generated_toml_round_trips() {
         for &c in classes() {
-            let prm = Params { payload_kg: Some(c_payload(c) * 1.1), ..Default::default() };
+            let prm = Params {
+                payload_kg: Some(c_payload(c) * 1.1),
+                ..Default::default()
+            };
             let text = to_toml(c, &prm).unwrap();
             let p = Project::from_toml(&text).unwrap_or_else(|e| panic!("{}: {e}", c.id()));
             assert!(solve(&p).design.is_some(), "{}", c.id());

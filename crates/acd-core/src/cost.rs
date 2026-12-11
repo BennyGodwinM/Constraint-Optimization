@@ -68,7 +68,12 @@ pub struct WrapRates {
 
 impl Default for WrapRates {
     fn default() -> Self {
-        WrapRates { engineering: d_re(), tooling: d_rt(), quality: d_rq(), manufacturing: d_rm() }
+        WrapRates {
+            engineering: d_re(),
+            tooling: d_rt(),
+            quality: d_rq(),
+            manufacturing: d_rm(),
+        }
     }
 }
 
@@ -126,10 +131,29 @@ pub fn max_speed_kmh(constraints: &[Constraint]) -> f64 {
     let mut best = 0.0_f64;
     for c in constraints.iter().filter(|c| c.enabled) {
         let (alt, mach, speed) = match &c.kind {
-            ConstraintKind::Cruise { altitude, mach, speed }
-            | ConstraintKind::Turn { altitude, mach, speed, .. }
-            | ConstraintKind::Climb { altitude, mach, speed, .. }
-            | ConstraintKind::SpecificExcessPower { altitude, mach, speed, .. } => (altitude.0, *mach, *speed),
+            ConstraintKind::Cruise {
+                altitude,
+                mach,
+                speed,
+            }
+            | ConstraintKind::Turn {
+                altitude,
+                mach,
+                speed,
+                ..
+            }
+            | ConstraintKind::Climb {
+                altitude,
+                mach,
+                speed,
+                ..
+            }
+            | ConstraintKind::SpecificExcessPower {
+                altitude,
+                mach,
+                speed,
+                ..
+            } => (altitude.0, *mach, *speed),
             _ => continue,
         };
         let v = match (mach, speed) {
@@ -155,13 +179,28 @@ pub fn max_mach(constraints: &[Constraint]) -> f64 {
             _ => None,
         })
         .fold(0.0_f64, f64::max);
-    if m > 0.0 { m } else { 0.9 }
+    if m > 0.0 {
+        m
+    } else {
+        0.9
+    }
 }
 
 /// DAPCA IV for an empty mass `we` (kg), fastest constraint speed `v_kmh`, maximum Mach `max_mach`
 /// and total installed thrust (N) or power (W) `installed`.
-pub fn estimate(c: &CostInputs, we: f64, v_kmh: f64, max_mach: f64, installed: f64, propeller: bool) -> CostBreakdown {
-    let v = c.max_speed_kt.map(|kt| kt * 1.852).unwrap_or(v_kmh).max(1.0);
+pub fn estimate(
+    c: &CostInputs,
+    we: f64,
+    v_kmh: f64,
+    max_mach: f64,
+    installed: f64,
+    propeller: bool,
+) -> CostBreakdown {
+    let v = c
+        .max_speed_kt
+        .map(|kt| kt * 1.852)
+        .unwrap_or(v_kmh)
+        .max(1.0);
     let q = c.quantity.max(1.0);
     let k = c.material_factor * c.modern_factor;
     let r = &c.wrap_rates;
@@ -185,7 +224,12 @@ pub fn estimate(c: &CostInputs, we: f64, v_kmh: f64, max_mach: f64, installed: f
     let eng_total = per_engine.max(0.0) * q * n_eng;
     let av = c.avionics_cost * q * n_eng;
     let e = c.escalation;
-    let (eng_c, tool_c, mfg_c, qc_c) = (he * r.engineering * e, ht * r.tooling * e, hm * r.manufacturing * e, hq * r.quality * e);
+    let (eng_c, tool_c, mfg_c, qc_c) = (
+        he * r.engineering * e,
+        ht * r.tooling * e,
+        hm * r.manufacturing * e,
+        hq * r.quality * e,
+    );
     let (cd, cf, cm, eng_total, av) = (cd * e, cf * e, cm * e, eng_total * e, av * e);
     let total = eng_c + tool_c + mfg_c + qc_c + cd + cf + cm + eng_total + av;
     CostBreakdown {
@@ -209,13 +253,24 @@ mod tests {
 
     #[test]
     fn hand_check_eq_18_1_to_18_7() {
-        let c = CostInputs { quantity: 100.0, flight_test_aircraft: 4.0, engine_unit_cost: Some(0.0), ..Default::default() };
+        let c = CostInputs {
+            quantity: 100.0,
+            flight_test_aircraft: 4.0,
+            engine_unit_cost: Some(0.0),
+            ..Default::default()
+        };
         let b = estimate(&c, 5000.0, 800.0, 0.8, 0.0, true);
         let he = 5.18 * 5000f64.powf(0.777) * 800f64.powf(0.894) * 100f64.powf(0.163);
         assert!((b.engineering - he * 115.0).abs() < 1e-6 * b.engineering);
         let hm = 10.5 * 5000f64.powf(0.82) * 800f64.powf(0.484) * 100f64.powf(0.641);
         assert!((b.quality_control - 0.133 * hm * 108.0).abs() < 1e-6 * b.quality_control);
-        let sum = b.engineering + b.tooling + b.manufacturing + b.quality_control + b.development_support + b.flight_test + b.materials;
+        let sum = b.engineering
+            + b.tooling
+            + b.manufacturing
+            + b.quality_control
+            + b.development_support
+            + b.flight_test
+            + b.materials;
         assert!((b.total - sum).abs() < 1e-6 * sum);
     }
 
@@ -224,9 +279,16 @@ mod tests {
         let c = CostInputs::default();
         let a = estimate(&c, 3000.0, 600.0, 0.8, 1e5, false);
         assert!(estimate(&c, 4000.0, 600.0, 0.8, 1e5, false).total > a.total);
-        let big = CostInputs { quantity: 400.0, ..c };
+        let big = CostInputs {
+            quantity: 400.0,
+            ..c
+        };
         assert!(estimate(&big, 3000.0, 600.0, 0.8, 1e5, false).total > a.total);
-        assert!(estimate(&big, 3000.0, 600.0, 0.8, 1e5, false).per_aircraft < estimate(&CostInputs::default(), 3000.0, 600.0, 0.8, 1e5, false).per_aircraft * 1.3);
+        assert!(
+            estimate(&big, 3000.0, 600.0, 0.8, 1e5, false).per_aircraft
+                < estimate(&CostInputs::default(), 3000.0, 600.0, 0.8, 1e5, false).per_aircraft
+                    * 1.3
+        );
     }
 
     #[test]

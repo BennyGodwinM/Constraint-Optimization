@@ -56,24 +56,105 @@ fn kind_nums(k: &ConstraintKind) -> (usize, Vec<u64>) {
     let o = |m: &Option<f64>| m.unwrap_or(-1.0);
     let s = |m: &Option<acd_core::units::Speed>| m.map_or(-1.0, |x| x.0);
     match k {
-        Cruise { altitude, mach, speed } => (0, bits(&[altitude.0, o(mach), s(speed)])),
-        Turn { altitude, mach, speed, n } => (1, bits(&[altitude.0, o(mach), s(speed), *n])),
-        Climb { altitude, mach, speed, rate } => (2, bits(&[altitude.0, o(mach), s(speed), rate.0])),
-        SpecificExcessPower { altitude, mach, speed, n, ps } => (3, bits(&[altitude.0, o(mach), s(speed), *n, ps.0])),
-        TakeoffRoll { altitude, distance, mu, liftoff_speed_factor, rotation_time, .. } => (4, bits(&[altitude.0, distance.0, *mu, *liftoff_speed_factor, *rotation_time])),
-        LandingRoll { altitude, distance, decel_g, touchdown_speed_factor, .. } => (5, bits(&[altitude.0, distance.0, *decel_g, *touchdown_speed_factor])),
-        ClimbGradient { altitude, gradient, speed_factor, configuration } => (7, bits(&[altitude.0, *gradient, *speed_factor, *configuration as u8 as f64])),
-        Stall { altitude, speed, configuration } => (6, bits(&[altitude.0, speed.0, *configuration as u8 as f64])),
+        Cruise {
+            altitude,
+            mach,
+            speed,
+        } => (0, bits(&[altitude.0, o(mach), s(speed)])),
+        Turn {
+            altitude,
+            mach,
+            speed,
+            n,
+        } => (1, bits(&[altitude.0, o(mach), s(speed), *n])),
+        Climb {
+            altitude,
+            mach,
+            speed,
+            rate,
+        } => (2, bits(&[altitude.0, o(mach), s(speed), rate.0])),
+        SpecificExcessPower {
+            altitude,
+            mach,
+            speed,
+            n,
+            ps,
+        } => (3, bits(&[altitude.0, o(mach), s(speed), *n, ps.0])),
+        TakeoffRoll {
+            altitude,
+            distance,
+            mu,
+            liftoff_speed_factor,
+            rotation_time,
+            ..
+        } => (
+            4,
+            bits(&[
+                altitude.0,
+                distance.0,
+                *mu,
+                *liftoff_speed_factor,
+                *rotation_time,
+            ]),
+        ),
+        LandingRoll {
+            altitude,
+            distance,
+            decel_g,
+            touchdown_speed_factor,
+            ..
+        } => (
+            5,
+            bits(&[altitude.0, distance.0, *decel_g, *touchdown_speed_factor]),
+        ),
+        ClimbGradient {
+            altitude,
+            gradient,
+            speed_factor,
+            configuration,
+        } => (
+            7,
+            bits(&[
+                altitude.0,
+                *gradient,
+                *speed_factor,
+                *configuration as u8 as f64,
+            ]),
+        ),
+        Stall {
+            altitude,
+            speed,
+            configuration,
+        } => (6, bits(&[altitude.0, speed.0, *configuration as u8 as f64])),
     }
 }
 
 fn seg_nums(s: &Segment) -> (usize, String, Vec<u64>) {
     match s {
         Segment::Fixed { name, fraction } => (0, name.clone(), bits(&[*fraction])),
-        Segment::Cruise { name, range, altitude, mach, speed, sfc } => {
-            (1, name.clone(), bits(&[range.0, altitude.0, mach.unwrap_or(-1.0), speed.map_or(-1.0, |x| x.0), sfc.0]))
-        }
-        Segment::Loiter { name, endurance, sfc } => (2, name.clone(), bits(&[endurance.0, sfc.0])),
+        Segment::Cruise {
+            name,
+            range,
+            altitude,
+            mach,
+            speed,
+            sfc,
+        } => (
+            1,
+            name.clone(),
+            bits(&[
+                range.0,
+                altitude.0,
+                mach.unwrap_or(-1.0),
+                speed.map_or(-1.0, |x| x.0),
+                sfc.0,
+            ]),
+        ),
+        Segment::Loiter {
+            name,
+            endurance,
+            sfc,
+        } => (2, name.clone(), bits(&[endurance.0, sfc.0])),
     }
 }
 
@@ -85,20 +166,61 @@ pub fn project_eq(a: &Project, b: &Project) -> bool {
     a.name == b.name
         && a.objective == b.objective
         && a.method == b.method
-        && bits(&[x.cd0, x.k1, x.k2, x.cl_max_clean, x.cl_max_takeoff, x.cl_max_landing, x.delta_cd0_takeoff])
-            == bits(&[y.cd0, y.k1, y.k2, y.cl_max_clean, y.cl_max_takeoff, y.cl_max_landing, y.delta_cd0_takeoff])
+        && bits(&[
+            x.cd0,
+            x.k1,
+            x.k2,
+            x.cl_max_clean,
+            x.cl_max_takeoff,
+            x.cl_max_landing,
+            x.delta_cd0_takeoff,
+        ]) == bits(&[
+            y.cd0,
+            y.k1,
+            y.k2,
+            y.cl_max_clean,
+            y.cl_max_takeoff,
+            y.cl_max_landing,
+            y.delta_cd0_takeoff,
+        ])
         && a.propulsion == b.propulsion
-        && bits(&[m.payload.0, m.fixed_fraction, m.wing_mass_per_area, m.engine_specific, m.fuel_reserve_factor])
-            == bits(&[n.payload.0, n.fixed_fraction, n.wing_mass_per_area, n.engine_specific, n.fuel_reserve_factor])
+        && bits(&[
+            m.payload.0,
+            m.fixed_fraction,
+            m.wing_mass_per_area,
+            m.engine_specific,
+            m.fuel_reserve_factor,
+        ]) == bits(&[
+            n.payload.0,
+            n.fixed_fraction,
+            n.wing_mass_per_area,
+            n.engine_specific,
+            n.fuel_reserve_factor,
+        ])
         && a.weight_model == b.weight_model
         && a.layout == b.layout
         && a.mission.len() == b.mission.len()
-        && a.mission.iter().zip(&b.mission).all(|(p, q)| seg_nums(p) == seg_nums(q))
+        && a.mission
+            .iter()
+            .zip(&b.mission)
+            .all(|(p, q)| seg_nums(p) == seg_nums(q))
         && a.constraints.len() == b.constraints.len()
         && a.constraints.iter().zip(&b.constraints).all(|(p, q)| {
-            p.name == q.name && p.enabled == q.enabled && p.beta.to_bits() == q.beta.to_bits() && p.cdr.to_bits() == q.cdr.to_bits() && kind_nums(&p.kind) == kind_nums(&q.kind)
+            p.name == q.name
+                && p.enabled == q.enabled
+                && p.beta.to_bits() == q.beta.to_bits()
+                && p.cdr.to_bits() == q.cdr.to_bits()
+                && kind_nums(&p.kind) == kind_nums(&q.kind)
         })
-        && bits(&[a.sweep.ws_min.0, a.sweep.ws_max.0, a.sweep.loading_max.unwrap_or(-1.0)]) == bits(&[b.sweep.ws_min.0, b.sweep.ws_max.0, b.sweep.loading_max.unwrap_or(-1.0)])
+        && bits(&[
+            a.sweep.ws_min.0,
+            a.sweep.ws_max.0,
+            a.sweep.loading_max.unwrap_or(-1.0),
+        ]) == bits(&[
+            b.sweep.ws_min.0,
+            b.sweep.ws_max.0,
+            b.sweep.loading_max.unwrap_or(-1.0),
+        ])
         && a.sweep.n_ws == b.sweep.n_ws
         && a.sweep.n_loading == b.sweep.n_loading
 }
