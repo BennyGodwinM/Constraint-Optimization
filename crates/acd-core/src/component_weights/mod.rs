@@ -7,7 +7,9 @@
 //!
 //! * [`raymer_ga`]: Raymer, *Aircraft Design: A Conceptual Approach*, 6th ed., section 15.3.3,
 //!   Eqs. 15.46 to 15.59 (general aviation).
+//! * [`raymer_fighter`]: section 15.3.1, Eqs. 15.1 to 15.24 (fighter/attack).
 
+pub mod raymer_fighter;
 pub mod raymer_ga;
 
 use serde::{Deserialize, Serialize};

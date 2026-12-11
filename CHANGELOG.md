@@ -10,8 +10,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ## [Unreleased]
 
 ### Added
-- Tier 2 component weight buildups: new `component_weights` module with Raymer's general-aviation
-  equations (Eqs. 15.46 to 15.59); fighter, transport, Roskam, Torenbeek and Nicolai sets follow. (v0.2.0)
+- Tier 2 component weight buildups: new `component_weights` module with Raymer's
+  general-aviation (Eqs. 15.46 to 15.59) and fighter/attack (Eqs. 15.1 to 15.24) equations; transport,
+  Roskam, Torenbeek and Nicolai sets follow. (v0.2.0)
 - Releases are published automatically when a version bump merges to `main` (`auto-release.yml`): it
   creates the tag and GitHub Release from the CHANGELOG section and runs the Release workflow.
 
