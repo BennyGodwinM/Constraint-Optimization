@@ -1,0 +1,27 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+      - run: cargo build --release -p acd -p acd-ui
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist/acd | Out-Null
+          Copy-Item target/release/acd.exe, target/release/acd-ui.exe dist/acd/
+          Copy-Item -Recurse examples dist/acd/examples
+          Copy-Item README.md, LICENSE dist/acd/
+          Compress-Archive -Path dist/acd/* -DestinationPath "acd-${{ github.ref_name }}-windows-x64.zip"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: acd-*-windows-x64.zip
+          generate_release_notes: true

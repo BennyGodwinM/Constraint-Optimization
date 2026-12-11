@@ -1,0 +1,74 @@
+# Research brief: constraint analysis and sizing methods
+
+Status: first pass, written while building v0.1. Items marked **VERIFY** were written from
+memory and must be checked against the books before anyone relies on them. Books are being
+supplied one at a time; each one gets its own section here as it is read.
+
+## 1. What v0.1 implements
+
+**Master equation (Mattingly, Heiser and Pratt; same structure as Nicolai).** Thrust loading
+required at wing loading `W/S` for a steady or accelerating condition:
+
+    T_SL/W_TO = (beta/alpha) [ q/w (K1 (n w/q)^2 + K2 (n w/q) + CD0 + CDR) + Ps/V ],   w = beta W_TO/S
+
+Used for cruise (n = 1, Ps = 0), sustained turn (Ps = 0), climb (Ps = rate of climb),
+specific excess power and ceiling. Propeller aircraft use `P/W = (T/W) V / eta`.
+
+**Takeoff ground roll** (Mattingly): `T/W = V_LO^2/(2 g s) + q_LO CD_roll/w + mu (1 - q_LO CL_roll/w)`
+at `0.7 V_LO`, `V_LO = 1.2 V_stall`. Assumes `CL_roll = CLmax_TO / 1.2^2`. Simplification,
+adequate for a first sizing, not for certification-grade field length.
+
+**Wing-loading limits:** stall speed and landing roll (touchdown speed from average
+deceleration, `V_stall = V_TD/1.15`).
+
+**Lapse models:** high-bypass `alpha = delta0 (1 - 0.49 sqrt(M))` with the throttle-ratio break
+(fairly confident). Low-bypass dry (`0.6 delta0`) and afterburning (`delta0`) coefficients are
+**VERIFY** against Mattingly. Piston lapse `sigma - (1 - sigma)/7.55` (Gudmundsson).
+
+**Weight closure (placeholder, user-calibrated).**
+
+    W0 = W_payload / (1 - f_fuel(W/S) - f_fixed - cw g/(W/S) - (T/W)/(T/W)_engine)
+
+`f_fuel` comes from Breguet cruise and loiter segments with L/D evaluated at the actual wing
+loading, which is what couples the mission to the diagram. Because the closed form depends on
+`(W/S, T/W)` only, the 3D surface over those axes is cheap to sweep in parallel and the
+minimum lies on the constraint envelope. Replace with Raymer/Roskam/Torenbeek component
+weights as those chapters are read.
+
+## 2. Torenbeek, *Advanced Aircraft Design* (2013), Chapter 9
+
+Scope is subsonic civil transports, so it complements the military-first plan rather than
+replacing it. Relevant for the later commercial (FAR/CS 25) mode:
+
+* Constraints are expressed as minimum installed thrust and wing size: cruise speed with
+  initial cruise altitude capability, OEI climb gradients, engine-out altitude capability,
+  take-off field length (TOFL), approach speed or landing field length (Sections 9.1, 9.3, 9.5).
+* TOFL is the longest of: 1.15 x all-engine take-off distance, continued take-off with one
+  engine out, and accelerate-stop (balanced field length) (Section 9.4.1).
+* Take-off run `S_RUN = (W/(rho g S CL2))(...)/(2 kT T_V2/W)` with `kT` about 0.85 (Eq. 9.9);
+  air distance to a 21 m reference height (Eq. 9.10); total in Eq. 9.11, optimum `CL2` in
+  Eq. 9.12 valid for `1.2 < CL2 < 1.8`.
+* The primary selection variable for a TOFL constraint is **span loading** `W/b^2`, not wing
+  loading, and aspect ratio only enters through the climb-out lift coefficient (Eqs. 9.14 to 9.19).
+  This is a good reason for the app to let a constraint be drawn against span loading as an
+  alternative x-axis.
+* Approximation for minimum thrust for given TOFL: Eqs. 9.19 and 9.20.
+
+Planned: `Method::Torenbeek` for takeoff and OEI constraints, once equations are
+transcribed and checked page by page.
+
+## 3. Roadmap and open items
+
+1. Method overlay: Mattingly/Nicolai (done), Raymer, Torenbeek, Gudmundsson, each selectable
+   and overlaid on one diagram. Needs the books.
+2. Military requirement library (MIL-STD-1797 style flying-qualities and performance cases),
+   one aircraft class at a time.
+3. Unconventional layouts as weight/aero model plug-ins (canard, flying wing, BWB, tandem,
+   twin boom, VTOL/STOL), one by one.
+4. OpenMDAO bridge: ship a bundled Python runtime, run the solver as a child process, and
+   exchange the project and results as JSON over stdio. The Rust engine stays the default;
+   OpenMDAO is used when gradient-based multi-variable optimization is requested.
+5. External tools (ASWING, DUST, MBDyn, MYSTRAN, CalculiX): a `Tool` trait that writes input
+   decks, runs the executable, and parses results; users point the app at their own installs.
+6. Reports: HTML, CSV and JSON exist. PDF and Excel are not implemented yet.
+7. Pareto and multi-objective studies; drag-to-pick design point on the 3D surface.

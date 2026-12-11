@@ -1,1 +1,41 @@
 # Constraint-Optimization
+
+Open-source aircraft constraint analysis and sizing for Windows, written in Rust. Fast and
+multi-threaded; a CLI and a desktop UI share one engine.
+
+**Status: v0.1, early.** It sizes a fixed-wing aircraft from a constraint diagram and finds the
+minimum-weight design point. See `docs/research-brief.md` for what is implemented, what is
+still to be verified against the textbooks, and the roadmap.
+
+## What works now
+
+* Constraint library: cruise, sustained turn, climb, specific excess power, ceiling, takeoff
+  ground roll, landing roll, stall (Mattingly/Nicolai master equation).
+* Jet and propeller propulsion lapse models.
+* Mission fuel fractions (Breguet) coupled to wing loading through L/D.
+* Weight closure over `(W/S, T/W)`: an interactive 3D surface, the constraint envelope on it,
+  and the minimum of the chosen objective (takeoff, empty or fuel weight).
+* Units: inputs may be written `"5000 ft"`, `"250 kt"`, `"100 psf"`; display in SI or imperial.
+* Reports: self-contained HTML (diagram, weight buildup, mission, margins), JSON, CSV.
+
+Not done yet: OpenMDAO bridge, ASWING/DUST/MBDyn/MYSTRAN/CalculiX hooks, PDF/Excel export,
+Raymer/Torenbeek method overlays, military requirement library beyond the generic cases,
+unconventional-layout models.
+
+## Use
+
+    cargo run --release -p acd -- run examples/fighter.toml --out out
+    cargo run --release -p acd -- run examples/fighter.toml --units si
+    cargo run --release -p acd-ui            # desktop app with live sliders
+
+`acd example` prints the example project. Windows builds are attached to GitHub releases
+(push a `v*` tag).
+
+## Layout
+
+    crates/acd-core   engine: units, atmosphere, constraints, mission, sizing, sweeps, reports
+    crates/acd-cli    `acd` command line
+    crates/acd-ui     `acd-ui` desktop app (egui)
+    examples/         sample project files
+
+MIT licensed.

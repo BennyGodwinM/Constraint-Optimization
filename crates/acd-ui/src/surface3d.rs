@@ -1,0 +1,157 @@
+//! Software-projected 3D surface of the objective over (W/S, T/W).
+//! Drag to rotate, scroll to zoom. Only the feasible region is drawn.
+
+use acd_core::units::{Dim, UnitSystem};
+use acd_core::Solution;
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Sense, Shape, Stroke, Vec2};
+
+pub struct View {
+    yaw: f32,
+    pitch: f32,
+    zoom: f32,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        View { yaw: -0.9, pitch: 0.55, zoom: 1.1 }
+    }
+}
+
+fn colormap(t: f32) -> Color32 {
+    // Blue (light) to orange (heavy).
+    let t = t.clamp(0.0, 1.0);
+    let lerp = |a: f32, b: f32| (a + (b - a) * t) as u8;
+    Color32::from_rgb(lerp(60.0, 235.0), lerp(130.0, 110.0), lerp(200.0, 40.0))
+}
+
+pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View) {
+    let size = ui.available_size();
+    let (resp, painter) = ui.allocate_painter(size, Sense::drag());
+    if resp.dragged() {
+        let d = resp.drag_delta();
+        view.yaw += d.x * 0.01;
+        view.pitch = (view.pitch + d.y * 0.01).clamp(-1.5, 1.5);
+    }
+    if resp.hovered() {
+        let sc = ui.input(|i| i.smooth_scroll_delta.y);
+        view.zoom = (view.zoom * (1.0 + sc * 0.002)).clamp(0.3, 4.0);
+    }
+    let nx = s.surface.ws.len();
+    let ny = s.surface.loading.len();
+    let vals: Vec<f64> = s.surface.objective.iter().flatten().copied().collect();
+    if vals.is_empty() {
+        painter.text(resp.rect.center(), Align2::CENTER_CENTER, "No feasible region", FontId::proportional(16.0), Color32::GRAY);
+        return;
+    }
+    let (zmin, zmax) = vals.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    // Clip the displayed height range to the 95th percentile so a steep wall does not flatten everything.
+    let mut sorted = vals.clone();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let zcap = sorted[(sorted.len() as f64 * 0.95) as usize].max(zmin + 1e-9);
+    let (xmin, xmax) = (s.surface.ws[0], s.surface.ws[nx - 1]);
+    let (ymin, ymax) = (s.surface.loading[0], s.surface.loading[ny - 1]);
+    let norm = |ws: f64, l: f64, z: f64| -> [f32; 3] {
+        [
+            ((ws - xmin) / (xmax - xmin) - 0.5) as f32,
+            ((l - ymin) / (ymax - ymin) - 0.5) as f32,
+            (((z.min(zcap) - zmin) / (zcap - zmin)) - 0.5) as f32,
+        ]
+    };
+    let (sy, cy) = view.yaw.sin_cos();
+    let (sp, cp) = view.pitch.sin_cos();
+    let scale = resp.rect.height().min(resp.rect.width()) * 0.55 * view.zoom;
+    let center = resp.rect.center();
+    // Returns (screen position, depth).
+    let proj = |p: [f32; 3]| -> (Pos2, f32) {
+        let x1 = p[0] * cy - p[1] * sy;
+        let y1 = p[0] * sy + p[1] * cy;
+        let y2 = y1 * sp - p[2] * cp;
+        let z2 = y1 * cp + p[2] * sp;
+        (Pos2::new(center.x + x1 * scale, center.y + y2 * scale), z2)
+    };
+
+    // Quads, decimated for speed.
+    let step_x = (nx / 70).max(1);
+    let step_y = (ny / 45).max(1);
+    let at = |i: usize, j: usize| s.surface.objective[i * nx + j];
+    let mut quads: Vec<(f32, [Pos2; 4], Color32)> = Vec::new();
+    let mut i = 0;
+    while i + step_y < ny {
+        let mut j = 0;
+        while j + step_x < nx {
+            let corners = [(i, j), (i, j + step_x), (i + step_y, j + step_x), (i + step_y, j)];
+            let zs: Vec<Option<f64>> = corners.iter().map(|&(a, b)| at(a, b)).collect();
+            if zs.iter().all(|z| z.is_some()) {
+                let mut pts = [Pos2::ZERO; 4];
+                let mut depth = 0.0;
+                for (k, &(a, b)) in corners.iter().enumerate() {
+                    let (p, d) = proj(norm(s.surface.ws[b], s.surface.loading[a], zs[k].unwrap()));
+                    pts[k] = p;
+                    depth += d / 4.0;
+                }
+                let zavg = zs.iter().map(|z| z.unwrap()).sum::<f64>() / 4.0;
+                quads.push((depth, pts, colormap(((zavg - zmin) / (zcap - zmin)) as f32)));
+            }
+            j += step_x;
+        }
+        i += step_y;
+    }
+    quads.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // A raw mesh avoids the edge feathering of convex_polygon, which spikes on edge-on quads.
+    let mut mesh = egui::Mesh::default();
+    for (_, pts, col) in quads {
+        let base = mesh.vertices.len() as u32;
+        for p in pts {
+            mesh.colored_vertex(p, col);
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+        mesh.add_triangle(base, base + 2, base + 3);
+    }
+    painter.add(Shape::mesh(mesh));
+
+    // Base rectangle and corner posts for orientation.
+    let corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+    let base: Vec<Pos2> = corners.iter().map(|c| proj([c[0], c[1], -0.5]).0).collect();
+    let grey = Stroke::new(1.0_f32, Color32::from_gray(110));
+    painter.add(Shape::closed_line(base, grey));
+    for c in corners {
+        painter.line_segment([proj([c[0], c[1], -0.5]).0, proj([c[0], c[1], 0.5]).0], grey);
+    }
+
+    // Constraint envelope on the surface, then the design point.
+    let line: Vec<Pos2> = s
+        .curve
+        .iter()
+        .filter_map(|c| Some(proj(norm(c.ws, c.required?, c.objective?)).0))
+        .collect();
+    painter.add(Shape::line(line, Stroke::new(3.0_f32, Color32::WHITE)));
+    if let Some(d) = &s.design {
+        let (p, _) = proj(norm(d.ws, d.loading, d.objective));
+        painter.circle(p, 7.0, Color32::WHITE, Stroke::new(3.0_f32, Color32::BLACK));
+        painter.text(
+            p + Vec2::new(10.0, -10.0),
+            Align2::LEFT_BOTTOM,
+            format!("min {}: {}", s.objective_label, units.fmt(Dim::Mass, d.objective)),
+            FontId::proportional(14.0),
+            ui.visuals().text_color(),
+        );
+    }
+
+    // Axis labels at the base corners.
+    let (_, wsu) = units.show(Dim::WingLoading, 1.0);
+    let k = units.show(Dim::WingLoading, 1.0).0;
+    let lab = |p: [f32; 3], t: String| {
+        painter.text(proj(p).0, Align2::CENTER_TOP, t, FontId::proportional(12.0), ui.visuals().weak_text_color());
+    };
+    lab([-0.5, -0.5, -0.5], format!("W/S {:.0} {wsu}", xmin * k));
+    lab([0.5, -0.5, -0.5], format!("W/S {:.0} {wsu}", xmax * k));
+    lab([-0.5, 0.5, -0.5], format!("{} {:.2}", s.axis_label, ymax));
+    lab([-0.5, -0.5, -0.5 - 0.06], format!("{} {:.2}", s.axis_label, ymin));
+    painter.text(
+        resp.rect.left_top() + Vec2::new(8.0, 8.0),
+        Align2::LEFT_TOP,
+        format!("height: {} (low {} to high {}); drag to rotate, scroll to zoom", s.objective_label, units.fmt(Dim::Mass, zmin), units.fmt(Dim::Mass, zcap.min(zmax))),
+        FontId::proportional(12.0),
+        ui.visuals().weak_text_color(),
+    );
+}
