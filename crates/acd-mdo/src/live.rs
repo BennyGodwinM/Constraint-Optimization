@@ -10,7 +10,7 @@ use crate::{command, request, EngineConfig, MdoError};
 use acd_core::solve::Solution;
 use acd_core::Project;
 use serde::Deserialize;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,7 +22,7 @@ const PREFIX: &str = "ACD-PROGRESS ";
 pub const CANCEL_GRACE: Duration = Duration::from_secs(5);
 
 /// How long to wait for the output pipes to close after the engine process has exited.
-const PIPE_GRACE: Duration = Duration::from_secs(5);
+const PIPE_GRACE: Duration = Duration::from_millis(1500);
 
 /// Kill the engine and its worker processes (a plain `kill` leaves the optimizer's pool workers running on Windows).
 fn kill_tree(child: &mut std::process::Child) {
@@ -114,11 +114,13 @@ pub fn run_live(
         .and_then(|_| stdin.flush())
         .map_err(|e| MdoError::Spawn(py.clone(), e))?;
 
-    let mut stdout = child.stdout.take().expect("piped stdout");
+    let stdout = child.stdout.take().expect("piped stdout");
     let (out_tx, out_rx) = mpsc::channel::<String>();
     std::thread::spawn(move || {
+        // The engine ends its single JSON result with a newline, so read one line instead of waiting for EOF:
+        // worker processes that outlive the engine can hold the pipe open long after the result is complete.
         let mut s = String::new();
-        let _ = stdout.read_to_string(&mut s);
+        let _ = BufReader::new(stdout).read_line(&mut s);
         let _ = out_tx.send(s);
     });
     let stderr = child.stderr.take().expect("piped stderr");
@@ -163,7 +165,7 @@ pub fn run_live(
     drop(stdin);
     // A worker process that outlives the engine can keep the pipes open, so never wait for them without a limit.
     let stdout = out_rx.recv_timeout(PIPE_GRACE).unwrap_or_default();
-    let other = err_rx.recv_timeout(PIPE_GRACE).unwrap_or_default();
+    let other = err_rx.recv_timeout(Duration::from_millis(300)).unwrap_or_default();
     while let Ok(Msg::Event(p)) = rx.try_recv() {
         on_event(p);
     }

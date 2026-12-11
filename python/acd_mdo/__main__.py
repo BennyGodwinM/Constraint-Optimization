@@ -109,14 +109,17 @@ def main(argv: list[str] | None = None) -> int:
                 result["summary_text"] = summary(result, data.get("units"))
         except (ProjectError, MdoError, ValueError, KeyError) as e:
             json.dump({"error": str(e)}, sys.stdout)
+            sys.stdout.write("\n")
             return _leave(2, a.live)
         except Exception:
             if progress.cancelled():  # OpenMDAO may wrap the Cancelled raised inside a component
                 json.dump({"error": "cancelled", "cancelled": True}, sys.stdout)
+                sys.stdout.write("\n")
                 return _leave(3, a.live)
             raise
         progress.emit("done")
         json.dump(result, sys.stdout)
+        sys.stdout.write("\n")  # one line: the Rust bridge reads exactly one line (see live.rs)
         return _leave(0, a.live)
 
     if not a.project:
