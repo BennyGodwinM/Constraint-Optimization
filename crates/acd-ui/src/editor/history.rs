@@ -60,8 +60,8 @@ fn kind_nums(k: &ConstraintKind) -> (usize, Vec<u64>) {
         Turn { altitude, mach, speed, n } => (1, bits(&[altitude.0, o(mach), s(speed), *n])),
         Climb { altitude, mach, speed, rate } => (2, bits(&[altitude.0, o(mach), s(speed), rate.0])),
         SpecificExcessPower { altitude, mach, speed, n, ps } => (3, bits(&[altitude.0, o(mach), s(speed), *n, ps.0])),
-        TakeoffRoll { altitude, distance, mu, liftoff_speed_factor, rotation_time } => (4, bits(&[altitude.0, distance.0, *mu, *liftoff_speed_factor, *rotation_time])),
-        LandingRoll { altitude, distance, decel_g, touchdown_speed_factor } => (5, bits(&[altitude.0, distance.0, *decel_g, *touchdown_speed_factor])),
+        TakeoffRoll { altitude, distance, mu, liftoff_speed_factor, rotation_time, .. } => (4, bits(&[altitude.0, distance.0, *mu, *liftoff_speed_factor, *rotation_time])),
+        LandingRoll { altitude, distance, decel_g, touchdown_speed_factor, .. } => (5, bits(&[altitude.0, distance.0, *decel_g, *touchdown_speed_factor])),
         Stall { altitude, speed, configuration } => (6, bits(&[altitude.0, speed.0, *configuration as u8 as f64])),
     }
 }

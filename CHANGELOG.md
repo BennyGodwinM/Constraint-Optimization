@@ -9,6 +9,21 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Added
+- Releases are published automatically when a version bump merges to `main` (`auto-release.yml`): it
+  creates the tag and GitHub Release from the CHANGELOG section and runs the Release workflow.
+
+## [0.1.1] - Packaging fix
+
+### Added
+- OpenMDAO engine parity with the Rust solver for hot-day (ISA offset), obstacle-clearance takeoff,
+  Mattingly landing and disabled constraints.
+- Validation suite extended with Raymer and Nicolai textbook examples.
+
+### Fixed
+- Windows release: the bundled Python could not import the engine (the embeddable build ignores
+  `PYTHONPATH`), which failed the packaging step. The engine folder is now listed in the `._pth` file.
+
 ## [0.1.0] - Constraint diagram MVP
 
 First release: Windows only, free and open source (MIT).
@@ -30,7 +45,15 @@ First release: Windows only, free and open source (MIT).
 - `acd-mdo` and the Python/OpenMDAO engine: gradient-based optimization, multistart, Pareto
   fronts, parametric studies, post-optimal sensitivities and a parity check against the Rust solver.
 - `acd-tools`: adapters for ASWING, DUST, MBDyn, MYSTRAN and CalculiX.
+- Wing geometry (aspect ratio, sweep, thickness) as optimizer design variables with exact gradients,
+  Korn wave drag and geometry-scaled weights (scalings flagged for verification against Raymer).
+- Hot-day, landing-roll and obstacle-clearance takeoff physics in the Rust engine.
+- In-app help: topic table, tooltips, searchable guide window, themes.
+- Validation suite against Mattingly and Sadraey worked examples, and a performance budget
+  (16 ms single-thread live solve) enforced in CI.
 - Windows release pipeline that bundles a private Python/OpenMDAO runtime.
+- Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
 
-[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BennyGodwinM/Constraint-Optimization/releases/tag/v0.1.0

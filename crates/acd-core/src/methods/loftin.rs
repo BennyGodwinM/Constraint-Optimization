@@ -2,7 +2,7 @@
 //! HAW Hamburg, ch. 5 "Preliminary Sizing" (Sections 5.1 and 5.2, Eqs. 5.2, 5.5, 5.6, 5.10).
 //! The constants are the book's regressions for jet aircraft; SI throughout.
 
-use crate::atmosphere::{isa, G0};
+use crate::atmosphere::G0;
 #[cfg(test)]
 const RHO0: f64 = 1.225;
 use crate::constraints::{Aero, Constraint, ConstraintKind, Limit};
@@ -28,7 +28,7 @@ pub fn takeoff_thrust_loading(sigma: f64, cl_max_to: f64, s_tofl: f64, ws: f64) 
 pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Option<Limit> {
     match &c.kind {
         ConstraintKind::LandingRoll { altitude, distance, .. } => {
-            let sigma = isa(altitude.0).sigma;
+            let sigma = c.atmosphere(altitude.0).sigma;
             // beta is the landing-to-takeoff mass ratio m_ML/m_MTO (Tables 5.2, 5.3).
             Some(Limit::MaxWingLoading(landing_wing_loading(sigma, aero.cl_max_landing, distance.0, c.beta)))
         }
@@ -36,7 +36,7 @@ pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Opti
             if matches!(prop, Propulsion::Propeller { .. }) {
                 return None; // the regression is for jets
             }
-            let sigma = isa(altitude.0).sigma;
+            let sigma = c.atmosphere(altitude.0).sigma;
             Some(Limit::Loading(takeoff_thrust_loading(sigma, aero.cl_max_takeoff, distance.0, c.beta * ws)))
         }
         _ => None,

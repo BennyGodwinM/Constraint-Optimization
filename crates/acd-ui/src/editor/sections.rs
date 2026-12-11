@@ -403,11 +403,11 @@ pub fn new_constraint(kind: usize, n: usize) -> Constraint {
         1 => ConstraintKind::Turn { altitude: Qty(3_000.0), mach: Some(0.7), speed: None, n: 3.0 },
         2 => ConstraintKind::Climb { altitude: Qty(0.0), mach: None, speed: Some(Qty(100.0)), rate: Qty(5.08) },
         3 => ConstraintKind::SpecificExcessPower { altitude: Qty(3_000.0), mach: Some(0.9), speed: None, n: 1.0, ps: Qty(30.0) },
-        4 => ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(1_500.0), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 3.0 },
-        5 => ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(1_200.0), decel_g: 0.4, touchdown_speed_factor: 1.15 },
+        4 => ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(1_500.0), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 3.0, obstacle_height: None },
+        5 => ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(1_200.0), decel_g: 0.4, touchdown_speed_factor: 1.15, model: Default::default(), free_roll_time: 3.0, braking_mu: 0.4, reverse_thrust: 0.0, chute_cd: 0.0 },
         _ => ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(55.0), configuration: StallConfig::Landing },
     };
-    Constraint { name: format!("{} {}", KINDS[kind].0, n + 1), kind: k, beta: 1.0, cdr: 0.0, enabled: true }
+    Constraint { name: format!("{} {}", KINDS[kind].0, n + 1), kind: k, beta: 1.0, cdr: 0.0, delta_isa: 0.0, enabled: true }
 }
 
 fn summary(c: &Constraint, cx: &Cx) -> String {
@@ -461,14 +461,14 @@ fn constraint_form(ui: &mut Ui, cx: &Cx, pfx: &str, c: &mut Constraint) -> bool 
                 ch |= row(ui, "Load factor n", "constraint.n", |ui| num(ui, cx, &ps_("n"), n, nspec));
                 ch |= row(ui, "Specific excess power Ps", "constraint.ps", |ui| num(ui, cx, &ps_("ps"), &mut ps.0, spec(U::Rate, Rule::Any)));
             }
-            ConstraintKind::TakeoffRoll { altitude, distance, mu, liftoff_speed_factor, rotation_time } => {
+            ConstraintKind::TakeoffRoll { altitude, distance, mu, liftoff_speed_factor, rotation_time, .. } => {
                 ch |= row(ui, "Field altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
                 ch |= row(ui, "Takeoff distance", "constraint.distance", |ui| num(ui, cx, &ps_("distance"), &mut distance.0, dist));
                 ch |= row(ui, "Rolling friction μ", "constraint.mu", |ui| num(ui, cx, &ps_("mu"), mu, spec(U::None, Rule::NonNeg).typ(0.01, 0.1)));
                 ch |= row(ui, "Liftoff speed / stall speed", "constraint.liftoff_factor", |ui| num(ui, cx, &ps_("liftoff_speed_factor"), liftoff_speed_factor, spec(U::None, Rule::Pos).typ(1.05, 1.4)));
                 ch |= row(ui, "Rotation time", "constraint.rotation_time", |ui| num(ui, cx, &ps_("rotation_time"), rotation_time, spec(U::Label("s"), Rule::NonNeg).typ(0.0, 6.0)));
             }
-            ConstraintKind::LandingRoll { altitude, distance, decel_g, touchdown_speed_factor } => {
+            ConstraintKind::LandingRoll { altitude, distance, decel_g, touchdown_speed_factor, .. } => {
                 ch |= row(ui, "Field altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
                 ch |= row(ui, "Landing distance", "constraint.distance", |ui| num(ui, cx, &ps_("distance"), &mut distance.0, dist));
                 ch |= row(ui, "Average deceleration", "constraint.decel", |ui| num(ui, cx, &ps_("decel_g"), decel_g, spec(U::Label("g"), Rule::Pos).typ(0.1, 1.0)));

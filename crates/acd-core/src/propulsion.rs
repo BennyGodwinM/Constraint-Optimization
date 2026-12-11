@@ -81,7 +81,12 @@ impl Propulsion {
 
     /// Lapse at altitude `h` (m) and Mach `m`.
     pub fn alpha(&self, h: f64, m: f64) -> f64 {
-        let a = isa(h);
+        self.alpha_atm(&isa(h), m)
+    }
+
+    /// Lapse for an explicit atmosphere state (e.g. a non-standard day built with
+    /// [`crate::atmosphere::isa_offset`]) at Mach `m`.
+    pub fn alpha_atm(&self, a: &crate::atmosphere::Atmosphere, m: f64) -> f64 {
         let ram = 1.0 + 0.2 * m * m;
         let theta0 = a.theta * ram;
         let delta0 = a.delta * ram.powf(3.5);

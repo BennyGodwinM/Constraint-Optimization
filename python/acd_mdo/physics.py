@@ -61,13 +61,34 @@ def isa(h) -> Atmosphere:
     return Atmosphere(t, p, rho, np.sqrt(GAMMA * R_AIR * t), t / T0, p / P0, rho / RHO0)
 
 
+def isa_offset(h, delta_isa) -> Atmosphere:
+    """``acd_core::atmosphere::isa_offset``: pressure altitude ``h`` on a day ``delta_isa`` K off ISA.
+
+    Pressure is the ISA pressure at ``h``; ``T = T_ISA + delta_isa``; ``rho = p / (R T)``. ``theta`` and
+    ``sigma`` stay referred to sea-level ISA. Adding 0 leaves every ISA value bit-identical.
+    """
+    a = isa(h)
+    t = a.temperature + delta_isa
+    rho = a.pressure / (R_AIR * t)
+    return Atmosphere(t, a.pressure, rho, np.sqrt(GAMMA * R_AIR * t), t / T0, a.delta, rho / RHO0)
+
+
+def _atm(c: dict, h) -> Atmosphere:
+    """Atmosphere of constraint ``c`` at pressure altitude ``h`` (its ``delta_isa``, default 0)."""
+    return isa_offset(h, c.get("delta_isa", 0.0))
+
+
 # ---------------------------------------------------------------------------------------
 # Propulsion
 
 
 def alpha(prop: dict, h, m):
-    """Installed thrust (or power) lapse at altitude ``h`` (m) and Mach ``m``."""
-    a = isa(h)
+    """Installed thrust (or power) lapse at altitude ``h`` (m) and Mach ``m`` (ISA day)."""
+    return alpha_atm(prop, isa(h), m)
+
+
+def alpha_atm(prop: dict, a: Atmosphere, m):
+    """Lapse for an explicit atmosphere state (``Propulsion::alpha_atm``)."""
     ram = 1.0 + 0.2 * m * m
     theta0 = a.theta * ram
     delta0 = a.delta * ram**3.5
@@ -131,8 +152,7 @@ class ConstraintEval:
     detail: dict = field(default_factory=dict)
 
 
-def _mach_speed(h, mach, speed):
-    a = isa(h)
+def _mach_speed(a, mach, speed):
     if mach is not None:
         return mach, mach * a.sound_speed
     if speed is not None:
@@ -141,7 +161,15 @@ def _mach_speed(h, mach, speed):
 
 
 def wave_drag(aero: dict, m, cl):
-    """Korn-equation wave-drag coefficient (VERIFY against Raymer 6th ed. Sec 12.5); zero without geometry."""
+    """Wave-drag coefficient for the geometry model; zero without geometry.
+
+    ``Mdd`` is Korn's equation with simple sweep theory, ``Mdd = kappa/cos - (t/c)/cos^2 - 0.1 CL/cos^3``:
+    Torenbeek, Advanced Aircraft Design (2013), Eqs. (10.46)-(10.48), pp. 301-302 (kappa ~ 0.95 for
+    supercritical sections; the default 0.87 for conventional sections is Mason's value and is NOT in
+    the library). Raymer 6th ed. gives only charts (Figs. 12.29-12.30, pp. 436-437). The ramp
+    ``CDw = 20 (M - Mcrit)^4`` with ``Mcrit = Mdd - (0.1/80)^(1/3)`` is Malone and Mason (1995) and is
+    also not in the library: still VERIFY. Torenbeek notes no analytic wave-drag expression is reliable (p. 87).
+    """
     wv = aero.get("wave")
     if wv is None or m is None:
         return 0.0
@@ -158,8 +186,8 @@ def thrust_to_weight_inst(aero: dict, q, v, w, n, ps, cd_extra, m=None):
     return q / w * (aero["k1"] * cl * cl + aero["k2"] * cl + aero["cd0"] + cd_extra) + ps / v
 
 
-def _finish(prop, beta, h, m, v, t_w, ev: ConstraintEval, track_lapse: bool = False) -> ConstraintEval:
-    al = alpha(prop, h, m)
+def _finish(prop, beta, a, m, v, t_w, ev: ConstraintEval, track_lapse: bool = False) -> ConstraintEval:
+    al = alpha_atm(prop, a, m)
     ev.detail["alpha"] = al
     if track_lapse:
         # Only the takeoff lapse moves with wing loading (through V_TO); elsewhere a
@@ -201,22 +229,26 @@ def _mattingly(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
     beta = c["beta"]
     w = beta * ws
     if t == "stall":
-        rho = isa(c["altitude"]).density
+        rho = _atm(c, c["altitude"]).density
         cl_max = aero[{"clean": "cl_max_clean", "takeoff": "cl_max_takeoff", "landing": "cl_max_landing"}[c.get("configuration", "clean")]]
         return ConstraintEval("max_ws", 0.5 * rho * c["speed"] ** 2 * cl_max / beta)
     if t == "landing_roll":
-        rho = isa(c["altitude"]).density
+        rho = _atm(c, c["altitude"]).density
+        if c.get("model", "simple") == "mattingly":
+            return _mattingly_landing(c, aero, rho)
         v_td = np.sqrt(2.0 * c["decel_g"] * G0 * c["distance"])
         v_s = v_td / c["touchdown_speed_factor"]
         return ConstraintEval("max_ws", 0.5 * rho * v_s * v_s * aero["cl_max_landing"] / beta)
     if t == "takeoff_roll":
         ev = ConstraintEval("loading", None)
-        a = isa(c["altitude"])
+        a = _atm(c, c["altitude"])
         k = c["liftoff_speed_factor"]
         mu = c["mu"]
         v_s = np.sqrt(2.0 * w / (a.density * aero["cl_max_takeoff"]))
         v_to = k * v_s
         s_r = c["rotation_time"] * v_to
+        if c.get("obstacle_height") is not None:
+            return _takeoff_obstacle(c, aero, prop, a, ws, ev)
         s_g = c["distance"] - s_r
         ev.aux["rotation_distance"] = s_r / ((1.0 - SG_FLOOR_FRACTION) * c["distance"]) - 1.0
         ev.detail.update(v_to=v_to, s_ground=s_g, s_rotation=s_r)
@@ -234,22 +266,142 @@ def _mattingly(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
             big_a = x / -np.expm1(-e)
         m = 0.7 * v_to / a.sound_speed
         ev.detail["mach"] = m
-        _finish(prop, beta, c["altitude"], m, 0.7 * v_to, big_a / beta + mu, ev, track_lapse=True)
+        _finish(prop, beta, a, m, 0.7 * v_to, big_a / beta + mu, ev, track_lapse=True)
         return ev
     # Master-equation family.
     h = c["altitude"]
-    m, v = _mach_speed(h, c.get("mach"), c.get("speed"))
+    atm = _atm(c, h)
+    m, v = _mach_speed(atm, c.get("mach"), c.get("speed"))
     n = c.get("n", 1.0) if t in ("turn", "specific_excess_power") else 1.0
     ps = {"climb": c.get("rate"), "specific_excess_power": c.get("ps")}.get(t, 0.0)
     ev = ConstraintEval("loading", None)
-    q = 0.5 * isa(h).density * v * v
+    q = 0.5 * atm.density * v * v
     cl = n * w / q
     ev.detail.update(cl=cl, q=q, mach=m, speed=v)
     ev.aux["lift_coefficient"] = cl / aero["cl_max_clean"] - 1.0
     if _re(cl) > _re(aero["cl_max_clean"]):
         ev.impossible = True
     t_w = thrust_to_weight_inst(aero, q, v, w, n, ps, c["cdr"], m=m)
-    _finish(prop, beta, h, m, v, t_w, ev)
+    _finish(prop, beta, atm, m, v, t_w, ev)
+    return ev
+
+
+TRANSITION_CL_FRACTION = 0.8  # Mattingly Sec. 2.2.6: CL = 0.8 CLmax in rotation and transition
+BRAKING_CL_FRACTION = 0.8
+
+
+def _mattingly_landing(c: dict, aero: dict, rho) -> ConstraintEval:
+    """Case 7 landing, Eqs. (2.31)-(2.37): ``S_L = t_FR V_TD + S_B`` (``MattinglyLanding``).
+
+    Solves ``a ws + b sqrt(ws) = S_L`` for the largest ``W_TO/S``. Everything that can make it
+    impossible is independent of the wing loading, so ``check_requirements`` reports it up front.
+    """
+    beta, cl_max, k_td = c["beta"], aero["cl_max_landing"], c["touchdown_speed_factor"]
+    mu_b, rev = c["braking_mu"], c["reverse_thrust"]
+    bad = ConstraintEval("max_ws", float("nan"), impossible=True)
+    decel0 = mu_b + rev
+    if _re(decel0) <= 0.0:
+        return bad
+    cl = BRAKING_CL_FRACTION * cl_max / (k_td * k_td)
+    psi = aero["cd0"] + c["cdr"] + c["chute_cd"] + aero["k1"] * cl * cl + aero["k2"] * cl - mu_b * cl
+    x = psi * k_td * k_td / (cl_max * decel0)
+    if _re(x) <= -1.0:
+        return bad
+    f = k_td * k_td / (cl_max * decel0) if abs(_re(x)) < 1e-9 else np.log1p(x) / psi
+    a = beta / (rho * G0) * f  # S_B per unit wing loading
+    b = c["free_roll_time"] * k_td * np.sqrt(2.0 * beta / (rho * cl_max))
+    s_l = c["distance"]
+    if _re(a) <= 0.0 or _re(s_l) <= 0.0:
+        return bad
+    root = (-b + np.sqrt(b * b + 4.0 * a * s_l)) / (2.0 * a)
+    return ConstraintEval("max_ws", root * root)
+
+
+def _obstacle_distance(g: dict, tw):
+    """``TakeoffGeometry::distance``: total takeoff distance for ``T_SL/W_TO = tw`` or ``None``."""
+    w = g["beta"] * g["ws"]
+    v_to = g["k"] * np.sqrt(2.0 * w / (g["rho"] * g["cl_max"]))
+    big_a = g["alpha_g"] * tw - g["beta"] * g["mu"]
+    x = g["psi"] * g["k"] ** 2 * g["beta"] / g["cl_max"]
+    if _re(big_a) <= 0.0 or (_re(g["psi"]) > 0.0 and _re(x) >= _re(big_a)):
+        return None
+    if abs(_re(g["psi"])) < 1e-12:
+        s_g = g["beta"] * v_to * v_to / (2.0 * G0 * big_a)
+    else:
+        s_g = -w / (g["rho"] * G0 * g["psi"]) * np.log(1.0 - x / big_a)
+    s_r = g["t_r"] * v_to
+    q = 0.5 * g["rho"] * v_to * v_to
+    sin_th = g["alpha_c"] / g["beta"] * tw - q * g["cd_climb"] / w
+    if _re(sin_th) <= 0.0 or _re(sin_th) >= 1.0:
+        return None
+    n = TRANSITION_CL_FRACTION * g["k"] ** 2
+    if _re(n) <= 1.0:
+        return None
+    r = v_to * v_to / (G0 * (n - 1.0))
+    th = np.arcsin(sin_th)
+    h_tr = r * (1.0 - np.cos(th))
+    if _re(g["h_obs"]) > _re(h_tr):
+        s_air = r * np.sin(th) + (g["h_obs"] - h_tr) / np.tan(th)
+    else:
+        s_air = r * np.sin(np.arccos(1.0 - g["h_obs"] / r))
+    return s_g + s_r + s_air
+
+
+def _obstacle_required_tw(g: dict, s_to):
+    """``required_tsl_w``: scan up from the lift-off limit, bisect on the real parts, then one
+    complex Newton step so the complex step differentiates the implicit root exactly."""
+    real = {k: (_re(v) if not isinstance(v, str) else v) for k, v in g.items()}
+    s_real = _re(s_to)
+
+    def meets(tw):
+        s = _obstacle_distance(real, tw)
+        return s is not None and _re(s) <= s_real
+
+    lo, hi = 0.0, 0.02
+    while not meets(hi):
+        lo = hi
+        hi *= 1.15
+        if hi > 20.0:
+            return None
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if meets(mid):
+            hi = mid
+        else:
+            lo = mid
+    if not any(np.iscomplexobj(v) for v in g.values() if not isinstance(v, str)) and not np.iscomplexobj(s_to):
+        return hi
+    h = 1e-30
+    d = np.imag(_obstacle_distance({k: v for k, v in real.items()}, hi + 1j * h)) / h
+    f = _obstacle_distance(g, hi + 0.0j) - s_to
+    return hi - f / d
+
+
+def _takeoff_obstacle(c: dict, aero: dict, prop: dict, a, ws, ev: ConstraintEval) -> ConstraintEval:
+    """Takeoff over an obstacle, Mattingly Case 6 with Eqs. (2.26)-(2.30)."""
+    beta, k, mu = c["beta"], c["liftoff_speed_factor"], c["mu"]
+    w = beta * ws
+    v_to = k * np.sqrt(2.0 * w / (a.density * aero["cl_max_takeoff"]))
+    cl = aero["cl_max_takeoff"] / (k * k)
+    c0 = aero["cd0"] + aero["delta_cd0_takeoff"] + c["cdr"]
+    psi = c0 + aero["k1"] * cl * cl + aero["k2"] * cl - mu * cl
+    clm = TRANSITION_CL_FRACTION * aero["cl_max_takeoff"]
+    al_g = alpha_atm(prop, a, 0.7 * v_to / a.sound_speed)
+    al_c = alpha_atm(prop, a, v_to / a.sound_speed)
+    ev.detail.update(v_to=v_to, s_rotation=c["rotation_time"] * v_to, mach=0.7 * v_to / a.sound_speed)
+    ev.aux["rotation_distance"] = c["rotation_time"] * v_to / ((1.0 - SG_FLOOR_FRACTION) * c["distance"]) - 1.0
+    ev.aux["thrust_lapse"] = ALPHA_FLOOR / al_g - 1.0 if _re(al_g) > 0 and _re(al_c) > 0 else 1.0 + 0.0 * al_g
+    ev.detail["alpha"] = al_g
+    g = {
+        "rho": a.density, "beta": beta, "ws": ws, "cl_max": aero["cl_max_takeoff"], "k": k, "mu": mu, "psi": psi,
+        "t_r": c["rotation_time"], "h_obs": c["obstacle_height"], "alpha_g": al_g, "alpha_c": al_c,
+        "cd_climb": c0 + aero["k1"] * clm * clm + aero["k2"] * clm,
+    }
+    tw = _obstacle_required_tw(g, c["distance"])
+    if tw is None:
+        ev.impossible = True
+        tw = 20.0 + 0.0 * ws
+    ev.required = tw * 0.7 * v_to / prop["eta"] if is_propeller(prop) else tw
     return ev
 
 
@@ -276,12 +428,12 @@ def _torenbeek(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
         if _re(l_lf) <= 250.0:
             return ConstraintEval("max_ws", float("nan"), impossible=True)
         v_app = np.sqrt(2.0 * G0 * (l_lf - 250.0) / (1.56 / c["decel_g"] + 1.07))
-        rho = isa(c["altitude"]).density
+        rho = _atm(c, c["altitude"]).density
         return ConstraintEval("max_ws", 0.335 * rho * v_app * v_app * aero["cl_max_landing"] / c["beta"])
     if t == "takeoff_roll":
         if is_propeller(prop):
             return None  # chapter 9 is formulated for thrust; the master equation is used
-        a = isa(c["altitude"])
+        a = _atm(c, c["altitude"])
         w = c["beta"] * ws
         c0 = aero["cd0"] + aero["delta_cd0_takeoff"] + c["cdr"]
         span_term = w * aero["k1"]
@@ -301,7 +453,7 @@ def _torenbeek(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
             ev.impossible = True
         v2 = np.sqrt(2.0 * w / (a.density * TORENBEEK_CL2_RATIO * aero["cl_max_takeoff"]))
         ev.detail.update(v2=v2, k_d=kd)
-        return _finish(prop, c["beta"], c["altitude"], v2 / a.sound_speed, v2, tw, ev, track_lapse=True)
+        return _finish(prop, c["beta"], a, v2 / a.sound_speed, v2, tw, ev, track_lapse=True)
     return None
 
 
@@ -312,13 +464,13 @@ LOFTIN_K_TO = 2.34
 def _loftin(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
     t = c["type"]
     if t == "landing_roll":
-        sigma = isa(c["altitude"]).sigma
+        sigma = _atm(c, c["altitude"]).sigma
         # Scholz Eq. (5.5)/(5.6); beta is m_ML/m_MTO.
         return ConstraintEval("max_ws", LOFTIN_K_L * sigma * aero["cl_max_landing"] * c["distance"] / c["beta"] * G0)
     if t == "takeoff_roll":
         if is_propeller(prop):
             return None  # the regression is for jets
-        sigma = isa(c["altitude"]).sigma
+        sigma = _atm(c, c["altitude"]).sigma
         # Scholz Eq. (5.10). No thrust lapse: the regression is in sea-level static thrust.
         return ConstraintEval("loading", LOFTIN_K_TO * (c["beta"] * ws / G0) / (c["distance"] * sigma * aero["cl_max_takeoff"]))
     return None
@@ -351,30 +503,52 @@ def effective_aero(p: dict) -> dict:
     return out
 
 
-XCM = 0.3  # chordwise location of maximum thickness
+def oswald_efficiency(ar, sweep_deg):
+    """Raymer 6th ed. Eqs. (12.48) and (12.49), p. 444: empirical Oswald efficiency.
+
+    Straight wing: ``1.78 (1 - 0.045 A^0.68) - 0.64``; swept (LE sweep >= 30 deg):
+    ``4.61 (1 - 0.045 A^0.68) cos(LE)^0.15 - 3.1``; linear interpolation in sweep between 0 and 30.
+    The single ``sweep`` input is used as the leading-edge sweep. Valid for "normal" AR (not sailplanes).
+    """
+    lam = sweep_deg if _re(sweep_deg) >= 0.0 else -sweep_deg
+    x = 1.0 - 0.045 * ar**0.68
+    e_straight = 1.78 * x - 0.64
+    e_swept = 4.61 * x * np.cos(lam * (np.pi / 180.0)) ** 0.15 - 3.1
+    if _re(lam) >= 30.0:
+        return e_swept
+    t = lam / 30.0
+    return (1.0 - t) * e_straight + t * e_swept
 
 
 def geometry_scales(g: dict) -> dict:
-    """Scale factors relative to the reference planform (all VERIFY: Raymer 6th ed. form-factor
-    and sweep-lift relations, Oswald e held constant, transport-style wing-weight exponents).
+    """Scale factors relative to the reference planform.
 
-    ``K1 ~ 1/AR``; wing CD0 share scales with the Raymer wing form factor; CLmax with cos(sweep);
-    wing mass with AR^x, (t/c)^-0.4 and 1/cos(sweep).
+    Verified against the library (chapter, equation, page):
+
+    * ``K1 = 1/(pi A e)`` with Raymer's empirical Oswald ``e(A, sweep)``: Raymer 6th ed. Eqs. (12.47)-(12.49), p. 444.
+    * Wing CD0: the wing's share scales with Raymer's wing form factor
+      ``[1 + 0.6/(x/c)m (t/c) + 100 (t/c)^4] [1.34 M^0.18 cos(sweep)^0.28]``, Eq. (12.30), pp. 422-423
+      (the Mach term cancels against the reference at the same Mach).
+    * CLmax scales with ``cos(sweep)``: Raymer Eq. (12.15), p. 405 (quarter-chord sweep, moderate sweep).
+    * Wing mass: Raymer's statistical wing weights, Eq. (15.1) fighter p. 572 (``A^0.785 (t/c)^-0.4 / cos(sweep)``)
+      and Eq. (15.25) transport p. 574 (``A^0.5 (t/c)^-0.4 / cos(sweep)``); set ``ar_exponent`` to match the class.
     """
     cs = np.cos(g["sweep"] * (np.pi / 180.0))
     cs0 = np.cos(g["ref_sweep"] * (np.pi / 180.0))
     tc, tc0 = g["thickness"], g["ref_thickness"]
+    xcm = g["xcm"]
 
     def ff(t, c):
-        return (1.0 + 0.6 / XCM * t + 100.0 * t**4) * c**0.28
+        return (1.0 + 0.6 / xcm * t + 100.0 * t**4) * c**0.28
 
     sh = g["wing_cd0_share"]
+    ar, ar0 = g["aspect_ratio"], g["ref_aspect_ratio"]
     return {
         "cos": cs,
-        "k1": g["ref_aspect_ratio"] / g["aspect_ratio"],
+        "k1": ar0 * oswald_efficiency(ar0, g["ref_sweep"]) / (ar * oswald_efficiency(ar, g["sweep"])),
         "cd0": (1.0 - sh) + sh * ff(tc, cs) / ff(tc0, cs0),
         "cl_max": cs / cs0,
-        "wing_mass": (g["aspect_ratio"] / g["ref_aspect_ratio"]) ** g["ar_exponent"] * (tc / tc0) ** -0.4 * cs0 / cs,
+        "wing_mass": (ar / ar0) ** g["ar_exponent"] * (tc / tc0) ** -0.4 * cs0 / cs,
     }
 
 
