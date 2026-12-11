@@ -117,5 +117,17 @@ the machinery working (optimal, KKT satisfied, derivatives verified to 1e-8), no
 bounds to the range you believe, and compare against a design you trust. The Rust solver ignores the table.
 :::
 
+## Drag polar from a component buildup
+
+An optional `[aero_buildup]` table replaces `aero.cd0` and `aero.k1` with a Tier 2 buildup: component skin friction and form
+factors ({cite:t}`raymer2018` Eqs. 12.26 to 12.33), Korn/Lock wave drag, and an induced-drag factor from the empirical Oswald
+efficiency (Eqs. 12.47 to 12.49). Component areas are ratios to the wing area, so the buildup stays valid as wing loading
+changes. See `examples/aero_buildup_fighter.toml`. When it is combined with `[mdo.geometry]`, the optimizer drives the buildup
+directly: the geometry thickness goes to the wing components' form factor (`wing_components` in `[mdo.geometry]` names them;
+default: lifting components whose name contains "wing"), their max-thickness sweep follows the leading-edge sweep, and aspect
+ratio and sweep give $K_1$. This replaces the single-factor scalings above for $C_{D0}$ and $K_1$; $C_{L\max}$, wing mass and
+the wave-drag term still come from the geometry model. The fuselage form factor equation was read from a garbled scan and is
+marked for checking in the code.
+
 Coupling further disciplines (aerodynamics, structures, propulsion) through the weight closure, with external tools as components
 (see [External tools](../external-tools/index.md)), is {bdg-warning}`planned`.
