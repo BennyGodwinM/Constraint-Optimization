@@ -1,0 +1,28 @@
+# MIL-STD-3013 (2003) carrier and deck-launch criteria.
+schema = 1
+
+[[rule]]
+id = "carrier.catapult_end_speed"
+topic = "carrier"
+title = "Catapult minimum end airspeed criteria"
+statement = "Catapult minimum end airspeed is the highest of: c.g. sink at most 10 ft with at most 32 ft deck run to round-down; 90% of maximum power-off lift coefficient OGE; 0.065 g longitudinal acceleration at zero flight path; 105% of air minimum control speed; pitch rate at most 12 deg/s. Launch on an 89.8 F day. Operational end speed is Vc + 15 kn; wind-over-deck is end speed minus the end speed with thrust effects. Power strokes: C13-1/C13-2 302 ft, C13 243 ft, C7 247 ft, C11-1 205 ft; catapult equivalent weight 5,500 lb (6,680 lb on C13-2)."
+basis = "spec"
+values = { max_sink = "10 ft", max_deck_run = "32 ft", cl_fraction = 0.9, long_accel = "0.065 g", vmca_factor = 1.05, max_pitch_rate = "12 deg/s", temperature = "89.8 degF", operational_margin = "15 kn", power_stroke_c13_2 = "302 ft", power_stroke_c13 = "243 ft", power_stroke_c7 = "247 ft", power_stroke_c11_1 = "205 ft", catapult_equivalent_weight = "5500 lb", catapult_equivalent_weight_c13_2 = "6680 lb" }
+source = [
+  { doc = "mil-std-3013", para = "3.2.3.2.1.1", quote = "sinking no more than 10 ft from its position", pdf_page = 24 },
+  { doc = "mil-std-3013", para = "3.2.3.2.1.1", quote = "The minimum airspeed at which the air vehicle has a longitudinal acceleration of .065G", pdf_page = 25 },
+  { doc = "mil-std-3013", para = "3.2.3.2.3", quote = "Normally, this is Vc + 15 kts.", pdf_page = 25 },
+  { doc = "mil-std-3013", para = "3.2.3.2.3.1", quote = "= 302 ft for C13-1 and C13-2 catapults", pdf_page = 25 },
+]
+
+[[rule]]
+id = "carrier.short_takeoff_deck"
+topic = "carrier"
+title = "Short takeoff from a deck (V/STOL)"
+statement = "Deck minimum end airspeed is the lowest speed satisfying: c.g. sink at most 10 ft after the deck roll, angle of attack limited to 0.9 CLmax (power off), pitch rate at most 10 deg/s, 0.065 g longitudinal acceleration after the maneuver, minimum control speed maintained. 89.8 F day. Operational end speed is the minimum plus 15 kn."
+basis = "spec"
+values = { max_sink = "10 ft", cl_fraction = 0.9, max_pitch_rate = "10 deg/s", long_accel = "0.065 g", temperature = "89.8 degF", operational_margin = "15 kn" }
+source = [
+  { doc = "mil-std-3013", para = "3.2.3.2.4.1.1", quote = "sinks no more than 10 ft from its position at the end of the deck roll", pdf_page = 26 },
+  { doc = "mil-std-3013", para = "3.2.3.2.4.1.1", quote = "The air vehicle does not exceed a pitch rate of 10", pdf_page = 26 },
+]
