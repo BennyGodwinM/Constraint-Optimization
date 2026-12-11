@@ -138,3 +138,23 @@ def test_bridge_fixtures_are_rejected_when_a_future_field_appears():
     g["project"]["drag_model"] = {"kind": "wave_drag"}
     with pytest.raises(project.ProjectError, match="unsupported field.*'drag_model'"):
         project.normalise(g["project"])
+
+
+def test_stall_configuration_selects_cl_max():
+    p, _ = project.load(Path(__file__).parent / "data" / "projects" / "stall_configurations.toml")
+    aero = ph.effective_aero(p)
+    limits = {c["configuration"]: float(ph.evaluate(c, aero, p["propulsion"], 1.0).required) for c in p["constraints"] if c["type"] == "stall"}
+    assert limits["landing"] / limits["takeoff"] == pytest.approx((110 / 100) ** 2 * (0.8 / 1.0) ** -1 * aero["cl_max_landing"] / aero["cl_max_takeoff"], rel=1e-12)
+    clean = {"type": "stall", "altitude": 0.0, "speed": 56.6, "beta": 1.0, "cdr": 0.0}
+    assert float(ph.evaluate(clean, aero, p["propulsion"], 1.0).required) == pytest.approx(0.5 * 1.225 * 56.6**2 * aero["cl_max_clean"], rel=1e-4)
+    assert run(p, {"sensitivities": False})["derivative_check"]["ok"]
+
+
+def test_stall_configuration_is_validated():
+    import tomllib
+
+    raw = tomllib.loads((EX / "fighter.toml").read_text(encoding="utf-8"))
+    stall = next(c for c in raw["constraints"] if c["type"] == "stall")
+    stall["configuration"] = "gear_down"
+    with pytest.raises(project.ProjectError, match="configuration must be one of"):
+        project.normalise(raw)

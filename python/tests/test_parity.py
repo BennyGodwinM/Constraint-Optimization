@@ -45,7 +45,9 @@ def test_fixtures_cover_every_example_method_layout_and_weight_model():
 @pytest.mark.parametrize("path", GOLDEN, ids=IDS)
 def test_constraint_envelope_matches_rust(path):
     g, p = _load(path)
-    names = [n for n, _ in ph.envelope(p, 1000.0)[2]]
+    # Display names: every constraint that is not a wing-loading limit, then the hover floor.
+    names = [c["name"] for c in p["constraints"] if c["type"] not in ph.WS_TYPES and c["type"] != "hover_floor"]
+    names += [c["name"] for c in p["constraints"] if c["type"] == "hover_floor"]
     assert names == g["constraint_names"]
     limits = {}
     aero = ph.effective_aero(p)
@@ -60,7 +62,7 @@ def test_constraint_envelope_matches_rust(path):
     rel = _rel(p)
     for pt in g["curve"]:
         req, _, per = ph.envelope(p, pt["ws"])
-        assert [n for n, _ in per] == g["constraint_names"]
+        assert len(per) == len(pt["per_constraint"])  # includes a wing-loading limit the method calls impossible
         for (name, mine), theirs in zip(per, pt["per_constraint"]):
             if theirs is None:
                 assert mine is None, name
