@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -31,6 +32,17 @@ def _write_outputs(result: dict, out: Path, units: str | None) -> list[str]:
     for name, text in files.items():
         (out / name).write_text(text, encoding="utf-8")
     return list(files)
+
+
+def _leave(code: int, live: bool) -> int:
+    """Exit code for the stdin protocol. In live mode the process ends right here: the cancel listener thread is
+    blocked reading stdin, and on Windows interpreter shutdown can wait on it (and on pool workers) indefinitely,
+    which would leave the caller waiting on a process that has already produced its answer."""
+    if live:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -97,15 +109,15 @@ def main(argv: list[str] | None = None) -> int:
                 result["summary_text"] = summary(result, data.get("units"))
         except (ProjectError, MdoError, ValueError, KeyError) as e:
             json.dump({"error": str(e)}, sys.stdout)
-            return 2
+            return _leave(2, a.live)
         except Exception:
             if progress.cancelled():  # OpenMDAO may wrap the Cancelled raised inside a component
                 json.dump({"error": "cancelled", "cancelled": True}, sys.stdout)
-                return 3
+                return _leave(3, a.live)
             raise
         progress.emit("done")
         json.dump(result, sys.stdout)
-        return 0
+        return _leave(0, a.live)
 
     if not a.project:
         ap.error("give a project file or --stdin")

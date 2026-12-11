@@ -19,6 +19,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
 
 ### Fixed (v0.2.0)
+- Live optimizer: cancelling or finishing a run no longer leaves the Rust caller waiting on pipes held open by worker processes (workers are terminated, the process tree is killed, pipe reads time out); the bridge tests and the CI step have hard timeouts (#24).
 - Statistical weight models (Raymer, Roskam, BWB) no longer report negative engine or tiny wing masses: the regression empty weight is split into plain wing and engine estimates (kept positive) plus "other" (#70).
 - Unknown keys in project files are rejected by name (#71).
 - Infeasible projects exit non-zero with a reason; payload, engine_specific, cl_max and cruise Mach are validated (#72).

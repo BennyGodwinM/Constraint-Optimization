@@ -700,6 +700,13 @@ def run_jobs(jobs: list[dict], o: dict) -> list[dict]:
             progress.job_done(len(out), len(jobs))
     except BaseException:
         pool.shutdown(wait=False, cancel_futures=True)
+        # Stop running workers now: on cancel or error nothing they compute is wanted, and a worker that outlives
+        # this process keeps the parent's stdout/stderr pipes open, which would block the caller reading them.
+        for proc in list(getattr(pool, "_processes", {}).values()):
+            try:
+                proc.terminate()
+            except Exception:  # noqa: BLE001 - best effort during unwinding
+                pass
         raise
     pool.shutdown()
     return out

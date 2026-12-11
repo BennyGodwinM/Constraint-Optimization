@@ -177,8 +177,22 @@ fn every_example_agrees_with_the_rust_engine() {
     }
 }
 
+/// Run `f` on its own thread and fail the test if it has not finished within `secs` (a hung engine must not hang CI).
+fn with_timeout<T: Send + 'static>(secs: u64, f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(secs))
+        .unwrap_or_else(|_| panic!("timed out after {secs} s (engine hung)"))
+}
+
 #[test]
 fn live_run_reports_progress_and_the_design_point() {
+    with_timeout(180, live_run_reports_progress_and_the_design_point_body);
+}
+
+fn live_run_reports_progress_and_the_design_point_body() {
     if !engine_available() {
         return;
     }
@@ -234,6 +248,10 @@ fn live_run_reports_progress_and_the_design_point() {
 
 #[test]
 fn live_run_can_be_cancelled_quickly() {
+    with_timeout(120, live_run_can_be_cancelled_quickly_body);
+}
+
+fn live_run_can_be_cancelled_quickly_body() {
     if !engine_available() {
         return;
     }

@@ -21,6 +21,22 @@ const PREFIX: &str = "ACD-PROGRESS ";
 /// How long a cancelled run may take to stop before the process is killed.
 pub const CANCEL_GRACE: Duration = Duration::from_secs(5);
 
+/// How long to wait for the output pipes to close after the engine process has exited.
+const PIPE_GRACE: Duration = Duration::from_secs(5);
+
+/// Kill the engine and its worker processes (a plain `kill` leaves the optimizer's pool workers running on Windows).
+fn kill_tree(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+}
+
 /// One progress event from the engine. `seconds` is the time since the run started.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -99,14 +115,16 @@ pub fn run_live(
         .map_err(|e| MdoError::Spawn(py.clone(), e))?;
 
     let mut stdout = child.stdout.take().expect("piped stdout");
-    let out_thread = std::thread::spawn(move || {
+    let (out_tx, out_rx) = mpsc::channel::<String>();
+    std::thread::spawn(move || {
         let mut s = String::new();
         let _ = stdout.read_to_string(&mut s);
-        s
+        let _ = out_tx.send(s);
     });
     let stderr = child.stderr.take().expect("piped stderr");
     let (tx, rx) = mpsc::channel::<Msg>();
-    let err_thread = std::thread::spawn(move || {
+    let (err_tx, err_rx) = mpsc::channel::<Vec<String>>();
+    std::thread::spawn(move || {
         let mut other = Vec::new();
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             match line
@@ -120,7 +138,7 @@ pub fn run_live(
                 None => other.push(line),
             }
         }
-        other
+        let _ = err_tx.send(other);
     });
 
     let mut cancel_sent: Option<Instant> = None;
@@ -134,7 +152,7 @@ pub fn run_live(
             cancel_sent = Some(Instant::now());
         }
         if cancel_sent.is_some_and(|t| t.elapsed() > CANCEL_GRACE) {
-            let _ = child.kill();
+            kill_tree(&mut child);
         }
         match child.try_wait() {
             Ok(Some(s)) => break s,
@@ -143,8 +161,9 @@ pub fn run_live(
         }
     };
     drop(stdin);
-    let stdout = out_thread.join().unwrap_or_default();
-    let other = err_thread.join().unwrap_or_default();
+    // A worker process that outlives the engine can keep the pipes open, so never wait for them without a limit.
+    let stdout = out_rx.recv_timeout(PIPE_GRACE).unwrap_or_default();
+    let other = err_rx.recv_timeout(PIPE_GRACE).unwrap_or_default();
     while let Ok(Msg::Event(p)) = rx.try_recv() {
         on_event(p);
     }
