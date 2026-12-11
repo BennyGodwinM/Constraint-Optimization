@@ -12,6 +12,11 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ### Added
 - Raymer method overlay (Aircraft Design: A Conceptual Approach, 6th ed., ch. 5): takeoff by the takeoff
   parameter (curves digitised from Fig. 5.4) and landing by Eq. 5.11. Select it as `method = "raymer"`.
+  (v0.2.0)
+- Nicolai method overlay (Fundamentals of Aircraft and Airship Design Vol. 1, ch. 6): takeoff Eq. 6.3 and
+  landing Eq. 6.5. Select it as `method = "nicolai"`. (v0.2.0)
+
+## [0.1.1] - Packaging fix
 
 ### Fixed
 - Windows release: the bundled Python could not import the engine (the embeddable build ignores
@@ -47,5 +52,6 @@ First release: Windows only, free and open source (MIT).
 - Windows release pipeline that bundles a private Python/OpenMDAO runtime.
 - Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
 
-[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BennyGodwinM/Constraint-Optimization/releases/tag/v0.1.0
