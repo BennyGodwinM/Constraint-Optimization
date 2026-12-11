@@ -9,7 +9,10 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+## [0.2.2] - FAR 23/25 presets, program cost editor and lint gates
+
 ### Added
+- FAR 23 and FAR 25 requirement presets in the CLI and editor (#39, #40).
 - Editor section "Program cost" for the `[mdo.cost]` inputs (quantity, flight-test aircraft, wrap rates, engine and avionics cost, factors), so the cost objective no longer needs hand-edited TOML.
 
 ### Changed
@@ -147,7 +150,8 @@ First release: Windows only, free and open source (MIT).
 - Windows release pipeline that bundles a private Python/OpenMDAO runtime.
 - Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
 
-[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...v0.1.1
