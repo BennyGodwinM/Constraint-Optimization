@@ -21,12 +21,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def _version() -> str:
     text = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
-    m = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
+    m = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
     if m:
         return m.group(1)
     for crate in ("acd-core", "acd-cli"):
         t = (ROOT / "crates" / crate / "Cargo.toml").read_text(encoding="utf-8")
-        m = re.search(r'^version\s*=\s*"([^"]+)"', t, re.M)
+        m = re.search(r'^version\s*=\s*"([^"]+)"', t, re.MULTILINE)
         if m:
             return m.group(1)
     return "0.0.0"
@@ -34,7 +34,7 @@ def _version() -> str:
 
 project = "Aircraft Constraint Designer"
 author = "The Constraint-Optimization contributors"
-copyright = f"{datetime.date.today().year}, {author}. MIT licence"
+copyright = f"{datetime.datetime.now(tz=datetime.timezone.utc).year}, {author}. MIT licence"
 release = _version()
 version = ".".join(release.split(".")[:2])
 
@@ -170,16 +170,7 @@ latex_toplevel_sectioning = "part"
 latex_additional_files = ["_static/fonts/Ubuntu-Light.ttf", "_static/fonts/Hack-Regular.ttf"] + [
     f"_static/fonts/texgyrepagella-{v}.otf" for v in ("regular", "bold", "italic", "bolditalic")
 ]
-latex_elements = {
-    "papersize": "a4paper",
-    "pointsize": "10pt",
-    "fontpkg": r"""
-\setmainfont{texgyrepagella-regular.otf}[Path=./, BoldFont=texgyrepagella-bold.otf, ItalicFont=texgyrepagella-italic.otf, BoldItalicFont=texgyrepagella-bolditalic.otf]
-\setsansfont{Ubuntu-Light.ttf}[Path=./, BoldFont=Ubuntu-Light.ttf, BoldFeatures={FakeBold=2.2}, ItalicFont=Ubuntu-Light.ttf, ItalicFeatures={FakeSlant=0.18}]
-\setmonofont{Hack-Regular.ttf}[Path=./, Scale=0.86, BoldFont=Hack-Regular.ttf, BoldFeatures={FakeBold=1.5}, ItalicFont=Hack-Regular.ttf, ItalicFeatures={FakeSlant=0.15}]
-""",
-    "fncychap": r"\usepackage[Sonny]{fncychap}",
-    "sphinxsetup": ",".join([
+_SPHINXSETUP = [
         "TitleColor={RGB}{0,92,128}",
         "InnerLinkColor={RGB}{0,92,128}",
         "OuterLinkColor={RGB}{0,111,168}",
@@ -193,7 +184,18 @@ latex_elements = {
         "attentionBorderColor={RGB}{255,143,0}",
         "importantBorderColor={RGB}{0,92,128}",
         "tipBorderColor={RGB}{40,160,70}",
-    ]),
+    ]
+
+latex_elements = {
+    "papersize": "a4paper",
+    "pointsize": "10pt",
+    "fontpkg": r"""
+\setmainfont{texgyrepagella-regular.otf}[Path=./, BoldFont=texgyrepagella-bold.otf, ItalicFont=texgyrepagella-italic.otf, BoldItalicFont=texgyrepagella-bolditalic.otf]
+\setsansfont{Ubuntu-Light.ttf}[Path=./, BoldFont=Ubuntu-Light.ttf, BoldFeatures={FakeBold=2.2}, ItalicFont=Ubuntu-Light.ttf, ItalicFeatures={FakeSlant=0.18}]
+\setmonofont{Hack-Regular.ttf}[Path=./, Scale=0.86, BoldFont=Hack-Regular.ttf, BoldFeatures={FakeBold=1.5}, ItalicFont=Hack-Regular.ttf, ItalicFeatures={FakeSlant=0.15}]
+""",
+    "fncychap": r"\usepackage[Sonny]{fncychap}",
+    "sphinxsetup": ",".join(_SPHINXSETUP),
     "preamble": r"""
 \usepackage{amsmath,amssymb}
 \usepackage{newunicodechar}
