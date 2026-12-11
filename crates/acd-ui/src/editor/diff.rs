@@ -28,10 +28,17 @@ fn name_of(v: &Value) -> Option<&str> {
 fn walk(a: Option<&Value>, b: Option<&Value>, path: &str, out: &mut Vec<Change>) {
     match (a, b) {
         (Some(Value::Object(x)), Some(Value::Object(y))) => {
-            let mut keys: Vec<&String> = x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))).collect();
+            let mut keys: Vec<&String> = x
+                .keys()
+                .chain(y.keys().filter(|k| !x.contains_key(*k)))
+                .collect();
             keys.sort();
             for k in keys {
-                let p = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+                let p = if path.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{path}.{k}")
+                };
                 walk(x.get(k), y.get(k), &p, out);
             }
         }
@@ -43,19 +50,39 @@ fn walk(a: Option<&Value>, b: Option<&Value>, path: &str, out: &mut Vec<Change>)
                     let p = format!("{path}[{n}]");
                     match x.iter().find(|o| name_of(o) == Some(n)) {
                         Some(o) => walk(Some(o), Some(v), &p, out),
-                        None => out.push(Change { path: p, old: "(absent)".into(), new: "added".into() }),
+                        None => out.push(Change {
+                            path: p,
+                            old: "(absent)".into(),
+                            new: "added".into(),
+                        }),
                     }
                 }
                 for v in x {
                     let n = name_of(v).unwrap();
                     if !y.iter().any(|o| name_of(o) == Some(n)) {
-                        out.push(Change { path: format!("{path}[{n}]"), old: "present".into(), new: "removed".into() });
+                        out.push(Change {
+                            path: format!("{path}[{n}]"),
+                            old: "present".into(),
+                            new: "removed".into(),
+                        });
                     }
                 }
-                let ox: Vec<&str> = x.iter().filter_map(name_of).filter(|n| y.iter().any(|o| name_of(o) == Some(*n))).collect();
-                let oy: Vec<&str> = y.iter().filter_map(name_of).filter(|n| x.iter().any(|o| name_of(o) == Some(*n))).collect();
+                let ox: Vec<&str> = x
+                    .iter()
+                    .filter_map(name_of)
+                    .filter(|n| y.iter().any(|o| name_of(o) == Some(*n)))
+                    .collect();
+                let oy: Vec<&str> = y
+                    .iter()
+                    .filter_map(name_of)
+                    .filter(|n| x.iter().any(|o| name_of(o) == Some(*n)))
+                    .collect();
                 if ox != oy {
-                    out.push(Change { path: format!("{path} order"), old: ox.join(", "), new: oy.join(", ") });
+                    out.push(Change {
+                        path: format!("{path} order"),
+                        old: ox.join(", "),
+                        new: oy.join(", "),
+                    });
                 }
             } else {
                 for i in 0..x.len().max(y.len()) {
@@ -64,9 +91,16 @@ fn walk(a: Option<&Value>, b: Option<&Value>, path: &str, out: &mut Vec<Change>)
             }
         }
         (Some(Value::Number(x)), Some(Value::Number(y))) => {
-            let (p, q) = (x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN));
+            let (p, q) = (
+                x.as_f64().unwrap_or(f64::NAN),
+                y.as_f64().unwrap_or(f64::NAN),
+            );
             if (p - q).abs() > 1e-12 * p.abs().max(q.abs()) {
-                out.push(Change { path: path.into(), old: show(a), new: show(b) });
+                out.push(Change {
+                    path: path.into(),
+                    old: show(a),
+                    new: show(b),
+                });
             }
         }
         (None, None) => {}
@@ -76,10 +110,18 @@ fn walk(a: Option<&Value>, b: Option<&Value>, path: &str, out: &mut Vec<Change>)
             let t = Value::Bool(true);
             let (x, y) = (x.unwrap_or(&t), y.unwrap_or(&t));
             if x != y {
-                out.push(Change { path: path.into(), old: show(Some(x)), new: show(Some(y)) });
+                out.push(Change {
+                    path: path.into(),
+                    old: show(Some(x)),
+                    new: show(Some(y)),
+                });
             }
         }
-        (x, y) => out.push(Change { path: path.into(), old: show(x), new: show(y) }),
+        (x, y) => out.push(Change {
+            path: path.into(),
+            old: show(x),
+            new: show(y),
+        }),
     }
 }
 
@@ -121,8 +163,12 @@ mod tests {
         let find = |s: &str| d.iter().find(|c| c.path.contains(s));
         let c = find("aero.cd0").unwrap();
         assert_eq!((c.old.as_str(), c.new.as_str()), ("0.02", "0.031"));
-        assert!(d.iter().any(|c| c.path.ends_with("enabled") && c.new == "false"));
-        assert!(d.iter().any(|c| c.path.contains(&removed.name) && c.new == "removed"));
+        assert!(d
+            .iter()
+            .any(|c| c.path.ends_with("enabled") && c.new == "false"));
+        assert!(d
+            .iter()
+            .any(|c| c.path.contains(&removed.name) && c.new == "removed"));
         assert!(find("constraints order").is_some());
     }
 }

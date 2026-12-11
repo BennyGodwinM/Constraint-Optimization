@@ -95,7 +95,11 @@ pub fn estimate(i: &Inputs) -> Buildup {
     let nw = i.n_z * i.w_dg;
 
     // Eq. 15.46 wing; the Wfw term is ignored when there is no wing fuel.
-    let fw = if i.w_fw > 0.0 { i.w_fw.powf(0.0035) } else { 1.0 };
+    let fw = if i.w_fw > 0.0 {
+        i.w_fw.powf(0.0035)
+    } else {
+        1.0
+    };
     let wing = 0.036
         * i.sw.powf(0.758)
         * fw
@@ -129,7 +133,12 @@ pub fn estimate(i: &Inputs) -> Buildup {
     b.push("Vertical tail", Group::Structure, vt, "Raymer Eq. 15.48");
 
     // Eq. 15.49 fuselage.
-    let fus = 0.052 * i.s_f.powf(1.086) * nw.powf(0.177) * i.l_t.powf(-0.051) * i.l_over_d.powf(-0.072) * i.q.powf(0.241)
+    let fus = 0.052
+        * i.s_f.powf(1.086)
+        * nw.powf(0.177)
+        * i.l_t.powf(-0.051)
+        * i.l_over_d.powf(-0.072)
+        * i.q.powf(0.241)
         + i.w_press;
     b.push("Fuselage", Group::Structure, fus, "Raymer Eq. 15.49");
 
@@ -138,34 +147,78 @@ pub fn estimate(i: &Inputs) -> Buildup {
     let main = 0.095 * nlwl.powf(0.768) * (i.l_m / 12.0).powf(0.409);
     let nose = 0.125 * nlwl.powf(0.566) * (i.l_n / 12.0).powf(0.845);
     let credit = if i.retractable { 0.0 } else { 0.014 * i.w_dg };
-    b.push("Main landing gear", Group::Structure, main, "Raymer Eq. 15.50");
-    b.push("Nose landing gear", Group::Structure, nose - credit, "Raymer Eq. 15.51 (nonretractable credit applied here)");
+    b.push(
+        "Main landing gear",
+        Group::Structure,
+        main,
+        "Raymer Eq. 15.50",
+    );
+    b.push(
+        "Nose landing gear",
+        Group::Structure,
+        nose - credit,
+        "Raymer Eq. 15.51 (nonretractable credit applied here)",
+    );
 
     // Eq. 15.52 installed engine, including propeller and mounts.
-    b.push("Installed engines", Group::Propulsion, 2.575 * i.w_en.powf(0.922) * i.n_en, "Raymer Eq. 15.52");
+    b.push(
+        "Installed engines",
+        Group::Propulsion,
+        2.575 * i.w_en.powf(0.922) * i.n_en,
+        "Raymer Eq. 15.52",
+    );
 
     // Eq. 15.53 fuel system.
-    let fuel_sys = 2.49 * i.v_t.powf(0.726) * (1.0 / (1.0 + i.v_i / i.v_t)).powf(0.363) * i.n_t.powf(0.242) * i.n_en.powf(0.157);
-    b.push("Fuel system", Group::Propulsion, fuel_sys, "Raymer Eq. 15.53");
+    let fuel_sys = 2.49
+        * i.v_t.powf(0.726)
+        * (1.0 / (1.0 + i.v_i / i.v_t)).powf(0.363)
+        * i.n_t.powf(0.242)
+        * i.n_en.powf(0.157);
+    b.push(
+        "Fuel system",
+        Group::Propulsion,
+        fuel_sys,
+        "Raymer Eq. 15.53",
+    );
 
     // Eq. 15.54 flight controls.
     let fc = 0.053 * i.length.powf(1.536) * i.span.powf(0.371) * (nw * 1e-4).powf(0.80);
     b.push("Flight controls", Group::Systems, fc, "Raymer Eq. 15.54");
 
     // Eq. 15.55 hydraulics.
-    b.push("Hydraulics", Group::Systems, i.k_h * i.w_dg.powf(0.8) * i.mach.powf(0.5), "Raymer Eq. 15.55");
+    b.push(
+        "Hydraulics",
+        Group::Systems,
+        i.k_h * i.w_dg.powf(0.8) * i.mach.powf(0.5),
+        "Raymer Eq. 15.55",
+    );
 
     // Eq. 15.57 avionics, 15.56 electrical.
     let avionics = 2.117 * i.w_uav.powf(0.933);
     b.push("Avionics", Group::Equipment, avionics, "Raymer Eq. 15.57");
-    b.push("Electrical", Group::Systems, 12.57 * (fuel_sys + avionics).powf(0.51), "Raymer Eq. 15.56");
+    b.push(
+        "Electrical",
+        Group::Systems,
+        12.57 * (fuel_sys + avionics).powf(0.51),
+        "Raymer Eq. 15.56",
+    );
 
     // Eq. 15.58 air conditioning and anti-ice.
     let ac = 0.265 * i.w_dg.powf(0.52) * i.n_p.powf(0.68) * avionics.powf(0.17) * i.mach.powf(0.08);
-    b.push("Air conditioning and anti-ice", Group::Equipment, ac, "Raymer Eq. 15.58");
+    b.push(
+        "Air conditioning and anti-ice",
+        Group::Equipment,
+        ac,
+        "Raymer Eq. 15.58",
+    );
 
     // Eq. 15.59 furnishings.
-    b.push("Furnishings", Group::Equipment, 0.0582 * i.w_dg - 65.0, "Raymer Eq. 15.59");
+    b.push(
+        "Furnishings",
+        Group::Equipment,
+        0.0582 * i.w_dg - 65.0,
+        "Raymer Eq. 15.59",
+    );
     b
 }
 
@@ -176,12 +229,46 @@ mod tests {
     /// A Cessna-172-class light airplane; only used for order of magnitude and arithmetic checks.
     fn light() -> Inputs {
         Inputs {
-            sw: 174.0, w_fw: 0.0, aspect_ratio: 7.5, sweep: 0.0, q: 25.0, taper: 0.7, t_c: 0.12,
-            n_z: 5.7, w_dg: 2400.0, s_ht: 21.0, t_c_ht: 0.09, sweep_ht: 0.0, aspect_ratio_ht: 4.0, taper_ht: 0.7,
-            s_vt: 11.0, t_c_vt: 0.09, sweep_vt: 0.3, aspect_ratio_vt: 1.5, taper_vt: 0.5, ht_over_hv: 0.0,
-            s_f: 330.0, l_t: 16.0, l_over_d: 7.0, w_press: 0.0, n_l: 4.5, w_l: 2400.0, l_m: 25.0, l_n: 22.0,
-            retractable: false, w_en: 270.0, n_en: 1.0, v_t: 56.0, v_i: 56.0, n_t: 2.0, length: 27.0, span: 36.0,
-            mach: 0.18, k_h: 0.013, w_uav: 80.0, n_p: 4.0,
+            sw: 174.0,
+            w_fw: 0.0,
+            aspect_ratio: 7.5,
+            sweep: 0.0,
+            q: 25.0,
+            taper: 0.7,
+            t_c: 0.12,
+            n_z: 5.7,
+            w_dg: 2400.0,
+            s_ht: 21.0,
+            t_c_ht: 0.09,
+            sweep_ht: 0.0,
+            aspect_ratio_ht: 4.0,
+            taper_ht: 0.7,
+            s_vt: 11.0,
+            t_c_vt: 0.09,
+            sweep_vt: 0.3,
+            aspect_ratio_vt: 1.5,
+            taper_vt: 0.5,
+            ht_over_hv: 0.0,
+            s_f: 330.0,
+            l_t: 16.0,
+            l_over_d: 7.0,
+            w_press: 0.0,
+            n_l: 4.5,
+            w_l: 2400.0,
+            l_m: 25.0,
+            l_n: 22.0,
+            retractable: false,
+            w_en: 270.0,
+            n_en: 1.0,
+            v_t: 56.0,
+            v_i: 56.0,
+            n_t: 2.0,
+            length: 27.0,
+            span: 36.0,
+            mach: 0.18,
+            k_h: 0.013,
+            w_uav: 80.0,
+            n_p: 4.0,
         }
     }
 
@@ -189,7 +276,12 @@ mod tests {
     fn wing_matches_hand_calculation() {
         let i = light();
         // 0.036 * 174^0.758 * 7.5^0.6 * 25^0.006 * 0.7^0.04 * 12^-0.3 * (5.7*2400)^0.49
-        let want = 0.036 * 174f64.powf(0.758) * 7.5f64.powf(0.6) * 25f64.powf(0.006) * 0.7f64.powf(0.04) * 12f64.powf(-0.3)
+        let want = 0.036
+            * 174f64.powf(0.758)
+            * 7.5f64.powf(0.6)
+            * 25f64.powf(0.006)
+            * 0.7f64.powf(0.04)
+            * 12f64.powf(-0.3)
             * (5.7f64 * 2400.0).powf(0.49);
         let got = estimate(&i).get("Wing").unwrap();
         assert!((got - want).abs() < 1e-9);
@@ -199,7 +291,11 @@ mod tests {
     #[test]
     fn whole_airplane_is_plausible_and_nonretractable_credit_applies() {
         let b = estimate(&light());
-        assert!(b.total_lb() > 1000.0 && b.total_lb() < 2000.0, "{}", b.total_lb());
+        assert!(
+            b.total_lb() > 1000.0 && b.total_lb() < 2000.0,
+            "{}",
+            b.total_lb()
+        );
         let mut r = light();
         r.retractable = true;
         let br = estimate(&r);
@@ -213,6 +309,9 @@ mod tests {
         a.taper_vt = 0.05;
         let mut c = light();
         c.taper_vt = 0.2;
-        assert_eq!(estimate(&a).get("Vertical tail"), estimate(&c).get("Vertical tail"));
+        assert_eq!(
+            estimate(&a).get("Vertical tail"),
+            estimate(&c).get("Vertical tail")
+        );
     }
 }

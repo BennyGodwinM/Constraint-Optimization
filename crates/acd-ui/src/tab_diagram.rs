@@ -8,7 +8,9 @@ use eframe::egui::{self, Color32};
 use egui_plot::{Legend, Line, LineStyle, Plot, PlotPoints, Points, VLine};
 
 pub fn diagram(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem) {
-    let Some((_, s0)) = results.first() else { return };
+    let Some((_, s0)) = results.first() else {
+        return;
+    };
     let p = theme::pal(ui.ctx());
     theme::caption(
         ui,
@@ -18,49 +20,81 @@ pub fn diagram(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem)
     let k = u.show(Dim::WingLoading, 1.0).0;
     let (_, unit) = u.show(Dim::WingLoading, 1.0);
     theme::plot_scope(ui, |ui| {
-    Plot::new("diagram")
-        .grid_spacing(36.0..=360.0)
-        .legend(Legend::default().position(egui_plot::Corner::LeftBottom))
-        .x_axis_label(format!("W/S ({unit})"))
-        .y_axis_label(s0.axis_label.clone())
-        .include_y(0.0)
-        .show(ui, |pu| {
-            for (mi, (m, s)) in results.iter().enumerate() {
-                let tag = if mi == 0 { String::new() } else { format!(" [{}]", m.label()) };
-                for (i, name) in s.constraint_names.iter().enumerate() {
-                    let pts: Vec<[f64; 2]> = s.curve.iter().filter_map(|c| c.per_constraint.get(i).copied().flatten().map(|v| [c.ws * k, v])).collect();
-                    let mut l = Line::new(format!("{name}{tag}"), PlotPoints::from(pts)).color(theme::series_color(i)).width(1.6_f32);
+        Plot::new("diagram")
+            .grid_spacing(36.0..=360.0)
+            .legend(Legend::default().position(egui_plot::Corner::LeftBottom))
+            .x_axis_label(format!("W/S ({unit})"))
+            .y_axis_label(s0.axis_label.clone())
+            .include_y(0.0)
+            .show(ui, |pu| {
+                for (mi, (m, s)) in results.iter().enumerate() {
+                    let tag = if mi == 0 {
+                        String::new()
+                    } else {
+                        format!(" [{}]", m.label())
+                    };
+                    for (i, name) in s.constraint_names.iter().enumerate() {
+                        let pts: Vec<[f64; 2]> = s
+                            .curve
+                            .iter()
+                            .filter_map(|c| {
+                                c.per_constraint
+                                    .get(i)
+                                    .copied()
+                                    .flatten()
+                                    .map(|v| [c.ws * k, v])
+                            })
+                            .collect();
+                        let mut l = Line::new(format!("{name}{tag}"), PlotPoints::from(pts))
+                            .color(theme::series_color(i))
+                            .width(1.6_f32);
+                        if mi > 0 {
+                            l = l.style(LineStyle::dashed_dense());
+                        }
+                        pu.line(l);
+                    }
+                    let env: Vec<[f64; 2]> = s
+                        .curve
+                        .iter()
+                        .filter_map(|c| c.required.map(|v| [c.ws * k, v]))
+                        .collect();
+                    let mut l = Line::new(format!("feasible above{tag}"), PlotPoints::from(env))
+                        .width(if mi == 0 { 3.0_f32 } else { 2.0_f32 })
+                        .color(if mi == 0 { p.good } else { p.dim });
                     if mi > 0 {
-                        l = l.style(LineStyle::dashed_dense());
+                        l = l.style(LineStyle::dashed_loose());
                     }
                     pu.line(l);
-                }
-                let env: Vec<[f64; 2]> = s.curve.iter().filter_map(|c| c.required.map(|v| [c.ws * k, v])).collect();
-                let mut l = Line::new(format!("feasible above{tag}"), PlotPoints::from(env)).width(if mi == 0 { 3.0_f32 } else { 2.0_f32 }).color(if mi == 0 { p.good } else { p.dim });
-                if mi > 0 {
-                    l = l.style(LineStyle::dashed_loose());
-                }
-                pu.line(l);
-                let ws_hi = s.curve.last().map_or(f64::MAX, |c| c.ws);
-                if mi == 0 {
-                    for (name, lim) in s.wing_loading_limits.iter().filter(|(_, l)| *l <= ws_hi * 1.0001) {
-                        pu.vline(VLine::new(name.clone(), lim * k).color(p.dim).style(LineStyle::dashed_dense()));
+                    let ws_hi = s.curve.last().map_or(f64::MAX, |c| c.ws);
+                    if mi == 0 {
+                        for (name, lim) in s
+                            .wing_loading_limits
+                            .iter()
+                            .filter(|(_, l)| *l <= ws_hi * 1.0001)
+                        {
+                            pu.vline(
+                                VLine::new(name.clone(), lim * k)
+                                    .color(p.dim)
+                                    .style(LineStyle::dashed_dense()),
+                            );
+                        }
+                    }
+                    if let Some(d) = &s.design {
+                        pu.points(
+                            Points::new(format!("design point{tag}"), vec![[d.ws * k, d.loading]])
+                                .radius(if mi == 0 { 7.0_f32 } else { 5.0_f32 })
+                                .color(if mi == 0 { p.warn } else { Color32::LIGHT_GRAY }),
+                        );
                     }
                 }
-                if let Some(d) = &s.design {
-                    pu.points(
-                        Points::new(format!("design point{tag}"), vec![[d.ws * k, d.loading]])
-                            .radius(if mi == 0 { 7.0_f32 } else { 5.0_f32 })
-                            .color(if mi == 0 { p.warn } else { Color32::LIGHT_GRAY }),
-                    );
-                }
-            }
-        });
+            });
     });
 }
 
 pub fn buildup(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem) {
-    let Some((_, s)) = results.first() else { return };
+    let Some((_, s)) = results.first() else {
+        return;
+    };
     let p = theme::pal(ui.ctx());
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         theme::caption(ui, "Where the takeoff mass goes at the design point, and how much slack every requirement has there.", "buildup.reading");
@@ -187,35 +221,50 @@ pub fn buildup(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem)
 }
 
 /// Grouped component weight table with horizontal share bars (lb, the books' unit).
-fn component_card(ui: &mut egui::Ui, b: &acd_core::component_weights::Buildup, empty_kg: f64, p: &theme::Pal) {
+fn component_card(
+    ui: &mut egui::Ui,
+    b: &acd_core::component_weights::Buildup,
+    empty_kg: f64,
+    p: &theme::Pal,
+) {
     let total = b.total_lb().max(1e-9);
     theme::card_frame(ui.ctx()).show(ui, |ui| {
         ui.set_width(ui.available_width());
         theme::card_title(ui, &format!("Component weight buildup ({})", b.method));
-        theme::caption(ui, "Class II component lines; reported only, not used in sizing.", "buildup.components");
-        egui::Grid::new("components").num_columns(4).spacing([16.0, 5.0]).show(ui, |ui| {
-            for g in b.grouped() {
-                ui.label(egui::RichText::new(g.label).strong());
-                ui.label(egui::RichText::new(format!("{:.1} lb", g.lb)).strong());
-                bar(ui, (g.lb / total) as f32, p.accent, p);
-                ui.label(egui::RichText::new(format!("{:.1}%", g.pct)).strong());
-                ui.end_row();
-                for c in g.rows {
-                    ui.label(format!("   {}", c.name)).on_hover_text(&c.source);
-                    ui.label(format!("{:.1} lb", c.lb));
-                    bar(ui, (c.lb / total).clamp(0.0, 1.0) as f32, p.dim, p);
-                    ui.label(format!("{:.1}%", 100.0 * c.lb / total));
+        theme::caption(
+            ui,
+            "Class II component lines; reported only, not used in sizing.",
+            "buildup.components",
+        );
+        egui::Grid::new("components")
+            .num_columns(4)
+            .spacing([16.0, 5.0])
+            .show(ui, |ui| {
+                for g in b.grouped() {
+                    ui.label(egui::RichText::new(g.label).strong());
+                    ui.label(egui::RichText::new(format!("{:.1} lb", g.lb)).strong());
+                    bar(ui, (g.lb / total) as f32, p.accent, p);
+                    ui.label(egui::RichText::new(format!("{:.1}%", g.pct)).strong());
                     ui.end_row();
+                    for c in g.rows {
+                        ui.label(format!("   {}", c.name)).on_hover_text(&c.source);
+                        ui.label(format!("{:.1} lb", c.lb));
+                        bar(ui, (c.lb / total).clamp(0.0, 1.0) as f32, p.dim, p);
+                        ui.label(format!("{:.1}%", 100.0 * c.lb / total));
+                        ui.end_row();
+                    }
                 }
-            }
-            ui.label(egui::RichText::new("Total").strong());
-            ui.label(egui::RichText::new(format!("{total:.1} lb")).strong());
-            ui.end_row();
-        });
+                ui.label(egui::RichText::new("Total").strong());
+                ui.label(egui::RichText::new(format!("{total:.1} lb")).strong());
+                ui.end_row();
+            });
         let e = empty_kg / 0.453_592_37;
         if e > 0.0 {
             ui.add_space(4.0);
-            ui.label(format!("Sized empty weight {e:.1} lb: the buildup is {:+.1}% of it.", 100.0 * (total / e - 1.0)));
+            ui.label(format!(
+                "Sized empty weight {e:.1} lb: the buildup is {:+.1}% of it.",
+                100.0 * (total / e - 1.0)
+            ));
         }
     });
 }
@@ -223,5 +272,9 @@ fn component_card(ui: &mut egui::Ui, b: &acd_core::component_weights::Buildup, e
 fn bar(ui: &mut egui::Ui, f: f32, c: egui::Color32, p: &theme::Pal) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(220.0, 12.0), egui::Sense::hover());
     ui.painter().rect_filled(r, 3.0, p.dim.gamma_multiply(0.2));
-    ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(r.width() * f.clamp(0.0, 1.0), r.height())), 3.0, c);
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(r.min, egui::vec2(r.width() * f.clamp(0.0, 1.0), r.height())),
+        3.0,
+        c,
+    );
 }

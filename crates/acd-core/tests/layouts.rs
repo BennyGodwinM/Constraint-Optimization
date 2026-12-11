@@ -13,7 +13,9 @@ fn examples() -> Vec<PathBuf> {
 }
 
 fn load(name: &str) -> Project {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(name);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .join(name);
     Project::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
@@ -27,12 +29,26 @@ fn every_example_solves_feasibly() {
         let text = std::fs::read_to_string(&path).unwrap();
         let p = Project::from_toml(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let s = solve(&p);
-        let d = s.design.unwrap_or_else(|| panic!("{} has no design", path.display()));
+        let d = s
+            .design
+            .unwrap_or_else(|| panic!("{} has no design", path.display()));
         let x = &d.sized;
-        assert!((x.payload + x.fuel + x.empty - x.w0).abs() < 1e-6 * x.w0, "{}", path.display());
+        assert!(
+            (x.payload + x.fuel + x.empty - x.w0).abs() < 1e-6 * x.w0,
+            "{}",
+            path.display()
+        );
         // Design is on the boundary of the constraints, hover floor included.
-        let worst = d.per_constraint.iter().filter_map(|(_, v)| *v).fold(0.0_f64, f64::max);
-        assert!((worst - d.loading).abs() < 1e-9 * worst.max(1.0), "{}", path.display());
+        let worst = d
+            .per_constraint
+            .iter()
+            .filter_map(|(_, v)| *v)
+            .fold(0.0_f64, f64::max);
+        assert!(
+            (worst - d.loading).abs() < 1e-9 * worst.max(1.0),
+            "{}",
+            path.display()
+        );
     }
 }
 
@@ -55,13 +71,16 @@ fn layout_swap_moves_design_in_expected_direction() {
     let base = load("fighter.toml");
     let w_conv = w0(&base);
     let mut fw = base.clone();
-    fw.layout = acd_core::layout::Layout::new(acd_core::layout::LayoutKind::FlyingWing, Default::default());
+    fw.layout =
+        acd_core::layout::Layout::new(acd_core::layout::LayoutKind::FlyingWing, Default::default());
     assert!(w0(&fw) < w_conv, "flying wing should be lighter");
     let mut tb = base.clone();
-    tb.layout = acd_core::layout::Layout::new(acd_core::layout::LayoutKind::TwinBoom, Default::default());
+    tb.layout =
+        acd_core::layout::Layout::new(acd_core::layout::LayoutKind::TwinBoom, Default::default());
     assert!(w0(&tb) > w_conv, "twin boom should be heavier");
     let mut cn = base.clone();
-    cn.layout = acd_core::layout::Layout::new(acd_core::layout::LayoutKind::Canard, Default::default());
+    cn.layout =
+        acd_core::layout::Layout::new(acd_core::layout::LayoutKind::Canard, Default::default());
     assert!(w0(&cn) > w_conv, "canard placeholders cost weight");
 }
 
@@ -107,12 +126,27 @@ fn statistical_models_converge_and_respond_to_class() {
     if let acd_core::weights::WeightModel::Raymer { composite, .. } = &mut h.weight_model {
         *composite = true;
     }
-    assert!(w0(&h) < w0(&{ let mut x = h.clone(); if let acd_core::weights::WeightModel::Raymer { composite, .. } = &mut x.weight_model { *composite = false; } x }));
+    assert!(
+        w0(&h)
+            < w0(&{
+                let mut x = h.clone();
+                if let acd_core::weights::WeightModel::Raymer { composite, .. } =
+                    &mut x.weight_model
+                {
+                    *composite = false;
+                }
+                x
+            })
+    );
 }
 
 #[test]
 fn project_roundtrips_through_toml() {
-    for name in ["layout_stol.toml", "weights_roskam.toml", "layout_canard.toml"] {
+    for name in [
+        "layout_stol.toml",
+        "weights_roskam.toml",
+        "layout_canard.toml",
+    ] {
         let p = load(name);
         let text = toml::to_string(&p).unwrap_or_else(|e| panic!("{name}: {e}"));
         let q = Project::from_toml(&text).unwrap_or_else(|e| panic!("{name}: {e}\n{text}"));
@@ -130,7 +164,10 @@ fn disabled_constraints_are_ignored_by_resolve_and_solve() {
     let driver = solve(&p).design.unwrap().active.first().cloned().unwrap();
     let c = q.constraints.iter_mut().find(|c| c.name == driver).unwrap();
     c.enabled = false;
-    assert_eq!(q.resolve().constraints.len(), p.resolve().constraints.len() - 1);
+    assert_eq!(
+        q.resolve().constraints.len(),
+        p.resolve().constraints.len() - 1
+    );
     assert!(solve(&q).design.unwrap().loading < base);
     // `enabled = true` is not serialised.
     assert!(!toml::to_string(&p).unwrap().contains("enabled"));
@@ -151,12 +188,22 @@ fn component_weights_example_gives_positive_buildup() {
     assert!(b.total_lb() > 500.0, "{}", b.total_lb());
     // Same order of magnitude as the sized empty weight.
     let empty_lb = d.sized.empty / 0.45359237;
-    assert!(b.total_lb() > 0.3 * empty_lb && b.total_lb() < 3.0 * empty_lb, "{} vs {}", b.total_lb(), empty_lb);
+    assert!(
+        b.total_lb() > 0.3 * empty_lb && b.total_lb() < 3.0 * empty_lb,
+        "{} vs {}",
+        b.total_lb(),
+        empty_lb
+    );
 }
 
 #[test]
 fn component_weights_rejects_unknown_input_naming_method() {
-    let text = std::fs::read_to_string(format!("{}/../../examples/component_weights_gaa.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
+    let text = std::fs::read_to_string(format!(
+        "{}/../../examples/component_weights_gaa.toml",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+    .replace("\r\n", "\n");
     let bad = text.replace("n_p = 4.0", "n_p = 4.0\nbogus = 1.0");
     let e = Project::from_toml(&bad).unwrap_err().to_string();
     assert!(e.contains("raymer_ga") && e.contains("bogus"), "{e}");
@@ -170,7 +217,12 @@ fn component_weights_absent_is_none_and_from_sizing_overrides() {
     assert!(solve(&p).component_weights.is_none());
     let p = load("component_weights_gaa.toml");
     let d = solve(&p).design.unwrap();
-    let cw = p.component_weights.as_ref().unwrap().with_sizing(d.sized.w0, d.wing_area, d.installed, true);
+    let cw = p.component_weights.as_ref().unwrap().with_sizing(
+        d.sized.w0,
+        d.wing_area,
+        d.installed,
+        true,
+    );
     let w = cw.inputs["w_dg"].as_float().unwrap();
     assert!((w - d.sized.w0 / 0.45359237).abs() < 1e-6);
 }

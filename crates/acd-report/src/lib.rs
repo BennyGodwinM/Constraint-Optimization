@@ -44,7 +44,13 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Format; 5] = [Format::Pdf, Format::Xlsx, Format::Html, Format::Json, Format::Csv];
+    pub const ALL: [Format; 5] = [
+        Format::Pdf,
+        Format::Xlsx,
+        Format::Html,
+        Format::Json,
+        Format::Csv,
+    ];
 
     pub fn parse(s: &str) -> Result<Format, ReportError> {
         match s.trim().to_ascii_lowercase().as_str() {
@@ -113,7 +119,18 @@ pub fn component_weights_csv(r: &ReportInput) -> Option<String> {
     let q = |t: &str| format!("\"{}\"", t.replace('"', "\"\""));
     for g in b.grouped() {
         for c in g.rows {
-            s += &format!("{},{},{:.3},{:.2},{}\n", g.label, q(&c.name), c.lb, if total > 0.0 { 100.0 * c.lb / total } else { 0.0 }, q(&c.source));
+            s += &format!(
+                "{},{},{:.3},{:.2},{}\n",
+                g.label,
+                q(&c.name),
+                c.lb,
+                if total > 0.0 {
+                    100.0 * c.lb / total
+                } else {
+                    0.0
+                },
+                q(&c.source)
+            );
         }
     }
     s += &format!("Total,,{total:.3},100.00,\n");
@@ -121,7 +138,11 @@ pub fn component_weights_csv(r: &ReportInput) -> Option<String> {
 }
 
 /// Write the requested formats into `dir` (created if needed); returns the files written.
-pub fn write_all(r: &ReportInput, formats: &[Format], dir: &Path) -> Result<Vec<PathBuf>, ReportError> {
+pub fn write_all(
+    r: &ReportInput,
+    formats: &[Format],
+    dir: &Path,
+) -> Result<Vec<PathBuf>, ReportError> {
     std::fs::create_dir_all(dir)?;
     let mut written = Vec::new();
     let mut put = |name: &str, bytes: &[u8]| -> Result<(), ReportError> {

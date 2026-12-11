@@ -140,7 +140,8 @@ pub fn wing_n(i: &Inputs) -> f64 {
 
 /// Eq. 8.3 fuselage structure (N): `C_shell d^2 (l + l_ref) + Omega_fl sqrt(n_ult) d l`.
 pub fn fuselage_n(i: &Inputs) -> f64 {
-    i.c_shell * i.d_fus.powi(2) * (i.l_fus + L_REF_FUS) + i.omega_fl * i.n_ult.sqrt() * i.d_fus * i.l_fus
+    i.c_shell * i.d_fus.powi(2) * (i.l_fus + L_REF_FUS)
+        + i.omega_fl * i.n_ult.sqrt() * i.d_fus * i.l_fus
 }
 
 /// Eq. 8.4 combined empennage weight (N); `s_w` in m2, lengths in m.
@@ -178,19 +179,44 @@ pub fn estimate(i: &Inputs) -> Buildup {
     let wing = wing_n(i);
     let fus = fuselage_n(i);
     b.push("Wing", Group::Structure, n_to_lb(wing), "Torenbeek Eq. 8.1");
-    b.push("Fuselage", Group::Structure, n_to_lb(fus), "Torenbeek Eq. 8.3");
+    b.push(
+        "Fuselage",
+        Group::Structure,
+        n_to_lb(fus),
+        "Torenbeek Eq. 8.3",
+    );
     match i.tail {
         Tail::Area { l_h, l_v } => {
             let w = empennage_area_n(i.s_w, i.l_fus, i.d_fus, l_h, l_v);
-            b.push("Empennage", Group::Structure, n_to_lb(w), "Torenbeek Eq. 8.4 (horizontal plus vertical tail)");
+            b.push(
+                "Empennage",
+                Group::Structure,
+                n_to_lb(w),
+                "Torenbeek Eq. 8.4 (horizontal plus vertical tail)",
+            );
         }
         Tail::Fractions { r_h, r_v } => {
-            b.push("Horizontal tail", Group::Structure, n_to_lb(r_h * wing), "Torenbeek Eq. 8.5 (r_h W_w)");
-            b.push("Vertical tail", Group::Structure, n_to_lb(r_v * fus), "Torenbeek Eq. 8.5 (r_v W_fus)");
+            b.push(
+                "Horizontal tail",
+                Group::Structure,
+                n_to_lb(r_h * wing),
+                "Torenbeek Eq. 8.5 (r_h W_w)",
+            );
+            b.push(
+                "Vertical tail",
+                Group::Structure,
+                n_to_lb(r_v * fus),
+                "Torenbeek Eq. 8.5 (r_v W_fus)",
+            );
         }
     }
     match i.w_ml {
-        Some(w_ml) => b.push("Landing gear", Group::Structure, n_to_lb(landing_gear_n(i.w_mto, w_ml)), "Torenbeek Eq. 8.6"),
+        Some(w_ml) => b.push(
+            "Landing gear",
+            Group::Structure,
+            n_to_lb(landing_gear_n(i.w_mto, w_ml)),
+            "Torenbeek Eq. 8.6",
+        ),
         None => b.push(
             "Landing gear",
             Group::Structure,
@@ -204,7 +230,12 @@ pub fn estimate(i: &Inputs) -> Buildup {
         n_to_lb(power_plant_n(i.t_to, i.n_eng, i.w_pp_fix)),
         "Torenbeek Eq. 8.8 (items 2 and 15)",
     );
-    b.push("Airframe systems", Group::Systems, n_to_lb(systems_n(i.l_fus, i.d_fus)), "Torenbeek Eq. 8.9");
+    b.push(
+        "Airframe systems",
+        Group::Systems,
+        n_to_lb(systems_n(i.l_fus, i.d_fus)),
+        "Torenbeek Eq. 8.9",
+    );
     b.push(
         "Furnishings and equipment",
         Group::Equipment,
@@ -306,7 +337,10 @@ mod tests {
             d_fus: 5.0,
             c_shell: 60.0,
             omega_fl: 160.0,
-            tail: Tail::Fractions { r_h: 0.10, r_v: 0.07 },
+            tail: Tail::Fractions {
+                r_h: 0.10,
+                r_v: 0.07,
+            },
             t_to: 275e3,
             n_eng: 2.0,
             w_pp_fix: 8000.0,
@@ -347,7 +381,10 @@ mod tests {
         let w = fuselage_n(&baseline());
         let want = 69_750.0 + 160.0 * 3.75f64.sqrt() * 225.0;
         assert!((w - want).abs() < 1e-6);
-        assert!((w / 1000.0 - 142.0).abs() / 142.0 < 0.03, "Table 8.1 gives 142 kN");
+        assert!(
+            (w / 1000.0 - 142.0).abs() / 142.0 < 0.03,
+            "Table 8.1 gives 142 kN"
+        );
     }
 
     #[test]
@@ -365,7 +402,9 @@ mod tests {
         let eta = 0.36 * 1.25f64.sqrt();
         let ar = 44.0 * 44.0 / 195.0;
         let c = 28f64.to_radians().cos();
-        let want = 0.0013 * 3.75 * (0.8e6f64 * 1.1e6).sqrt() * (eta * 44.0 / 100.0) * ar / (0.11 * c * c) + 210.0 * 195.0;
+        let want = 0.0013 * 3.75 * (0.8e6f64 * 1.1e6).sqrt() * (eta * 44.0 / 100.0) * ar
+            / (0.11 * c * c)
+            + 210.0 * 195.0;
         assert!((wing_n(&i) - want).abs() < 1e-6 * want);
         // Same order as the 121 kN of Table 8.1.
         assert!(want > 90_000.0 && want < 160_000.0, "wing {want}");
@@ -389,7 +428,9 @@ mod tests {
     fn buildup_is_in_pounds_and_complete() {
         let i = baseline();
         let b = estimate(&i);
-        let n = wing_n(&i) + fuselage_n(&i) * 1.07 + wing_n(&i) * 0.10
+        let n = wing_n(&i)
+            + fuselage_n(&i) * 1.07
+            + wing_n(&i) * 0.10
             + landing_gear_fraction_n(i.w_mto, i.l_fus)
             + power_plant_n(i.t_to, i.n_eng, i.w_pp_fix)
             + systems_n(i.l_fus, i.d_fus)
@@ -399,7 +440,10 @@ mod tests {
         // Operating empty weight of the order of the 600 kN in Table 8.1.
         assert!(n > 500_000.0 && n < 700_000.0, "OEW {n}");
         let mut i2 = i;
-        i2.tail = Tail::Area { l_h: 25.0, l_v: 20.0 };
+        i2.tail = Tail::Area {
+            l_h: 25.0,
+            l_v: 20.0,
+        };
         i2.w_ml = Some(0.9e6);
         let b2 = estimate(&i2);
         assert!(b2.get("Empennage").is_some() && b2.get("Landing gear").is_some());

@@ -79,7 +79,7 @@ pub fn landing_wing_loading(
     };
     let vs_kt = (dist_m * FT / k).sqrt();
     let vs = vs_kt * MS_PER_KT;
-    (dist_m > 0.0).then(|| 0.5 * density * vs * vs * cl_max_landing)
+    (dist_m > 0.0).then_some(0.5 * density * vs * vs * cl_max_landing)
 }
 
 pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Option<Limit> {

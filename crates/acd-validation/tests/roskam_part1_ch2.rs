@@ -50,7 +50,9 @@ fn loiter(hours: f64, sfc: f64, ld: f64) -> f64 {
     let cd0: f64 = 0.02;
     let k1 = (0.5f64 / ld).powi(2) / cd0;
     let a = aero(cd0, k1, 2.0);
-    let s = seg(json!({"type":"loiter","name":"l","endurance":format!("{hours} h"),"sfc":format!("{sfc} 1/h")}));
+    let s = seg(
+        json!({"type":"loiter","name":"l","endurance":format!("{hours} h"),"sfc":format!("{sfc} 1/h")}),
+    );
     fuel_fraction(&[s], &a, 4000.0, 1.0).end_fraction
 }
 
@@ -58,13 +60,29 @@ fn loiter(hours: f64, sfc: f64, ld: f64) -> f64 {
 /// payload plus crew (lb) and a Roskam empty-weight class.
 fn w_to_lb(class: RoskamClass, fuel_frac: f64, payload_plus_crew_lb: f64) -> f64 {
     let m: Masses = serde_json::from_value(json!({"payload": payload_plus_crew_lb * LB})).unwrap();
-    let model = WeightModel::Roskam { class, adjust: Default::default() };
+    let model = WeightModel::Roskam {
+        class,
+        adjust: Default::default(),
+    };
     let (a, _) = polar_for(10.0, 0.0, 100.0);
-    size_core(&m, &model, &ResolvedLayout::default(), fuel_frac + 0.005, &a, 3000.0, 0.5).expect("closes").w0 / LB
+    size_core(
+        &m,
+        &model,
+        &ResolvedLayout::default(),
+        fuel_frac + 0.005,
+        &a,
+        3000.0,
+        0.5,
+    )
+    .expect("closes")
+    .w0 / LB
 }
 
 fn we_allowable_lb(class: RoskamClass, w_to_lb: f64) -> f64 {
-    let model = WeightModel::Roskam { class, adjust: Default::default() };
+    let model = WeightModel::Roskam {
+        class,
+        adjust: Default::default(),
+    };
     model.empty_fraction(w_to_lb * LB).unwrap() * w_to_lb
 }
 
@@ -76,7 +94,14 @@ fn example_1_cruise_fraction_eq_2_9() {
     // The engine's Breguet uses an equivalent thrust sfc c = c_p V / (375 eta) with V in sm/h.
     let v_smh = 250.0 * 1852.0 / 1609.344;
     let c_eq = 0.5 * v_smh / (375.0 * 0.82);
-    let f = cruise(1000.0 * 1609.344 / 1852.0, 10_000.0, None, Some(250.0), c_eq, 11.0);
+    let f = cruise(
+        1000.0 * 1609.344 / 1852.0,
+        10_000.0,
+        None,
+        Some(250.0),
+        c_eq,
+        11.0,
+    );
     assert_rel("W5/W4 (book 0.863)", f, 0.863, 2e-3);
 }
 
@@ -92,16 +117,31 @@ fn example_1_takeoff_weight_7900_lb() {
     let we = we_allowable_lb(RoskamClass::TwinEnginePropeller, 7900.0);
     assert_rel("W_E allowable at 7900 lb (book 4900)", we, 4900.0, 5e-3);
     // First pass at the guess W_TO = 7000 lb: the book reads 4300 lb off Fig. 2.5.
-    assert_rel("W_E allowable at 7000 lb", we_allowable_lb(RoskamClass::TwinEnginePropeller, 7000.0), 4300.0, 2.5e-2); // the book reads Fig. 2.5; Eq. 2.16 gives 4365
+    assert_rel(
+        "W_E allowable at 7000 lb",
+        we_allowable_lb(RoskamClass::TwinEnginePropeller, 7000.0),
+        4300.0,
+        2.5e-2,
+    ); // the book reads Fig. 2.5; Eq. 2.16 gives 4365
 }
 
 // ---- Example 2: jet transport (pp. 54-59) -----------------------------------------------
 
 #[test]
 fn example_2_segment_fractions() {
-    assert_rel("cruise 1436 nm (0.909)", cruise(1436.0, 35_000.0, Some(0.82), None, 0.5, 16.0), 0.909, 2e-3);
+    assert_rel(
+        "cruise 1436 nm (0.909)",
+        cruise(1436.0, 35_000.0, Some(0.82), None, 0.5, 16.0),
+        0.909,
+        2e-3,
+    );
     assert_rel("loiter 1 h (0.967)", loiter(1.0, 0.6, 18.0), 0.967, 2e-3);
-    assert_rel("alternate 100 nm (0.965)", cruise(100.0, 10_000.0, None, Some(250.0), 0.9, 10.0), 0.965, 2e-3);
+    assert_rel(
+        "alternate 100 nm (0.965)",
+        cruise(100.0, 10_000.0, None, Some(250.0), 0.9, 10.0),
+        0.965,
+        2e-3,
+    );
 }
 
 #[test]
@@ -111,27 +151,76 @@ fn example_2_takeoff_weight_127000_lb() {
     // Payload 30 750 lb plus crew 1025 lb; empty weight W_E = W_OE - 0.005 W_TO - W_crew.
     let w = w_to_lb(RoskamClass::TransportJet, 1.0 - 0.796, 30_750.0 + 1025.0);
     assert_rel("W_TO (book 127 000 lb)", w, 127_000.0, 1.5e-2);
-    assert_rel("W_E allowable at 127 000 (book 68 450 less crew/tfo)", we_allowable_lb(RoskamClass::TransportJet, 127_000.0), 68_450.0, 2e-2);
+    assert_rel(
+        "W_E allowable at 127 000 (book 68 450 less crew/tfo)",
+        we_allowable_lb(RoskamClass::TransportJet, 127_000.0),
+        68_450.0,
+        2e-2,
+    );
     // First pass at W_TO = 130 000 lb: Eq. 2.16 gives about 70 000 lb (p. 59).
-    assert_rel("W_E allowable at 130 000", we_allowable_lb(RoskamClass::TransportJet, 130_000.0), 70_000.0, 1.5e-2);
+    assert_rel(
+        "W_E allowable at 130 000",
+        we_allowable_lb(RoskamClass::TransportJet, 130_000.0),
+        70_000.0,
+        1.5e-2,
+    );
 }
 
 // ---- Example 3: ground-attack fighter (pp. 60-66) ---------------------------------------
 
 #[test]
 fn example_3_segment_fractions() {
-    assert_rel("cruise out 253 nm (0.954)", cruise(253.0, 40_000.0, Some(0.80), None, 0.6, 7.0), 0.954, 2e-3);
+    assert_rel(
+        "cruise out 253 nm (0.954)",
+        cruise(253.0, 40_000.0, Some(0.80), None, 0.6, 7.0),
+        0.954,
+        2e-3,
+    );
     assert_rel("loiter 30 min (0.967)", loiter(0.5, 0.6, 9.0), 0.967, 2e-3);
-    assert_rel("dash out 100 nm (0.951)", cruise(100.0, 0.0, None, Some(400.0), 0.9, 4.5), 0.951, 3e-3);
-    assert_rel("strafe 5 min (0.983)", loiter(5.0 / 60.0, 0.9, 4.5), 0.983, 2e-3);
-    assert_rel("dash in 100 nm (0.964)", cruise(100.0, 0.0, None, Some(450.0), 0.9, 5.5), 0.964, 3e-3);
-    assert_rel("cruise in 253 nm (0.959)", cruise(253.0, 40_000.0, Some(0.85), None, 0.6, 7.5), 0.959, 3e-3);
+    assert_rel(
+        "dash out 100 nm (0.951)",
+        cruise(100.0, 0.0, None, Some(400.0), 0.9, 4.5),
+        0.951,
+        3e-3,
+    );
+    assert_rel(
+        "strafe 5 min (0.983)",
+        loiter(5.0 / 60.0, 0.9, 4.5),
+        0.983,
+        2e-3,
+    );
+    assert_rel(
+        "dash in 100 nm (0.964)",
+        cruise(100.0, 0.0, None, Some(450.0), 0.9, 5.5),
+        0.964,
+        3e-3,
+    );
+    assert_rel(
+        "cruise in 253 nm (0.959)",
+        cruise(253.0, 40_000.0, Some(0.85), None, 0.6, 7.5),
+        0.959,
+        3e-3,
+    );
 }
 
 #[test]
 fn example_3_mission_fraction_and_allowable_empty_weight() {
     // p. 66: the product of the corrected ratios is 0.713.
-    let mff = 0.995 * 0.99 * 0.959 * 0.969 * 0.966 * 0.986 * 1.0 * 0.951 * 0.99 * 0.967 * 0.954 * 0.971 * 0.99 * 0.99 * 0.99;
+    let mff = 0.995
+        * 0.99
+        * 0.959
+        * 0.969
+        * 0.966
+        * 0.986
+        * 1.0
+        * 0.951
+        * 0.99
+        * 0.967
+        * 0.954
+        * 0.971
+        * 0.99
+        * 0.99
+        * 0.99;
     assert_rel("Mff", mff, 0.713, 2e-3);
     assert_rel("W_F at 60 000 lb", (1.0 - mff) * 60_000.0, 17_220.0, 1e-2);
     // After iteration: W_TO = 64 500 lb with external stores, W_E = 33 500 lb (p. 67).

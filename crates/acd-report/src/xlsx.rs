@@ -4,7 +4,8 @@
 use crate::view::*;
 use crate::ReportError;
 use rust_xlsxwriter::{
-    Chart, ChartMarker, ChartMarkerType, ChartType, DocProperties, ExcelDateTime, Format, FormatAlign, FormatBorder, Formula, Workbook, Worksheet,
+    Chart, ChartMarker, ChartMarkerType, ChartType, DocProperties, ExcelDateTime, Format,
+    FormatAlign, FormatBorder, Formula, Workbook, Worksheet,
 };
 
 struct Fmts {
@@ -20,7 +21,12 @@ struct Fmts {
 
 fn fmts() -> Fmts {
     Fmts {
-        head: Format::new().set_bold().set_font_color(0xFFFFFF).set_background_color(0x1F3A5F).set_border(FormatBorder::Thin).set_align(FormatAlign::Center),
+        head: Format::new()
+            .set_bold()
+            .set_font_color(0xFFFFFF)
+            .set_background_color(0x1F3A5F)
+            .set_border(FormatBorder::Thin)
+            .set_align(FormatAlign::Center),
         title: Format::new().set_bold().set_font_size(14.0),
         int: Format::new().set_num_format("#,##0"),
         dec1: Format::new().set_num_format("#,##0.0"),
@@ -51,7 +57,12 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
     let s = r.solution;
     let f = fmts();
     let mut wb = Workbook::new();
-    wb.set_properties(&DocProperties::new().set_title(format!("{} - acd report", s.name)).set_author("acd").set_creation_datetime(&ExcelDateTime::from_ymd(2024, 1, 1)?));
+    wb.set_properties(
+        &DocProperties::new()
+            .set_title(format!("{} - acd report", s.name))
+            .set_author("acd")
+            .set_creation_datetime(&ExcelDateTime::from_ymd(2024, 1, 1)?),
+    );
     let (ws_scale, ws_unit) = r.ws(1.0);
     let mass_unit = r.mass(1.0).1;
 
@@ -60,7 +71,14 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         let sh = wb.add_worksheet();
         sh.set_name("Inputs")?;
         sh.write_with_format(0, 0, format!("{} - inputs", s.name), &f.title)?;
-        sh.write(1, 0, format!("Values are stored in SI (m, kg, s, N, N/m2, 1/s). Report units: {}.", r.units_name()))?;
+        sh.write(
+            1,
+            0,
+            format!(
+                "Values are stored in SI (m, kg, s, N, N/m2, 1/s). Report units: {}.",
+                r.units_name()
+            ),
+        )?;
         headers(sh, 3, &["Parameter".into(), "Value".into()], &f)?;
         for (i, (k, v)) in flatten_inputs(r.project).iter().enumerate() {
             let row = 4 + i as u32;
@@ -81,7 +99,11 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         let ncon = s.constraint_names.len();
         let mut heads = vec![format!("W/S ({ws_unit})")];
         heads.extend(s.constraint_names.iter().cloned());
-        heads.extend(["Required (envelope)".into(), "Driver".into(), format!("Objective ({mass_unit})")]);
+        heads.extend([
+            "Required (envelope)".into(),
+            "Driver".into(),
+            format!("Objective ({mass_unit})"),
+        ]);
         headers(sh, 0, &heads, &f)?;
         let n = s.curve.len() as u32;
         for (i, c) in s.curve.iter().enumerate() {
@@ -113,26 +135,41 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         let mut chart = Chart::new(ChartType::ScatterStraight);
         let name = "Constraint curves";
         for k in 0..ncon {
-            chart.add_series().set_categories((name, 1, 0, n, 0)).set_values((name, 1, 1 + k as u16, n, 1 + k as u16)).set_name((name, 0, 1 + k as u16));
+            chart
+                .add_series()
+                .set_categories((name, 1, 0, n, 0))
+                .set_values((name, 1, 1 + k as u16, n, 1 + k as u16))
+                .set_name((name, 0, 1 + k as u16));
         }
         let ec = 1 + ncon as u16;
         let env = chart.add_series();
-        env.set_categories((name, 1, 0, n, 0)).set_values((name, 1, ec, n, ec)).set_name("Constraint envelope");
+        env.set_categories((name, 1, 0, n, 0))
+            .set_values((name, 1, ec, n, ec))
+            .set_name("Constraint envelope");
         if let Some(d) = &s.design {
             sh.write_with_format(0, dc, "Design W/S", &f.head)?;
             sh.write_with_format(0, dc + 1, "Design loading", &f.head)?;
             sh.write_with_format(1, dc, d.ws * ws_scale, &f.dec1)?;
             sh.write_with_format(1, dc + 1, d.loading, &f.dec3)?;
-            sh.set_column_width(dc, 14.0)?.set_column_width(dc + 1, 16.0)?;
+            sh.set_column_width(dc, 14.0)?
+                .set_column_width(dc + 1, 16.0)?;
             chart
                 .add_series()
                 .set_categories((name, 1, dc, 1, dc))
                 .set_values((name, 1, dc + 1, 1, dc + 1))
                 .set_name("Design point")
-                .set_marker(ChartMarker::new().set_type(ChartMarkerType::Circle).set_size(9));
+                .set_marker(
+                    ChartMarker::new()
+                        .set_type(ChartMarkerType::Circle)
+                        .set_size(9),
+                );
         }
-        chart.title().set_name(&format!("Constraint diagram - {}", s.name));
-        chart.x_axis().set_name(&format!("Wing loading W/S ({ws_unit})"));
+        chart
+            .title()
+            .set_name(&format!("Constraint diagram - {}", s.name));
+        chart
+            .x_axis()
+            .set_name(&format!("Wing loading W/S ({ws_unit})"));
         chart.y_axis().set_name(s.axis_label.as_str());
         chart.y_axis().set_min(0.0);
         chart.set_width(860).set_height(520);
@@ -149,7 +186,12 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
                 sh.write(2, 0, "No feasible design point found.")?;
             }
             Some(d) => {
-                headers(sh, 2, &["Quantity".into(), "Value".into(), "Unit".into()], &f)?;
+                headers(
+                    sh,
+                    2,
+                    &["Quantity".into(), "Value".into(), "Unit".into()],
+                    &f,
+                )?;
                 let mut row = 3;
                 for (l, v, u, dec) in design_rows(r, d) {
                     sh.write(row, 0, l)?;
@@ -160,7 +202,17 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
                 sh.write(row, 0, "Active constraints")?;
                 sh.write(row, 1, d.active.join(", "))?;
                 row += 2;
-                headers(sh, row, &["Constraint".into(), "Required".into(), "Margin".into(), "Active".into()], &f)?;
+                headers(
+                    sh,
+                    row,
+                    &[
+                        "Constraint".into(),
+                        "Required".into(),
+                        "Margin".into(),
+                        "Active".into(),
+                    ],
+                    &f,
+                )?;
                 let first = row + 1;
                 // Reference cell for the design loading (row index of the T/W line is 3 + 6 = 9).
                 let ref_cell = "$B$10";
@@ -170,7 +222,9 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
                     match m.required {
                         Some(v) => {
                             sh.write_with_format(rr, 1, v, &f.dec3)?;
-                            let formula = Formula::new(format!("=({ref_cell}-B{})/{ref_cell}", rr + 1)).set_result(format!("{}", m.margin.unwrap_or(0.0)));
+                            let formula =
+                                Formula::new(format!("=({ref_cell}-B{})/{ref_cell}", rr + 1))
+                                    .set_result(format!("{}", m.margin.unwrap_or(0.0)));
                             sh.write_formula_with_format(rr, 2, formula, &f.pct)?;
                         }
                         None => {
@@ -181,7 +235,10 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
                 }
             }
         }
-        sh.set_column_width(0, 40.0)?.set_column_width(1, 20.0)?.set_column_width(2, 12.0)?.set_column_width(3, 10.0)?;
+        sh.set_column_width(0, 40.0)?
+            .set_column_width(1, 20.0)?
+            .set_column_width(2, 12.0)?
+            .set_column_width(3, 10.0)?;
     }
 
     // ---- Weight buildup
@@ -189,25 +246,56 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         let sh = wb.add_worksheet();
         sh.set_name("Weight buildup")?;
         sh.write_with_format(0, 0, format!("{} - weight buildup", s.name), &f.title)?;
-        headers(sh, 2, &["Item".into(), format!("Mass ({mass_unit})"), "Fraction of W0".into()], &f)?;
+        headers(
+            sh,
+            2,
+            &[
+                "Item".into(),
+                format!("Mass ({mass_unit})"),
+                "Fraction of W0".into(),
+            ],
+            &f,
+        )?;
         let items = weight_items(d);
         let tot = r.mass(d.sized.w0).0;
         for (k, v) in items.iter().enumerate() {
             let row = 3 + k as u32;
             sh.write(row, 0, WEIGHT_NAMES[k])?;
             sh.write_with_format(row, 1, r.mass(*v).0, &f.int)?;
-            sh.write_formula_with_format(row, 2, Formula::new(format!("=B{}/$B$9", row + 1)).set_result(format!("{}", v / d.sized.w0)), &f.pct)?;
+            sh.write_formula_with_format(
+                row,
+                2,
+                Formula::new(format!("=B{}/$B$9", row + 1))
+                    .set_result(format!("{}", v / d.sized.w0)),
+                &f.pct,
+            )?;
         }
         sh.write(8, 0, "Takeoff total")?;
-        sh.write_formula_with_format(8, 1, Formula::new("=SUM(B4:B8)").set_result(format!("{tot}")), &f.int)?;
+        sh.write_formula_with_format(
+            8,
+            1,
+            Formula::new("=SUM(B4:B8)").set_result(format!("{tot}")),
+            &f.int,
+        )?;
         sh.write_formula_with_format(8, 2, Formula::new("=B9/$B$9").set_result("1"), &f.pct)?;
         sh.write(9, 0, "Empty weight (wing + engines + other)")?;
         sh.write_with_format(9, 1, r.mass(d.sized.empty).0, &f.int)?;
-        sh.write_formula_with_format(9, 2, Formula::new("=B10/$B$9").set_result(format!("{}", d.sized.empty / d.sized.w0)), &f.pct)?;
-        sh.set_column_width(0, 40.0)?.set_column_width(1, 16.0)?.set_column_width(2, 16.0)?;
+        sh.write_formula_with_format(
+            9,
+            2,
+            Formula::new("=B10/$B$9").set_result(format!("{}", d.sized.empty / d.sized.w0)),
+            &f.pct,
+        )?;
+        sh.set_column_width(0, 40.0)?
+            .set_column_width(1, 16.0)?
+            .set_column_width(2, 16.0)?;
         let mut chart = Chart::new(ChartType::BarStacked);
         for k in 0..5u32 {
-            chart.add_series().set_categories(("Weight buildup", 2, 1, 2, 1)).set_values(("Weight buildup", 3 + k, 1, 3 + k, 1)).set_name(("Weight buildup", 3 + k, 0));
+            chart
+                .add_series()
+                .set_categories(("Weight buildup", 2, 1, 2, 1))
+                .set_values(("Weight buildup", 3 + k, 1, 3 + k, 1))
+                .set_name(("Weight buildup", 3 + k, 0));
         }
         chart.title().set_name("Takeoff weight buildup");
         chart.x_axis().set_name(&format!("Mass ({mass_unit})"));
@@ -219,8 +307,23 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
     if let Some(b) = &s.component_weights {
         let sh = wb.add_worksheet();
         sh.set_name("Component weights")?;
-        sh.write_with_format(0, 0, format!("{} - component weight buildup ({})", s.name, b.method), &f.title)?;
-        headers(sh, 2, &["Component".into(), "Weight (lb)".into(), "Fraction of total".into(), "Source".into()], &f)?;
+        sh.write_with_format(
+            0,
+            0,
+            format!("{} - component weight buildup ({})", s.name, b.method),
+            &f.title,
+        )?;
+        headers(
+            sh,
+            2,
+            &[
+                "Component".into(),
+                "Weight (lb)".into(),
+                "Fraction of total".into(),
+                "Source".into(),
+            ],
+            &f,
+        )?;
         let total = b.total_lb();
         let n = b.components.len() as u32;
         let total_row = 3 + n;
@@ -229,20 +332,40 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
             for c in g.rows {
                 sh.write(row, 0, format!("{}: {}", g.label, c.name))?;
                 sh.write_with_format(row, 1, c.lb, &f.dec1)?;
-                sh.write_formula_with_format(row, 2, Formula::new(format!("=B{}/$B${}", row + 1, total_row + 1)).set_result(format!("{}", c.lb / total)), &f.pct)?;
+                sh.write_formula_with_format(
+                    row,
+                    2,
+                    Formula::new(format!("=B{}/$B${}", row + 1, total_row + 1))
+                        .set_result(format!("{}", c.lb / total)),
+                    &f.pct,
+                )?;
                 sh.write(row, 3, c.source.as_str())?;
                 row += 1;
             }
         }
         sh.write_with_format(total_row, 0, "Total", &f.bold)?;
-        sh.write_formula_with_format(total_row, 1, Formula::new(format!("=SUM(B4:B{})", total_row)).set_result(format!("{total}")), &f.dec1)?;
+        sh.write_formula_with_format(
+            total_row,
+            1,
+            Formula::new(format!("=SUM(B4:B{})", total_row)).set_result(format!("{total}")),
+            &f.dec1,
+        )?;
         if let Some(d) = &s.design {
             let e = d.sized.empty / 0.453_592_37;
             sh.write(total_row + 1, 0, "Sized empty weight (lb)")?;
             sh.write_with_format(total_row + 1, 1, e, &f.dec1)?;
-            sh.write_formula_with_format(total_row + 1, 2, Formula::new(format!("=B{}/B{}", total_row + 1, total_row + 2)).set_result(format!("{}", total / e)), &f.pct)?;
+            sh.write_formula_with_format(
+                total_row + 1,
+                2,
+                Formula::new(format!("=B{}/B{}", total_row + 1, total_row + 2))
+                    .set_result(format!("{}", total / e)),
+                &f.pct,
+            )?;
         }
-        sh.set_column_width(0, 44.0)?.set_column_width(1, 14.0)?.set_column_width(2, 16.0)?.set_column_width(3, 30.0)?;
+        sh.set_column_width(0, 44.0)?
+            .set_column_width(1, 14.0)?
+            .set_column_width(2, 16.0)?
+            .set_column_width(3, 30.0)?;
     }
 
     // ---- Mission
@@ -250,7 +373,18 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         let sh = wb.add_worksheet();
         sh.set_name("Mission")?;
         sh.write_with_format(0, 0, format!("{} - mission", s.name), &f.title)?;
-        headers(sh, 2, &["Segment".into(), "Wf/Wi".into(), "L/D".into(), "Cumulative Wi/W0".into(), format!("Weight at end ({mass_unit})")], &f)?;
+        headers(
+            sh,
+            2,
+            &[
+                "Segment".into(),
+                "Wf/Wi".into(),
+                "L/D".into(),
+                "Cumulative Wi/W0".into(),
+                format!("Weight at end ({mass_unit})"),
+            ],
+            &f,
+        )?;
         let mut beta = 1.0;
         for (i, sg) in d.sized.mission.segments.iter().enumerate() {
             let row = 3 + i as u32;
@@ -260,8 +394,17 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
             if let Some(ld) = sg.l_over_d {
                 sh.write_with_format(row, 2, ld, &f.dec1)?;
             }
-            let prev = if i == 0 { "1".to_string() } else { format!("D{}", row) };
-            sh.write_formula_with_format(row, 3, Formula::new(format!("={prev}*B{}", row + 1)).set_result(format!("{beta}")), &f.dec4)?;
+            let prev = if i == 0 {
+                "1".to_string()
+            } else {
+                format!("D{}", row)
+            };
+            sh.write_formula_with_format(
+                row,
+                3,
+                Formula::new(format!("={prev}*B{}", row + 1)).set_result(format!("{beta}")),
+                &f.dec4,
+            )?;
             sh.write_with_format(row, 4, r.mass(d.sized.w0 * beta).0, &f.int)?;
         }
         let row = 4 + d.sized.mission.segments.len() as u32;
@@ -278,7 +421,15 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         let sh = wb.add_worksheet();
         sh.set_name("Surface grid")?;
         let sf = &s.surface;
-        sh.write_with_format(0, 0, format!("{} ({mass_unit}) by {} (rows) and W/S in {ws_unit} (columns)", s.objective_label, s.axis_label), &f.bold)?;
+        sh.write_with_format(
+            0,
+            0,
+            format!(
+                "{} ({mass_unit}) by {} (rows) and W/S in {ws_unit} (columns)",
+                s.objective_label, s.axis_label
+            ),
+            &f.bold,
+        )?;
         for (j, w) in sf.ws.iter().enumerate() {
             sh.write_with_format(1, 1 + j as u16, w * ws_scale, &f.dec1)?;
         }
@@ -301,9 +452,21 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         let sh = wb.add_worksheet();
         sh.set_name("Pareto")?;
         sh.write_with_format(0, 0, "Pareto front (non-dominated designs)", &f.title)?;
-        let mut heads = vec!["#".to_string(), format!("W/S ({ws_unit})"), if r.propeller() { "P/W".into() } else { "T/W".into() }];
+        let mut heads = vec![
+            "#".to_string(),
+            format!("W/S ({ws_unit})"),
+            if r.propeller() {
+                "P/W".into()
+            } else {
+                "T/W".into()
+            },
+        ];
         for m in &pr.objectives {
-            heads.push(format!("{} ({})", m.label(), m.display(r.units, r.propeller(), 1.0).1));
+            heads.push(format!(
+                "{} ({})",
+                m.label(),
+                m.display(r.units, r.propeller(), 1.0).1
+            ));
         }
         heads.push("Weighted score".into());
         headers(sh, 2, &heads, &f)?;
@@ -313,7 +476,12 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
             sh.write_with_format(row, 1, p.candidate.ws * ws_scale, &f.dec1)?;
             sh.write_with_format(row, 2, p.candidate.loading, &f.dec3)?;
             for (k, (m, v)) in pr.objectives.iter().zip(&p.values).enumerate() {
-                sh.write_with_format(row, 3 + k as u16, m.display(r.units, r.propeller(), *v).0, &f.int)?;
+                sh.write_with_format(
+                    row,
+                    3 + k as u16,
+                    m.display(r.units, r.propeller(), *v).0,
+                    &f.int,
+                )?;
             }
             if let Some(sc) = p.score {
                 sh.write_with_format(row, 3 + pr.objectives.len() as u16, sc, &f.dec3)?;
@@ -325,7 +493,11 @@ pub fn workbook(r: &ReportInput) -> Result<Vec<u8>, ReportError> {
         if pr.objectives.len() >= 2 && !pr.front.is_empty() {
             let n = pr.front.len() as u32;
             let mut chart = Chart::new(ChartType::ScatterStraightWithMarkers);
-            chart.add_series().set_categories(("Pareto", 3, 3, 2 + n, 3)).set_values(("Pareto", 3, 4, 2 + n, 4)).set_name("Pareto front");
+            chart
+                .add_series()
+                .set_categories(("Pareto", 3, 3, 2 + n, 3))
+                .set_values(("Pareto", 3, 4, 2 + n, 4))
+                .set_name("Pareto front");
             chart.title().set_name("Pareto front");
             chart.x_axis().set_name(heads[3].as_str());
             chart.y_axis().set_name(heads[4].as_str());

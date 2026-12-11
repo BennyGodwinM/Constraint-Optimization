@@ -151,14 +151,27 @@ impl State {
             Some(Sel::User(i)) => self.user.get(i).map(|u| u.preset.clone()),
             None => None,
         };
-        self.rename_to = self.sel_preset.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+        self.rename_to = self
+            .sel_preset
+            .as_ref()
+            .map(|p| p.name.clone())
+            .unwrap_or_default();
         self.confirm_delete = false;
     }
 }
 
-pub fn show(state: &mut State, ui: &mut egui::Ui, project: &mut Project, units: UnitSystem) -> bool {
+pub fn show(
+    state: &mut State,
+    ui: &mut egui::Ui,
+    project: &mut Project,
+    units: UnitSystem,
+) -> bool {
     // Project replaced by the shell (open file, reset, applied optimum): restart history.
-    if state.last.as_ref().is_none_or(|l| !history::project_eq(l, project)) {
+    if state
+        .last
+        .as_ref()
+        .is_none_or(|l| !history::project_eq(l, project))
+    {
         let mut p = project.clone();
         p.units = units;
         state.set_base(&p, "loaded project".into(), None);
@@ -171,7 +184,8 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, project: &mut Project, units: 
     // Undo / redo shortcuts (not while typing in a text field).
     if !ui.ctx().wants_keyboard_input() {
         let (undo, redo) = ui.input_mut(|i| {
-            let redo = i.consume_key(Modifiers::COMMAND, Key::Y) || i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
+            let redo = i.consume_key(Modifiers::COMMAND, Key::Y)
+                || i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
             let undo = i.consume_key(Modifiers::COMMAND, Key::Z);
             (undo, redo)
         });
@@ -179,9 +193,12 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, project: &mut Project, units: 
     }
 
     let mut action = SideAction::None;
-    egui::SidePanel::right("editor_side").default_width(310.0).min_width(260.0).show_inside(ui, |ui| {
-        action = side_panel(state, ui, units);
-    });
+    egui::SidePanel::right("editor_side")
+        .default_width(310.0)
+        .min_width(260.0)
+        .show_inside(ui, |ui| {
+            action = side_panel(state, ui, units);
+        });
     match action {
         SideAction::None => {}
         SideAction::Undo => changed_now |= do_undo_redo(state, project, true, false),
@@ -201,7 +218,9 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, project: &mut Project, units: 
             state.status = Some(match presets::import_project(&p) {
                 Ok(mut np) => {
                     np.units = units;
-                    let label = p.file_name().map_or("imported".into(), |n| n.to_string_lossy().to_string());
+                    let label = p
+                        .file_name()
+                        .map_or("imported".into(), |n| n.to_string_lossy().to_string());
                     state.set_base(&np, label.clone(), None);
                     state.replace(project, np);
                     changed_now = true;
@@ -211,13 +230,26 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, project: &mut Project, units: 
             });
         }
         SideAction::SaveCurrent { replace } => {
-            let name = if state.new_name.trim().is_empty() { format!("{} (mine)", project.name) } else { state.new_name.trim().to_string() };
-            let pr = Preset { name: name.clone(), description: state.new_desc.trim().to_string(), class: state.base_class.clone(), project: project.clone() };
+            let name = if state.new_name.trim().is_empty() {
+                format!("{} (mine)", project.name)
+            } else {
+                state.new_name.trim().to_string()
+            };
+            let pr = Preset {
+                name: name.clone(),
+                description: state.new_desc.trim().to_string(),
+                class: state.base_class.clone(),
+                project: project.clone(),
+            };
             save_user(state, pr, replace, &name);
         }
         SideAction::SaveSelected => {
             if let Some(mut pr) = state.sel_preset.clone() {
-                pr.name = if state.new_name.trim().is_empty() { format!("{} (copy)", pr.name) } else { state.new_name.trim().to_string() };
+                pr.name = if state.new_name.trim().is_empty() {
+                    format!("{} (copy)", pr.name)
+                } else {
+                    state.new_name.trim().to_string()
+                };
                 let n = pr.name.clone();
                 save_user(state, pr, None, &n);
             }
@@ -261,12 +293,20 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, project: &mut Project, units: 
     let mut edited = false;
     egui::CentralPanel::default().show_inside(ui, |ui| {
         let base_json = std::mem::take(&mut state.base_json);
-        let cx = Cx { sys: units, base: &base_json, errors: Cell::new(0), parse_err: RefCell::new(None) };
+        let cx = Cx {
+            sys: units,
+            base: &base_json,
+            errors: Cell::new(0),
+            parse_err: RefCell::new(None),
+        };
         toolbar(state, ui);
         let mut sa = egui::ScrollArea::vertical().auto_shrink([false, false]);
         // Screenshot aid: ACD_ED_SCROLL=<pixels> starts scrolled.
         if ui.ctx().cumulative_pass_nr() < 8 {
-            if let Some(y) = std::env::var("ACD_ED_SCROLL").ok().and_then(|v| v.parse::<f32>().ok()) {
+            if let Some(y) = std::env::var("ACD_ED_SCROLL")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+            {
                 sa = sa.vertical_scroll_offset(y);
             }
         }
@@ -281,6 +321,7 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, project: &mut Project, units: 
             edited |= sections::sweep(ui, &cx, project);
             edited |= sections::layout(ui, &cx, project);
             edited |= sections::weights(ui, &cx, project);
+            edited |= sections::cost(ui, &cx, project);
             ui.add_space(20.0);
         });
         if let Some(e) = cx.parse_err.borrow_mut().take() {
@@ -370,7 +411,14 @@ fn toolbar(state: &mut State, ui: &mut egui::Ui) {
             ui.label(RichText::new(m).color(if *ok { ui.visuals().text_color() } else { RED }));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new(format!("{} undo steps · Ctrl+Z / Ctrl+Y", state.history.len())).weak().small());
+            ui.label(
+                RichText::new(format!(
+                    "{} undo steps · Ctrl+Z / Ctrl+Y",
+                    state.history.len()
+                ))
+                .weak()
+                .small(),
+            );
         });
     });
     ui.add_space(2.0);
@@ -392,155 +440,243 @@ enum SideAction {
 
 fn side_panel(state: &mut State, ui: &mut egui::Ui, _units: UnitSystem) -> SideAction {
     let mut act = SideAction::None;
-    egui::ScrollArea::vertical().id_salt("side_scroll").auto_shrink([false, false]).show(ui, |ui| {
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            if ui.add_enabled(state.history.can_undo(), egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() {
-                act = SideAction::Undo;
-            }
-            if ui.add_enabled(state.history.can_redo(), egui::Button::new("Redo")).on_hover_text("Ctrl+Y").clicked() {
-                act = SideAction::Redo;
-            }
-            if ui.add_enabled(!state.diff.is_empty(), egui::Button::new("Revert to preset")).on_hover_text(format!("Discard all changes since '{}'", state.base_label)).clicked() {
-                act = SideAction::Revert;
-            }
-        });
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.heading("Presets");
-            help::tip(ui, "presets.picker");
-        });
-        ui.label(RichText::new(format!("Started from: {}", state.base_label)).weak());
-
-        // Picker
-        let before = state.sel;
-        let text = match state.sel {
-            Some(Sel::Builtin(i)) => state.catalog[i].name.clone(),
-            Some(Sel::User(i)) => state.user.get(i).map_or("?".into(), |u| format!("★ {}", u.preset.name)),
-            None => "Choose a preset…".into(),
-        };
-        egui::ComboBox::from_id_salt("preset_pick").width(ui.available_width() - 8.0).selected_text(text).show_ui(ui, |ui| {
-            ui.label(RichText::new("Aircraft classes").strong());
-            for (i, b) in state.catalog.iter().enumerate().filter(|(_, b)| b.group == Group::Class) {
-                ui.selectable_value(&mut state.sel, Some(Sel::Builtin(i)), &b.name);
-            }
-            ui.label(RichText::new("Example projects").strong());
-            for (i, b) in state.catalog.iter().enumerate().filter(|(_, b)| b.group == Group::Example) {
-                ui.selectable_value(&mut state.sel, Some(Sel::Builtin(i)), &b.name);
-            }
-            if !state.user.is_empty() {
-                ui.label(RichText::new("My presets").strong());
-                for (i, u) in state.user.iter().enumerate() {
-                    ui.selectable_value(&mut state.sel, Some(Sel::User(i)), format!("★ {}", u.preset.name));
-                }
-            }
-        });
-        if state.sel != before {
-            state.ensure_sel_loaded();
-        }
-        if let Some(pr) = state.sel_preset.clone() {
-            ui.label(RichText::new(&pr.description).small());
-            if let Some(c) = &pr.class {
-                ui.label(RichText::new(format!("Derives from class: {c}")).weak().small());
-            }
+    egui::ScrollArea::vertical()
+        .id_salt("side_scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button("Load preset").on_hover_text("Replaces the project (undoable)").clicked() {
-                    act = SideAction::Load(Box::new(pr.clone()));
+                if ui
+                    .add_enabled(state.history.can_undo(), egui::Button::new("Undo"))
+                    .on_hover_text("Ctrl+Z")
+                    .clicked()
+                {
+                    act = SideAction::Undo;
                 }
-                if !matches!(state.sel, Some(Sel::User(_))) && ui.button("Duplicate to my presets").on_hover_text("Copy into your own presets so you can tinker with it").clicked() {
-                    act = SideAction::SaveSelected;
+                if ui
+                    .add_enabled(state.history.can_redo(), egui::Button::new("Redo"))
+                    .on_hover_text("Ctrl+Y")
+                    .clicked()
+                {
+                    act = SideAction::Redo;
+                }
+                if ui
+                    .add_enabled(
+                        !state.diff.is_empty(),
+                        egui::Button::new("Revert to preset"),
+                    )
+                    .on_hover_text(format!("Discard all changes since '{}'", state.base_label))
+                    .clicked()
+                {
+                    act = SideAction::Revert;
                 }
             });
-            if let Some(Sel::User(_)) = state.sel {
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut state.rename_to).desired_width(150.0));
-                    if ui.button("Rename").clicked() {
-                        act = SideAction::Rename;
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.heading("Presets");
+                help::tip(ui, "presets.picker");
+            });
+            ui.label(RichText::new(format!("Started from: {}", state.base_label)).weak());
+
+            // Picker
+            let before = state.sel;
+            let text = match state.sel {
+                Some(Sel::Builtin(i)) => state.catalog[i].name.clone(),
+                Some(Sel::User(i)) => state
+                    .user
+                    .get(i)
+                    .map_or("?".into(), |u| format!("★ {}", u.preset.name)),
+                None => "Choose a preset…".into(),
+            };
+            egui::ComboBox::from_id_salt("preset_pick")
+                .width(ui.available_width() - 8.0)
+                .selected_text(text)
+                .show_ui(ui, |ui| {
+                    ui.label(RichText::new("Aircraft classes").strong());
+                    for (i, b) in state
+                        .catalog
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, b)| b.group == Group::Class)
+                    {
+                        ui.selectable_value(&mut state.sel, Some(Sel::Builtin(i)), &b.name);
                     }
-                });
-                ui.horizontal(|ui| {
-                    if let Some(Sel::User(i)) = state.sel {
-                        if ui.button("Update with current project").on_hover_text("Overwrite this preset with the project as edited now").clicked() {
-                            act = SideAction::SaveCurrent { replace: state.user.get(i).map(|u| u.path.clone()) };
+                    ui.label(RichText::new("Example projects").strong());
+                    for (i, b) in state
+                        .catalog
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, b)| b.group == Group::Example)
+                    {
+                        ui.selectable_value(&mut state.sel, Some(Sel::Builtin(i)), &b.name);
+                    }
+                    if !state.user.is_empty() {
+                        ui.label(RichText::new("My presets").strong());
+                        for (i, u) in state.user.iter().enumerate() {
+                            ui.selectable_value(
+                                &mut state.sel,
+                                Some(Sel::User(i)),
+                                format!("★ {}", u.preset.name),
+                            );
                         }
                     }
-                    if state.confirm_delete {
-                        if ui.button(RichText::new("Really delete").color(RED)).clicked() {
-                            act = SideAction::Delete;
-                        }
-                    } else if ui.button("Delete").clicked() {
-                        state.confirm_delete = true;
+                });
+            if state.sel != before {
+                state.ensure_sel_loaded();
+            }
+            if let Some(pr) = state.sel_preset.clone() {
+                ui.label(RichText::new(&pr.description).small());
+                if let Some(c) = &pr.class {
+                    ui.label(
+                        RichText::new(format!("Derives from class: {c}"))
+                            .weak()
+                            .small(),
+                    );
+                }
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Load preset")
+                        .on_hover_text("Replaces the project (undoable)")
+                        .clicked()
+                    {
+                        act = SideAction::Load(Box::new(pr.clone()));
+                    }
+                    if !matches!(state.sel, Some(Sel::User(_)))
+                        && ui
+                            .button("Duplicate to my presets")
+                            .on_hover_text("Copy into your own presets so you can tinker with it")
+                            .clicked()
+                    {
+                        act = SideAction::SaveSelected;
                     }
                 });
-            }
-        }
-
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Save current project as a preset").strong());
-            help::tip(ui, "presets.user");
-        });
-        ui.add(egui::TextEdit::singleline(&mut state.new_name).hint_text("Preset name").desired_width(ui.available_width() - 8.0));
-        ui.add(egui::TextEdit::multiline(&mut state.new_desc).hint_text("Description (optional)").desired_rows(2).desired_width(ui.available_width() - 8.0));
-        if ui.button("Save to my presets").clicked() {
-            act = SideAction::SaveCurrent { replace: None };
-        }
-        match &state.user_dir {
-            Some(d) => ui.label(RichText::new(format!("Folder: {}", d.display())).weak().small()),
-            None => ui.label(RichText::new("No per-user folder found.").weak().small()),
-        };
-        for e in &state.user_errors {
-            ui.label(RichText::new(format!("Skipped: {e}")).color(RED).small());
-        }
-
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Import / export a project file").strong());
-            help::tip(ui, "presets.import_export");
-        });
-        ui.add(egui::TextEdit::singleline(&mut state.path_text).hint_text("path/to/project.toml").desired_width(ui.available_width() - 8.0));
-        ui.horizontal(|ui| {
-            let path = PathBuf::from(state.path_text.trim());
-            let has = !state.path_text.trim().is_empty();
-            if ui.add_enabled(has, egui::Button::new("Import")).clicked() {
-                act = SideAction::Import(path.clone());
-            }
-            if ui.add_enabled(has, egui::Button::new("Export")).clicked() {
-                act = SideAction::Export(path);
-            }
-            #[cfg(windows)]
-            {
-                if ui.button("Browse…").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().add_filter("Project", &["toml"]).pick_file() {
-                        state.path_text = p.display().to_string();
-                    }
+                if let Some(Sel::User(_)) = state.sel {
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut state.rename_to).desired_width(150.0),
+                        );
+                        if ui.button("Rename").clicked() {
+                            act = SideAction::Rename;
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        if let Some(Sel::User(i)) = state.sel {
+                            if ui
+                                .button("Update with current project")
+                                .on_hover_text(
+                                    "Overwrite this preset with the project as edited now",
+                                )
+                                .clicked()
+                            {
+                                act = SideAction::SaveCurrent {
+                                    replace: state.user.get(i).map(|u| u.path.clone()),
+                                };
+                            }
+                        }
+                        if state.confirm_delete {
+                            if ui
+                                .button(RichText::new("Really delete").color(RED))
+                                .clicked()
+                            {
+                                act = SideAction::Delete;
+                            }
+                        } else if ui.button("Delete").clicked() {
+                            state.confirm_delete = true;
+                        }
+                    });
                 }
             }
-        });
 
-        ui.add_space(8.0);
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.heading(format!("Changes ({})", state.diff.len()));
-            help::tip(ui, "presets.diff");
-        });
-        ui.label(RichText::new(format!("vs '{}', values in SI", state.base_label)).weak().small());
-        if state.diff.is_empty() {
-            ui.label(RichText::new("No differences.").weak());
-        }
-        for c in state.diff.iter().take(200) {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.label(RichText::new(&c.path).monospace().small());
-                ui.label(RichText::new(&c.old).small().weak());
-                ui.label("→");
-                ui.label(RichText::new(&c.new).small().strong());
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Save current project as a preset").strong());
+                help::tip(ui, "presets.user");
             });
-        }
-        if state.diff.len() > 200 {
-            ui.label(RichText::new(format!("... and {} more", state.diff.len() - 200)).weak());
-        }
-    });
+            ui.add(
+                egui::TextEdit::singleline(&mut state.new_name)
+                    .hint_text("Preset name")
+                    .desired_width(ui.available_width() - 8.0),
+            );
+            ui.add(
+                egui::TextEdit::multiline(&mut state.new_desc)
+                    .hint_text("Description (optional)")
+                    .desired_rows(2)
+                    .desired_width(ui.available_width() - 8.0),
+            );
+            if ui.button("Save to my presets").clicked() {
+                act = SideAction::SaveCurrent { replace: None };
+            }
+            match &state.user_dir {
+                Some(d) => ui.label(
+                    RichText::new(format!("Folder: {}", d.display()))
+                        .weak()
+                        .small(),
+                ),
+                None => ui.label(RichText::new("No per-user folder found.").weak().small()),
+            };
+            for e in &state.user_errors {
+                ui.label(RichText::new(format!("Skipped: {e}")).color(RED).small());
+            }
+
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Import / export a project file").strong());
+                help::tip(ui, "presets.import_export");
+            });
+            ui.add(
+                egui::TextEdit::singleline(&mut state.path_text)
+                    .hint_text("path/to/project.toml")
+                    .desired_width(ui.available_width() - 8.0),
+            );
+            ui.horizontal(|ui| {
+                let path = PathBuf::from(state.path_text.trim());
+                let has = !state.path_text.trim().is_empty();
+                if ui.add_enabled(has, egui::Button::new("Import")).clicked() {
+                    act = SideAction::Import(path.clone());
+                }
+                if ui.add_enabled(has, egui::Button::new("Export")).clicked() {
+                    act = SideAction::Export(path);
+                }
+                #[cfg(windows)]
+                {
+                    if ui.button("Browse…").clicked() {
+                        if let Some(p) = rfd::FileDialog::new()
+                            .add_filter("Project", &["toml"])
+                            .pick_file()
+                        {
+                            state.path_text = p.display().to_string();
+                        }
+                    }
+                }
+            });
+
+            ui.add_space(8.0);
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.heading(format!("Changes ({})", state.diff.len()));
+                help::tip(ui, "presets.diff");
+            });
+            ui.label(
+                RichText::new(format!("vs '{}', values in SI", state.base_label))
+                    .weak()
+                    .small(),
+            );
+            if state.diff.is_empty() {
+                ui.label(RichText::new("No differences.").weak());
+            }
+            for c in state.diff.iter().take(200) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(RichText::new(&c.path).monospace().small());
+                    ui.label(RichText::new(&c.old).small().weak());
+                    ui.label("→");
+                    ui.label(RichText::new(&c.new).small().strong());
+                });
+            }
+            if state.diff.len() > 200 {
+                ui.label(RichText::new(format!("... and {} more", state.diff.len() - 200)).weak());
+            }
+        });
     act
 }
 
@@ -569,7 +705,11 @@ mod tests {
             p.constraints.push(c);
         }
         p.constraints[0].enabled = false;
-        p.mission.push(acd_core::mission::Segment::Loiter { name: "extra".into(), endurance: acd_core::units::Qty(900.0), sfc: acd_core::units::Qty(0.8 / 3600.0) });
+        p.mission.push(acd_core::mission::Segment::Loiter {
+            name: "extra".into(),
+            endurance: acd_core::units::Qty(900.0),
+            sfc: acd_core::units::Qty(0.8 / 3600.0),
+        });
         p.validate().unwrap();
         let s = acd_core::solve(&p);
         assert!(s.design.is_some());
@@ -578,7 +718,10 @@ mod tests {
         let back = Project::from_toml(&toml::to_string_pretty(&p).unwrap()).unwrap();
         assert!(!back.constraints[0].enabled);
         assert_eq!(back.constraints.len(), p.constraints.len());
-        assert!(back.constraints.iter().any(|c| matches!(c.kind, ConstraintKind::Stall { .. })));
+        assert!(back
+            .constraints
+            .iter()
+            .any(|c| matches!(c.kind, ConstraintKind::Stall { .. })));
     }
 
     #[test]

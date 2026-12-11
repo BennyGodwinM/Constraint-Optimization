@@ -19,9 +19,13 @@ fn eq_9_26_constant_follows_from_vapp_1_22_vs() {
 #[test]
 fn torenbeek_landing_limit_scales_with_field_length() {
     let a = aero(0.02, 0.04, 2.5);
-    let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
+    let p = Propulsion::HighBypass {
+        throttle_ratio: 1.07,
+    };
     let at = |d: &str| {
-        let c = constraint(&format!("name='land'\ntype='landing_roll'\naltitude='0 m'\ndistance='{d}'\ndecel_g=0.4"));
+        let c = constraint(&format!(
+            "name='land'\ntype='landing_roll'\naltitude='0 m'\ndistance='{d}'\ndecel_g=0.4"
+        ));
         match methods::evaluate(Method::Torenbeek, &c, &a, &p, 1.0) {
             Limit::MaxWingLoading(w) => w,
             o => panic!("{o:?}"),

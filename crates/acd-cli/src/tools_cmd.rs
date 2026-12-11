@@ -1,7 +1,9 @@
 //! `acd tools ...`: detect and run external analysis tools (explicit commands only).
 
 use acd_core::{solve, Project};
-use acd_tools::{detect_all, run_blocking, AircraftModel, RunEvent, ToolId, ToolSettings, Verification};
+use acd_tools::{
+    detect_all, run_blocking, AircraftModel, RunEvent, ToolId, ToolSettings, Verification,
+};
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -37,7 +39,8 @@ fn settings_of(project: &Option<PathBuf>) -> Result<ToolSettings, String> {
     match project {
         None => Ok(ToolSettings::default()),
         Some(p) => {
-            let text = std::fs::read_to_string(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
+            let text = std::fs::read_to_string(p)
+                .map_err(|e| format!("cannot read {}: {e}", p.display()))?;
             ToolSettings::from_project_toml(&text).map_err(|e| e.to_string())
         }
     }
@@ -58,7 +61,10 @@ pub fn run(args: ToolsArgs) -> Result<(), String> {
                         "{:<9} found   {}{}{}  [{v}]",
                         d.tool,
                         p.display(),
-                        d.version.as_ref().map(|x| format!("  ({x})")).unwrap_or_default(),
+                        d.version
+                            .as_ref()
+                            .map(|x| format!("  ({x})"))
+                            .unwrap_or_default(),
                         if d.enabled { "" } else { "  (disabled)" }
                     ),
                     None => println!("{:<9} missing [{v}]", d.tool),
@@ -66,15 +72,24 @@ pub fn run(args: ToolsArgs) -> Result<(), String> {
             }
             Ok(())
         }
-        ToolsCmd::Run { tool, project, deck_only, verbose } => {
+        ToolsCmd::Run {
+            tool,
+            project,
+            deck_only,
+            verbose,
+        } => {
             let id: ToolId = tool.parse()?;
-            let text = std::fs::read_to_string(&project).map_err(|e| format!("cannot read {}: {e}", project.display()))?;
+            let text = std::fs::read_to_string(&project)
+                .map_err(|e| format!("cannot read {}: {e}", project.display()))?;
             let p = Project::from_toml(&text).map_err(|e| e.to_string())?;
             let settings = ToolSettings::from_project_toml(&text).map_err(|e| e.to_string())?;
             let sol = solve(&p);
-            let model = AircraftModel::from_solution(&p.name, &sol, &settings.inputs).map_err(|e| e.to_string())?;
+            let model = AircraftModel::from_solution(&p.name, &sol, &settings.inputs)
+                .map_err(|e| e.to_string())?;
             if let Some(dir) = deck_only {
-                let deck = acd_tools::tool_for(id).build_deck(&model, settings.config(id)).map_err(|e| e.to_string())?;
+                let deck = acd_tools::tool_for(id)
+                    .build_deck(&model, settings.config(id))
+                    .map_err(|e| e.to_string())?;
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 deck.write_to(&dir).map_err(|e| e.to_string())?;
                 for (n, _) in &deck.files {
@@ -82,14 +97,25 @@ pub fn run(args: ToolsArgs) -> Result<(), String> {
                 }
                 return Ok(());
             }
-            let res = run_blocking(id, &model, &settings, &AtomicBool::new(false), |e| match e {
-                RunEvent::Workdir(d) => eprintln!("work directory: {}", d.display()),
-                RunEvent::StepStarted(s) => eprintln!("running {s} ..."),
-                RunEvent::Log(_, l) if verbose => eprintln!("  | {l}"),
-                RunEvent::Log(..) => {}
-            })
+            let res = run_blocking(
+                id,
+                &model,
+                &settings,
+                &AtomicBool::new(false),
+                |e| match e {
+                    RunEvent::Workdir(d) => eprintln!("work directory: {}", d.display()),
+                    RunEvent::StepStarted(s) => eprintln!("running {s} ..."),
+                    RunEvent::Log(_, l) if verbose => eprintln!("  | {l}"),
+                    RunEvent::Log(..) => {}
+                },
+            )
             .map_err(|e| e.to_string())?;
-            println!("{} finished in {:.1} s ({})", id, res.elapsed_s, res.workdir.display());
+            println!(
+                "{} finished in {:.1} s ({})",
+                id,
+                res.elapsed_s,
+                res.workdir.display()
+            );
             for l in res.summary_lines() {
                 println!("  {l}");
             }

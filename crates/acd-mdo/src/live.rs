@@ -165,7 +165,9 @@ pub fn run_live(
     drop(stdin);
     // A worker process that outlives the engine can keep the pipes open, so never wait for them without a limit.
     let stdout = out_rx.recv_timeout(PIPE_GRACE).unwrap_or_default();
-    let other = err_rx.recv_timeout(Duration::from_millis(300)).unwrap_or_default();
+    let other = err_rx
+        .recv_timeout(Duration::from_millis(300))
+        .unwrap_or_default();
     while let Ok(Msg::Event(p)) = rx.try_recv() {
         on_event(p);
     }

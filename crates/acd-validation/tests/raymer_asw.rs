@@ -8,7 +8,7 @@ use acd_core::constraints::Aero;
 use acd_core::layout::ResolvedLayout;
 use acd_core::mission::{fuel_fraction, Segment};
 use acd_core::sizing::{size_core, Masses};
-use acd_core::weights::{WeightModel, RaymerClass};
+use acd_core::weights::{RaymerClass, WeightModel};
 use acd_validation::*;
 use serde_json::json;
 
@@ -37,11 +37,17 @@ fn alone(s: Segment, ws: f64) -> f64 {
 }
 
 fn cruise(range_nmi: f64, ws: f64) -> f64 {
-    alone(seg(json!({"type":"cruise","name":"c","range":format!("{range_nmi} nmi"),"altitude":"30000 ft","mach":0.6,"sfc":"0.5 1/h"})), ws)
+    alone(
+        seg(
+            json!({"type":"cruise","name":"c","range":format!("{range_nmi} nmi"),"altitude":"30000 ft","mach":0.6,"sfc":"0.5 1/h"}),
+        ),
+        ws,
+    )
 }
 fn loiter(hours: f64) -> f64 {
     let (a, _) = polar();
-    let s = seg(json!({"type":"loiter","name":"l","endurance":format!("{hours} h"),"sfc":"0.4 1/h"}));
+    let s =
+        seg(json!({"type":"loiter","name":"l","endurance":format!("{hours} h"),"sfc":"0.4 1/h"}));
     fuel_fraction(&[s], &a, 1.0, 1.0).end_fraction
 }
 
@@ -56,8 +62,22 @@ fn ws_cruise() -> f64 {
 fn w0_lb(fuel_frac: f64, payload_lb: f64) -> f64 {
     let m: Masses = serde_json::from_value(json!({"payload": payload_lb * LB})).unwrap();
     let (a, _) = polar();
-    let model = WeightModel::Raymer { class: RaymerClass::MilitaryCargoBomber, composite: false, variable_sweep: false, adjust: Default::default() };
-    let c = size_core(&m, &model, &ResolvedLayout::default(), fuel_frac, &a, 3000.0, 0.5).expect("sizing closes");
+    let model = WeightModel::Raymer {
+        class: RaymerClass::MilitaryCargoBomber,
+        composite: false,
+        variable_sweep: false,
+        adjust: Default::default(),
+    };
+    let c = size_core(
+        &m,
+        &model,
+        &ResolvedLayout::default(),
+        fuel_frac,
+        &a,
+        3000.0,
+        0.5,
+    )
+    .expect("sizing closes");
     c.w0 / LB
 }
 
@@ -87,7 +107,12 @@ fn box_3_2_range_trade() {
     for (r, w0) in [(1000.0, 42_372.0), (2000.0, 80_217.0)] {
         let c = cruise(r, ws);
         let end = 0.97 * 0.985 * c * loiter(3.0) * c * loiter(1.0 / 3.0) * 0.995;
-        assert_rel(&format!("W0 for {r} nmi"), w0_lb(1.06 * (1.0 - end), 10_800.0), w0, 6e-3);
+        assert_rel(
+            &format!("W0 for {r} nmi"),
+            w0_lb(1.06 * (1.0 - end), 10_800.0),
+            w0,
+            6e-3,
+        );
     }
 }
 
@@ -95,6 +120,11 @@ fn box_3_2_range_trade() {
 #[test]
 fn box_3_3_payload_trade() {
     for (pay, w0) in [(5_800.0, 33_318.0), (15_800.0, 78_866.0)] {
-        assert_rel(&format!("W0 for payload {pay} lb"), w0_lb(0.3773, pay), w0, 5e-3);
+        assert_rel(
+            &format!("W0 for payload {pay} lb"),
+            w0_lb(0.3773, pay),
+            w0,
+            5e-3,
+        );
     }
 }

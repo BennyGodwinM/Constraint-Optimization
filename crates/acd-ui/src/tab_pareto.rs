@@ -20,7 +20,11 @@ pub fn last_result() -> Option<Arc<ParetoResult>> {
     LAST.lock().ok().and_then(|g| g.clone())
 }
 
-const OBJ_COLORS: [Color32; 3] = [Color32::from_rgb(225, 87, 89), Color32::from_rgb(89, 161, 79), Color32::from_rgb(242, 142, 43)];
+const OBJ_COLORS: [Color32; 3] = [
+    Color32::from_rgb(225, 87, 89),
+    Color32::from_rgb(89, 161, 79),
+    Color32::from_rgb(242, 142, 43),
+];
 const FRONT_COLOR: Color32 = Color32::from_rgb(78, 121, 167);
 
 /// Everything one finished background run produces.
@@ -96,14 +100,23 @@ pub fn nearest_point(points: &[[f64; 2]], target: [f64; 2], scale: [f64; 2]) -> 
     points
         .iter()
         .enumerate()
-        .map(|(i, p)| (i, ((p[0] - target[0]) / sx).powi(2) + ((p[1] - target[1]) / sy).powi(2)))
+        .map(|(i, p)| {
+            (
+                i,
+                ((p[0] - target[0]) / sx).powi(2) + ((p[1] - target[1]) / sy).powi(2),
+            )
+        })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
 }
 
 /// Index in `front` of the point with the smallest value of objective `j`.
 fn best_for(front: &[FrontPoint], j: usize) -> usize {
-    front.iter().enumerate().min_by(|a, b| a.1.values[j].total_cmp(&b.1.values[j])).map_or(0, |(i, _)| i)
+    front
+        .iter()
+        .enumerate()
+        .min_by(|a, b| a.1.values[j].total_cmp(&b.1.values[j]))
+        .map_or(0, |(i, _)| i)
 }
 
 /// Toggle `m` in the ordered objective list, keeping at most three and at least two.
@@ -120,8 +133,16 @@ fn toggle(objs: &mut Vec<Metric>, m: Metric) {
 /// Blue to yellow ramp for t in [0, 1].
 fn ramp(t: f64) -> Color32 {
     let t = t.clamp(0.0, 1.0) as f32;
-    let (a, b, c) = ([68.0, 1.0, 84.0], [33.0, 145.0, 140.0], [253.0, 231.0, 37.0]);
-    let (p, q, u) = if t < 0.5 { (a, b, t * 2.0) } else { (b, c, (t - 0.5) * 2.0) };
+    let (a, b, c) = (
+        [68.0, 1.0, 84.0],
+        [33.0, 145.0, 140.0],
+        [253.0, 231.0, 37.0],
+    );
+    let (p, q, u) = if t < 0.5 {
+        (a, b, t * 2.0)
+    } else {
+        (b, c, (t - 0.5) * 2.0)
+    };
     let f = |i: usize| (p[i] + (q[i] - p[i]) * u) as u8;
     Color32::from_rgb(f(0), f(1), f(2))
 }
@@ -151,9 +172,21 @@ fn spawn_run(state: &mut State, ctx: &Ctx, sol: &Solution) {
                 return;
             }
             let result = pareto::front_of(cands, &objs, Some(&weights));
-            let optima = (0..objs.len()).map(|j| best_for(&result.front, j)).collect();
-            let computed = Computed { result: Arc::new(result), sweep, propeller: project.propulsion.is_propeller(), optima, elapsed: t0.elapsed(), sig };
-            let _ = tx.send(Msg { generation, computed });
+            let optima = (0..objs.len())
+                .map(|j| best_for(&result.front, j))
+                .collect();
+            let computed = Computed {
+                result: Arc::new(result),
+                sweep,
+                propeller: project.propulsion.is_propeller(),
+                optima,
+                elapsed: t0.elapsed(),
+                sig,
+            };
+            let _ = tx.send(Msg {
+                generation,
+                computed,
+            });
             egui.request_repaint();
         })
         .expect("spawn pareto thread");
@@ -188,7 +221,13 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
         ui.label(RichText::new("Objectives (2 or 3, all minimised):").strong());
         for m in Metric::ALL {
             let mut on = state.objectives.contains(&m);
-            let name = if m == Metric::InstalledPower && !propeller { "installed thrust" } else if m == Metric::InstalledPower { "installed power" } else { m.label() };
+            let name = if m == Metric::InstalledPower && !propeller {
+                "installed thrust"
+            } else if m == Metric::InstalledPower {
+                "installed power"
+            } else {
+                m.label()
+            };
             if ui.checkbox(&mut on, name).changed() {
                 toggle(&mut state.objectives, m);
                 state.pair = (0, 1);
@@ -197,19 +236,35 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
     });
     ui.horizontal_wrapped(|ui| {
         for (j, m) in state.objectives.clone().iter().enumerate() {
-            ui.add(egui::Slider::new(&mut state.weights[j], 0.0..=1.0).fixed_decimals(2).text(format!("w {}", m.label())));
+            ui.add(
+                egui::Slider::new(&mut state.weights[j], 0.0..=1.0)
+                    .fixed_decimals(2)
+                    .text(format!("w {}", m.label())),
+            );
         }
     });
     ui.horizontal(|ui| {
-        run |= ui.add_enabled(!state.running || stale, egui::Button::new("Run trade study")).clicked();
+        run |= ui
+            .add_enabled(
+                !state.running || stale,
+                egui::Button::new("Run trade study"),
+            )
+            .clicked();
         ui.add(egui::Slider::new(&mut state.divisions, 2..=30).text("sweep divisions"));
-        ui.checkbox(&mut state.live, "live").on_hover_text("Recompute automatically when the project changes");
+        ui.checkbox(&mut state.live, "live")
+            .on_hover_text("Recompute automatically when the project changes");
         if state.running {
             ui.spinner();
             ui.label("computing…");
         } else if let Some(c) = &state.computed {
             let tag = if stale { "  (out of date)" } else { "" };
-            ui.label(format!("{} candidates, {} front points, {} sweep picks, {:.0} ms{tag}", c.result.candidates_evaluated, c.result.front.len(), c.sweep.len(), c.elapsed.as_secs_f64() * 1e3));
+            ui.label(format!(
+                "{} candidates, {} front points, {} sweep picks, {:.0} ms{tag}",
+                c.result.candidates_evaluated,
+                c.result.front.len(),
+                c.sweep.len(),
+                c.elapsed.as_secs_f64() * 1e3
+            ));
         }
     });
     if run || state.generation == 0 || (state.live && stale && !state.running) {
@@ -224,31 +279,49 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
         return;
     };
     if c.result.front.is_empty() {
-        ui.colored_label(Color32::from_rgb(230, 170, 60), "No feasible designs, so there is no front. Relax a constraint or widen the sweep.");
+        ui.colored_label(
+            Color32::from_rgb(230, 170, 60),
+            "No feasible designs, so there is no front. Relax a constraint or widen the sweep.",
+        );
         return;
     }
     let u = ctx.units;
     let k = c.result.objectives.len();
     if k == 3 {
         ui.horizontal(|ui| {
-            let names: Vec<String> = c.result.objectives.iter().map(|m| m.label().to_string()).collect();
+            let names: Vec<String> = c
+                .result
+                .objectives
+                .iter()
+                .map(|m| m.label().to_string())
+                .collect();
             let (mut x, mut y) = state.pair;
-            egui::ComboBox::from_label("x axis").selected_text(&names[x]).show_ui(ui, |ui| {
-                for (i, n) in names.iter().enumerate() {
-                    ui.selectable_value(&mut x, i, n);
-                }
-            });
-            egui::ComboBox::from_label("y axis").selected_text(&names[y]).show_ui(ui, |ui| {
-                for (i, n) in names.iter().enumerate() {
-                    ui.selectable_value(&mut y, i, n);
-                }
-            });
+            egui::ComboBox::from_label("x axis")
+                .selected_text(&names[x])
+                .show_ui(ui, |ui| {
+                    for (i, n) in names.iter().enumerate() {
+                        ui.selectable_value(&mut x, i, n);
+                    }
+                });
+            egui::ComboBox::from_label("y axis")
+                .selected_text(&names[y])
+                .show_ui(ui, |ui| {
+                    for (i, n) in names.iter().enumerate() {
+                        ui.selectable_value(&mut y, i, n);
+                    }
+                });
             if x == y {
                 y = (0..3).find(|i| *i != x).unwrap_or(0);
             }
             state.pair = (x, y);
             let z = 3 - x - y;
-            let (lo, hi) = c.result.front.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), f| (l.min(f.values[z]), h.max(f.values[z])));
+            let (lo, hi) = c
+                .result
+                .front
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), f| {
+                    (l.min(f.values[z]), h.max(f.values[z]))
+                });
             let (lo, unit) = c.result.objectives[z].display(ctx.units, c.propeller, lo);
             let hi = c.result.objectives[z].display(ctx.units, c.propeller, hi).0;
             ui.label(format!("colour: {}", names[z]));
@@ -256,7 +329,14 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
             let (r, _) = ui.allocate_exact_size(egui::vec2(120.0, 12.0), egui::Sense::hover());
             for i in 0..24 {
                 let w = r.width() / 24.0;
-                ui.painter().rect_filled(egui::Rect::from_min_size(r.min + egui::vec2(i as f32 * w, 0.0), egui::vec2(w + 0.5, r.height())), 0.0, ramp((i as f64 + 0.5) / 24.0));
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_size(
+                        r.min + egui::vec2(i as f32 * w, 0.0),
+                        egui::vec2(w + 0.5, r.height()),
+                    ),
+                    0.0,
+                    ramp((i as f64 + 0.5) / 24.0),
+                );
             }
             ui.label(format!("{hi:.1} {unit}"));
         });
@@ -267,7 +347,12 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
     let disp = |j: usize, v: f64| c.result.objectives[j].display(u, c.propeller, v);
     let (_, xu) = disp(xi, 0.0);
     let (_, yu) = disp(yi, 0.0);
-    let pts: Vec<[f64; 2]> = c.result.front.iter().map(|f| [disp(xi, f.values[xi]).0, disp(yi, f.values[yi]).0]).collect();
+    let pts: Vec<[f64; 2]> = c
+        .result
+        .front
+        .iter()
+        .map(|f| [disp(xi, f.values[xi]).0, disp(yi, f.values[yi]).0])
+        .collect();
     let selected = state.selected;
     let mut picked: Option<usize> = None;
     let mut hovered: Option<usize> = None;
@@ -287,31 +372,82 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
             .height((ui.available_height() - 8.0).max(260.0))
             .show(ui, |pu| {
                 if k == 2 {
-                    pu.line(Line::new("Pareto front", PlotPoints::from(line)).color(FRONT_COLOR).width(1.5_f32));
-                    pu.points(Points::new("front points", PlotPoints::from(pts.clone())).color(FRONT_COLOR).radius(2.5_f32));
+                    pu.line(
+                        Line::new("Pareto front", PlotPoints::from(line))
+                            .color(FRONT_COLOR)
+                            .width(1.5_f32),
+                    );
+                    pu.points(
+                        Points::new("front points", PlotPoints::from(pts.clone()))
+                            .color(FRONT_COLOR)
+                            .radius(2.5_f32),
+                    );
                 } else if let Some(z) = zi {
-                    let (lo, hi) = c.result.front.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), f| (l.min(f.values[z]), h.max(f.values[z])));
+                    let (lo, hi) = c
+                        .result
+                        .front
+                        .iter()
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), f| {
+                            (l.min(f.values[z]), h.max(f.values[z]))
+                        });
                     const BINS: usize = 16;
                     let mut bins: Vec<Vec<[f64; 2]>> = vec![Vec::new(); BINS];
                     for (f, p) in c.result.front.iter().zip(&pts) {
-                        let t = if hi > lo { (f.values[z] - lo) / (hi - lo) } else { 0.0 };
+                        let t = if hi > lo {
+                            (f.values[z] - lo) / (hi - lo)
+                        } else {
+                            0.0
+                        };
                         bins[((t * BINS as f64) as usize).min(BINS - 1)].push(*p);
                     }
                     for (b, v) in bins.into_iter().enumerate().filter(|(_, v)| !v.is_empty()) {
                         let t = (b as f64 + 0.5) / BINS as f64;
-                        pu.points(Points::new("", PlotPoints::from(v)).color(ramp(t)).radius(3.0_f32));
+                        pu.points(
+                            Points::new("", PlotPoints::from(v))
+                                .color(ramp(t))
+                                .radius(3.0_f32),
+                        );
                     }
                 }
-                let sweep_pts: Vec<[f64; 2]> = c.sweep.iter().map(|w| [disp(xi, w.values[xi]).0, disp(yi, w.values[yi]).0]).collect();
-                pu.points(Points::new("weighted-sum picks", PlotPoints::from(sweep_pts)).shape(MarkerShape::Diamond).color(Color32::from_rgb(237, 201, 72)).filled(false).radius(5.5_f32));
+                let sweep_pts: Vec<[f64; 2]> = c
+                    .sweep
+                    .iter()
+                    .map(|w| [disp(xi, w.values[xi]).0, disp(yi, w.values[yi]).0])
+                    .collect();
+                pu.points(
+                    Points::new("weighted-sum picks", PlotPoints::from(sweep_pts))
+                        .shape(MarkerShape::Diamond)
+                        .color(Color32::from_rgb(237, 201, 72))
+                        .filled(false)
+                        .radius(5.5_f32),
+                );
                 for (j, &i) in c.optima.iter().enumerate() {
-                    pu.points(Points::new(format!("best {}", c.result.objectives[j].label()), PlotPoints::from(vec![pts[i]])).shape(MarkerShape::Square).color(OBJ_COLORS[j]).radius(6.5_f32));
+                    pu.points(
+                        Points::new(
+                            format!("best {}", c.result.objectives[j].label()),
+                            PlotPoints::from(vec![pts[i]]),
+                        )
+                        .shape(MarkerShape::Square)
+                        .color(OBJ_COLORS[j])
+                        .radius(6.5_f32),
+                    );
                 }
                 if let Some(b) = c.result.best_score {
-                    pu.points(Points::new("best weighted score", PlotPoints::from(vec![pts[b]])).shape(MarkerShape::Asterisk).color(Color32::WHITE).radius(8.0_f32));
+                    pu.points(
+                        Points::new("best weighted score", PlotPoints::from(vec![pts[b]]))
+                            .shape(MarkerShape::Asterisk)
+                            .color(Color32::WHITE)
+                            .radius(8.0_f32),
+                    );
                 }
                 if let Some(s) = selected.filter(|s| *s < pts.len()) {
-                    pu.points(Points::new("selected", PlotPoints::from(vec![pts[s]])).shape(MarkerShape::Circle).color(Color32::from_rgb(255, 60, 60)).filled(false).radius(9.0_f32));
+                    pu.points(
+                        Points::new("selected", PlotPoints::from(vec![pts[s]]))
+                            .shape(MarkerShape::Circle)
+                            .color(Color32::from_rgb(255, 60, 60))
+                            .filled(false)
+                            .radius(9.0_f32),
+                    );
                 }
                 if let Some(p) = pu.pointer_coordinate() {
                     let b = pu.plot_bounds();
@@ -330,13 +466,25 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
         // Details.
         let ui = &mut cols[1];
         egui::ScrollArea::vertical().show(ui, |ui| {
-            let shown = picked.or(selected).or(c.result.best_score).unwrap_or(0).min(c.result.front.len() - 1);
-            let label = if picked.or(selected).is_some() { "Selected design" } else { "Best weighted-sum design (click the plot to select)" };
+            let shown = picked
+                .or(selected)
+                .or(c.result.best_score)
+                .unwrap_or(0)
+                .min(c.result.front.len() - 1);
+            let label = if picked.or(selected).is_some() {
+                "Selected design"
+            } else {
+                "Best weighted-sum design (click the plot to select)"
+            };
             ui.label(RichText::new(label).strong());
             point_table(ui, &c.result.front[shown], sol, ctx, c, shown);
             if let (Some(h), true) = (hovered, picked.is_none()) {
                 ui.add_space(4.0);
-                ui.weak(format!("hover: front point {} of {}", h + 1, c.result.front.len()));
+                ui.weak(format!(
+                    "hover: front point {} of {}",
+                    h + 1,
+                    c.result.front.len()
+                ));
             }
         });
     });
@@ -345,34 +493,68 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
     }
 }
 
-fn point_table(ui: &mut egui::Ui, f: &FrontPoint, sol: &Solution, ctx: &Ctx, c: &Computed, idx: usize) {
+fn point_table(
+    ui: &mut egui::Ui,
+    f: &FrontPoint,
+    sol: &Solution,
+    ctx: &Ctx,
+    c: &Computed,
+    idx: usize,
+) {
     let u: UnitSystem = ctx.units;
     let cd = &f.candidate;
-    egui::Grid::new("pareto_point").striped(true).num_columns(2).show(ui, |ui| {
-        let mut row = |a: String, b: String| {
-            ui.label(a);
-            ui.label(b);
-            ui.end_row();
-        };
-        row("Front point".into(), format!("{} of {}{}", idx + 1, c.result.front.len(), if cd.on_boundary { " (on constraint boundary)" } else { "" }));
-        row("Wing loading W/S".into(), u.fmt(Dim::WingLoading, cd.ws));
-        row(sol.axis_label.clone(), format!("{:.3}", cd.loading));
-        row("Takeoff weight".into(), u.fmt(Dim::Mass, cd.w0));
-        row("Empty weight".into(), u.fmt(Dim::Mass, cd.empty));
-        row("Fuel weight".into(), u.fmt(Dim::Mass, cd.fuel));
-        row("Wing area".into(), u.fmt(Dim::Area, cd.wing_area));
-        let (v, unit) = Metric::InstalledPower.display(u, c.propeller, cd.installed);
-        row(if c.propeller { "Installed power" } else { "Installed thrust" }.into(), format!("{v:.1} {unit}"));
-        if let Some(s) = f.score {
-            row("Weighted score (0 best)".into(), format!("{s:.3}"));
-        }
-    });
+    egui::Grid::new("pareto_point")
+        .striped(true)
+        .num_columns(2)
+        .show(ui, |ui| {
+            let mut row = |a: String, b: String| {
+                ui.label(a);
+                ui.label(b);
+                ui.end_row();
+            };
+            row(
+                "Front point".into(),
+                format!(
+                    "{} of {}{}",
+                    idx + 1,
+                    c.result.front.len(),
+                    if cd.on_boundary {
+                        " (on constraint boundary)"
+                    } else {
+                        ""
+                    }
+                ),
+            );
+            row("Wing loading W/S".into(), u.fmt(Dim::WingLoading, cd.ws));
+            row(sol.axis_label.clone(), format!("{:.3}", cd.loading));
+            row("Takeoff weight".into(), u.fmt(Dim::Mass, cd.w0));
+            row("Empty weight".into(), u.fmt(Dim::Mass, cd.empty));
+            row("Fuel weight".into(), u.fmt(Dim::Mass, cd.fuel));
+            row("Wing area".into(), u.fmt(Dim::Area, cd.wing_area));
+            let (v, unit) = Metric::InstalledPower.display(u, c.propeller, cd.installed);
+            row(
+                if c.propeller {
+                    "Installed power"
+                } else {
+                    "Installed thrust"
+                }
+                .into(),
+                format!("{v:.1} {unit}"),
+            );
+            if let Some(s) = f.score {
+                row("Weighted score (0 best)".into(), format!("{s:.3}"));
+            }
+        });
     ui.add_space(6.0);
     ui.label(RichText::new("Objective values").strong());
     for (j, m) in c.result.objectives.iter().enumerate() {
         let (v, unit) = m.display(u, c.propeller, f.values[j]);
         let best = c.result.front[c.optima[j]].values[j];
-        ui.label(format!("{}: {v:.2} {unit}  ({:+.1}% vs best)", m.label(), 100.0 * (f.values[j] - best) / best.abs().max(f64::MIN_POSITIVE)));
+        ui.label(format!(
+            "{}: {v:.2} {unit}  ({:+.1}% vs best)",
+            m.label(),
+            100.0 * (f.values[j] - best) / best.abs().max(f64::MIN_POSITIVE)
+        ));
     }
 }
 
@@ -411,11 +593,40 @@ mod tests {
     #[test]
     fn signature_tracks_inputs() {
         let p = Project::from_toml(include_str!("../../../examples/fighter.toml")).unwrap();
-        let a = signature(&p, &[Metric::TakeoffWeight, Metric::FuelWeight], &[1.0, 1.0], 10);
-        assert_eq!(a, signature(&p, &[Metric::TakeoffWeight, Metric::FuelWeight], &[1.0, 1.0], 10));
-        assert_ne!(a, signature(&p, &[Metric::TakeoffWeight, Metric::FuelWeight], &[1.0, 0.5], 10));
+        let a = signature(
+            &p,
+            &[Metric::TakeoffWeight, Metric::FuelWeight],
+            &[1.0, 1.0],
+            10,
+        );
+        assert_eq!(
+            a,
+            signature(
+                &p,
+                &[Metric::TakeoffWeight, Metric::FuelWeight],
+                &[1.0, 1.0],
+                10
+            )
+        );
+        assert_ne!(
+            a,
+            signature(
+                &p,
+                &[Metric::TakeoffWeight, Metric::FuelWeight],
+                &[1.0, 0.5],
+                10
+            )
+        );
         let mut q = p.clone();
         q.aero.cd0 += 0.001;
-        assert_ne!(a, signature(&q, &[Metric::TakeoffWeight, Metric::FuelWeight], &[1.0, 1.0], 10));
+        assert_ne!(
+            a,
+            signature(
+                &q,
+                &[Metric::TakeoffWeight, Metric::FuelWeight],
+                &[1.0, 1.0],
+                10
+            )
+        );
     }
 }

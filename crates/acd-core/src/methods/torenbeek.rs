@@ -25,7 +25,12 @@ pub struct Params {
 
 impl Default for Params {
     fn default() -> Self {
-        Params { n_eng: 2.0, k_t: 0.85, h_to: 21.0, cl2_ratio: 0.786 }
+        Params {
+            n_eng: 2.0,
+            k_t: 0.85,
+            h_to: 21.0,
+            cl2_ratio: 0.786,
+        }
     }
 }
 
@@ -52,11 +57,17 @@ pub fn takeoff_thrust_loading(
     span_loading_over_pie: f64,
 ) -> f64 {
     let a = k_d - 1.0 / p.n_eng;
-    1.15 * (span_loading_over_pie / (a * l_to * p.k_t * rho * G0)).sqrt() + 2.0 * p.h_to / (a * l_to)
+    1.15 * (span_loading_over_pie / (a * l_to * p.k_t * rho * G0)).sqrt()
+        + 2.0 * p.h_to / (a * l_to)
 }
 
 /// Eq. (9.20), the simplified form with `kD = 0.89` and `kT E` calibrated into 0.78.
-pub fn takeoff_thrust_loading_simplified(p: &Params, l_to: f64, rho: f64, span_loading: f64) -> f64 {
+pub fn takeoff_thrust_loading_simplified(
+    p: &Params,
+    l_to: f64,
+    rho: f64,
+    span_loading: f64,
+) -> f64 {
     let f = p.n_eng / (0.89 * p.n_eng - 1.0);
     0.78 * (f * span_loading / (l_to * rho * G0)).sqrt() + 42.0 / l_to * f
 }
@@ -78,12 +89,23 @@ pub fn landing_wing_loading(rho: f64, v_app: f64, cl_max: f64) -> f64 {
 pub fn evaluate(c: &Constraint, aero: &Aero, prop: &Propulsion, ws: f64) -> Option<Limit> {
     let p = Params::default();
     match &c.kind {
-        ConstraintKind::LandingRoll { altitude, distance, decel_g, .. } => {
-            let Some(v_app) = approach_speed(distance.0, *decel_g) else { return Some(Limit::Impossible) };
+        ConstraintKind::LandingRoll {
+            altitude,
+            distance,
+            decel_g,
+            ..
+        } => {
+            let Some(v_app) = approach_speed(distance.0, *decel_g) else {
+                return Some(Limit::Impossible);
+            };
             let rho = c.atmosphere(altitude.0).density;
-            Some(Limit::MaxWingLoading(landing_wing_loading(rho, v_app, aero.cl_max_landing) / c.beta))
+            Some(Limit::MaxWingLoading(
+                landing_wing_loading(rho, v_app, aero.cl_max_landing) / c.beta,
+            ))
         }
-        ConstraintKind::TakeoffRoll { altitude, distance, .. } => {
+        ConstraintKind::TakeoffRoll {
+            altitude, distance, ..
+        } => {
             // Propeller aircraft: chapter 9 is formulated for thrust; use the master equation.
             if matches!(prop, Propulsion::Propeller { .. }) {
                 return None;
@@ -140,14 +162,21 @@ mod tests {
                 if f(lo) < 0.0 {
                     for _ in 0..200 {
                         let mid = 0.5 * (lo + hi);
-                        if f(mid) < 0.0 { lo = mid } else { hi = mid }
+                        if f(mid) < 0.0 {
+                            lo = mid
+                        } else {
+                            hi = mid
+                        }
                     }
                     best = best.min(lo);
                 }
                 lam += 0.01;
             }
             let approx = 1.15 * omega.sqrt() + 2.0;
-            assert!((approx - best).abs() / best < 0.06, "omega {omega}: exact {best}, approx {approx}");
+            assert!(
+                (approx - best).abs() / best < 0.06,
+                "omega {omega}: exact {best}, approx {approx}"
+            );
         }
     }
 
@@ -185,11 +214,28 @@ mod tests {
 
     #[test]
     fn takeoff_limit_shrinks_with_longer_field() {
-        let aero = Aero { cd0: 0.02, k1: 0.045, k2: 0.0, cl_max_clean: 1.4, cl_max_takeoff: 2.0, cl_max_landing: 2.6, delta_cd0_takeoff: 0.02 };
-        let prop = Propulsion::HighBypass { throttle_ratio: 1.0 };
+        let aero = Aero {
+            cd0: 0.02,
+            k1: 0.045,
+            k2: 0.0,
+            cl_max_clean: 1.4,
+            cl_max_takeoff: 2.0,
+            cl_max_landing: 2.6,
+            delta_cd0_takeoff: 0.02,
+        };
+        let prop = Propulsion::HighBypass {
+            throttle_ratio: 1.0,
+        };
         let mk = |d: f64| Constraint {
             name: "to".into(),
-            kind: ConstraintKind::TakeoffRoll { altitude: crate::units::Qty(0.0), distance: crate::units::Qty(d), mu: 0.02, liftoff_speed_factor: 1.2, rotation_time: 3.0, obstacle_height: None },
+            kind: ConstraintKind::TakeoffRoll {
+                altitude: crate::units::Qty(0.0),
+                distance: crate::units::Qty(d),
+                mu: 0.02,
+                liftoff_speed_factor: 1.2,
+                rotation_time: 3.0,
+                obstacle_height: None,
+            },
             beta: 1.0,
             cdr: 0.0,
             delta_isa: 0.0,
@@ -197,8 +243,12 @@ mod tests {
             thrust_factor: 1.0,
             engines_total: None,
         };
-        let Some(Limit::Loading(a)) = evaluate(&mk(1800.0), &aero, &prop, 6000.0) else { panic!() };
-        let Some(Limit::Loading(b)) = evaluate(&mk(2600.0), &aero, &prop, 6000.0) else { panic!() };
+        let Some(Limit::Loading(a)) = evaluate(&mk(1800.0), &aero, &prop, 6000.0) else {
+            panic!()
+        };
+        let Some(Limit::Loading(b)) = evaluate(&mk(2600.0), &aero, &prop, 6000.0) else {
+            panic!()
+        };
         assert!(a > b && b > 0.0);
     }
 }

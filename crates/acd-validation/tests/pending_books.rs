@@ -13,4 +13,7 @@ macro_rules! pending {
     };
 }
 
-pending!(roskam_part7_milspec_requirements, "Roskam Part VII mil-spec (MIL-F-8785C) requirement tables");
+pending!(
+    roskam_part7_milspec_requirements,
+    "Roskam Part VII mil-spec (MIL-F-8785C) requirement tables"
+);

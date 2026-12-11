@@ -82,7 +82,10 @@ pub const GROUPS: &[&str] = &[
 
 pub fn group_of(key: &str) -> &'static str {
     let prefix = key.split('.').next().unwrap_or("");
-    AREAS.iter().find(|(_, p)| *p == prefix).map_or("Reference", |(g, _)| g)
+    AREAS
+        .iter()
+        .find(|(_, p)| *p == prefix)
+        .map_or("Reference", |(g, _)| g)
 }
 
 pub const GLOSSARY: &[(&str, &str)] = &[
