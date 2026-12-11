@@ -24,7 +24,8 @@ fn colormap(t: f32) -> Color32 {
     Color32::from_rgb(lerp(60.0, 235.0), lerp(130.0, 110.0), lerp(200.0, 40.0))
 }
 
-pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View) {
+pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View, pick: &mut Option<(f64, f64)>) {
+    let _ = pick;
     let size = ui.available_size();
     let (resp, painter) = ui.allocate_painter(size, Sense::drag());
     if resp.dragged() {

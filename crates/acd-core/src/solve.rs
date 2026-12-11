@@ -52,6 +52,8 @@ pub struct Solution {
     pub curve: Vec<CurvePoint>,
     pub surface: Surface,
     pub design: Option<DesignPoint>,
+    /// Assumptions and limitations that apply to this result.
+    pub notes: Vec<String>,
 }
 
 fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
@@ -80,11 +82,7 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
     let ws_hi = p.sweep.ws_max.0.min(ws_cap);
     let ws_grid = linspace(p.sweep.ws_min.0, ws_hi.max(p.sweep.ws_min.0 * 1.0001), p.sweep.n_ws);
 
-    let mut names: Vec<String> = cons
-        .iter()
-        .filter(|c| matches!(crate::methods::evaluate(method, c, aero, &p.propulsion, 1000.0), crate::constraints::Limit::Loading(_) | crate::constraints::Limit::Impossible))
-        .map(|c| c.name.clone())
-        .collect();
+    let mut names: Vec<String> = cons.iter().filter(|c| !c.is_wing_loading_limit()).map(|c| c.name.clone()).collect();
     if let Some((n, _)) = &lay.hover_floor {
         names.push(n.clone());
     }
@@ -93,6 +91,11 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
         let r = req?;
         size(ws, r).map(|s| s.objective(p.objective))
     };
+    // The mission depends only on W/S: integrate it once per wing-loading column.
+    let fuel_fracs: Vec<f64> = ws_grid
+        .par_iter()
+        .map(|&ws| crate::mission::fuel_fraction(&p.mission, aero, ws, p.masses.fuel_reserve_factor).fuel_fraction)
+        .collect();
 
     // Boundary curve (parallel over wing loading).
     let curve: Vec<CurvePoint> = ws_grid
@@ -119,8 +122,9 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
             ws_grid
                 .iter()
                 .zip(&curve)
-                .map(|(&ws, c)| match c.required {
-                    Some(r) if l >= r => size(ws, l).map(|s| s.objective(p.objective)),
+                .zip(&fuel_fracs)
+                .map(|((&ws, c), &ff)| match c.required {
+                    Some(r) if l >= r => crate::sizing::size_core(&p.masses, &p.weight_model, lay, ff, aero, ws, l).map(|s| s.objective(p.objective)),
                     _ => None,
                 })
                 .collect()
@@ -187,8 +191,13 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
         })
     });
 
+    let mut notes = Vec::new();
+    if p.propulsion.is_propeller() && p.constraints.iter().any(|c| matches!(c.kind, crate::constraints::ConstraintKind::TakeoffRoll { .. })) {
+        notes.push("Takeoff power uses the cruise propeller efficiency at 0.7 V_TO. Static and low-speed efficiency is lower, so the takeoff power loading is optimistic.".to_string());
+    }
     Solution {
         name: p.name.clone(),
+        notes,
         axis_label: p.propulsion.axis_label().to_string(),
         objective_label: p.objective.label().to_string(),
         constraint_names: names,

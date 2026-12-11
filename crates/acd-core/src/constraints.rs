@@ -30,6 +30,16 @@ pub struct Aero {
     pub delta_cd0_takeoff: f64,
 }
 
+/// Flap configuration used by a stall-speed constraint.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StallConfig {
+    #[default]
+    Clean,
+    Takeoff,
+    Landing,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConstraintKind {
@@ -70,7 +80,13 @@ pub enum ConstraintKind {
         touchdown_speed_factor: f64,
     },
     /// Stall speed limit. Limits wing loading.
-    Stall { altitude: Length, speed: Speed },
+    Stall {
+        altitude: Length,
+        speed: Speed,
+        /// Which CLmax applies: clean (default), takeoff or landing flaps.
+        #[serde(default)]
+        configuration: StallConfig,
+    },
 }
 
 fn default_mu() -> f64 {
@@ -140,6 +156,11 @@ pub fn thrust_to_weight_inst(
 }
 
 impl Constraint {
+    /// True for constraints that cap wing loading (stall, landing roll) rather than set a thrust loading.
+    pub fn is_wing_loading_limit(&self) -> bool {
+        matches!(self.kind, ConstraintKind::Stall { .. } | ConstraintKind::LandingRoll { .. })
+    }
+
     /// Evaluate at takeoff wing loading `ws` (N/m2).
     pub fn evaluate(&self, aero: &Aero, prop: &Propulsion, ws: f64) -> Limit {
         let w = self.beta * ws;
@@ -160,9 +181,14 @@ impl Constraint {
                 let (m, v) = mach_speed(altitude.0, *mach, *speed);
                 (altitude.0, m, v, *n, ps.0, aero.cl_max_clean)
             }
-            ConstraintKind::Stall { altitude, speed } => {
+            ConstraintKind::Stall { altitude, speed, configuration } => {
                 let rho = isa(altitude.0).density;
-                return Limit::MaxWingLoading(0.5 * rho * speed.0 * speed.0 * aero.cl_max_clean / self.beta);
+                let cl_max = match configuration {
+                    StallConfig::Clean => aero.cl_max_clean,
+                    StallConfig::Takeoff => aero.cl_max_takeoff,
+                    StallConfig::Landing => aero.cl_max_landing,
+                };
+                return Limit::MaxWingLoading(0.5 * rho * speed.0 * speed.0 * cl_max / self.beta);
             }
             ConstraintKind::LandingRoll { altitude, distance, decel_g, touchdown_speed_factor } => {
                 let rho = isa(altitude.0).density;
@@ -309,7 +335,7 @@ mod tests {
         let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
         let mk = |v: f64| Constraint {
             name: "s".into(),
-            kind: ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(v) },
+            kind: ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(v), configuration: StallConfig::Clean },
             beta: 1.0,
             cdr: 0.0,
         };
@@ -364,5 +390,23 @@ mod tests {
             v += dv;
         }
         assert!((s + t_r * v_to - dist).abs() < 0.5, "s_G + s_R = {}", s + t_r * v_to);
+    }
+
+    #[test]
+    fn stall_configuration_selects_cl_max() {
+        let a = aero();
+        let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
+        let mk = |cfg| Constraint {
+            name: "s".into(),
+            kind: ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(60.0), configuration: cfg },
+            beta: 1.0,
+            cdr: 0.0,
+        };
+        let w = |cfg| match mk(cfg).evaluate(&a, &p, 1.0) {
+            Limit::MaxWingLoading(w) => w,
+            _ => panic!(),
+        };
+        assert!((w(StallConfig::Landing) / w(StallConfig::Clean) - a.cl_max_landing / a.cl_max_clean).abs() < 1e-12);
+        assert!((w(StallConfig::Takeoff) / w(StallConfig::Clean) - a.cl_max_takeoff / a.cl_max_clean).abs() < 1e-12);
     }
 }

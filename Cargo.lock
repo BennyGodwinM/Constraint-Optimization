@@ -81,9 +81,13 @@ name = "acd-ui"
 version = "0.1.0"
 dependencies = [
  "acd-core",
+ "acd-mdo",
+ "acd-report",
+ "acd-tools",
  "eframe",
  "egui_plot",
  "rfd",
+ "serde_json",
  "toml",
 ]
 

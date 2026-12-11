@@ -113,6 +113,49 @@ pub fn size_with(
     loading: f64,
 ) -> Option<Sized> {
     let mission = fuel_fraction(segments, aero, ws, masses.fuel_reserve_factor);
+    let c = size_core(masses, model, layout, mission.fuel_fraction, aero, ws, loading)?;
+    Some(Sized { w0: c.w0, payload: c.payload, fuel: c.fuel, wing: c.wing, engine: c.engine, fixed: c.fixed, lift_system: c.lift_system, empty: c.empty, mission })
+}
+
+/// Weights without the mission table: allocation-free, used for the surface grid. The mission
+/// fuel fraction depends only on W/S, so callers compute it once per wing-loading column.
+#[derive(Clone, Copy, Debug)]
+pub struct Core {
+    pub w0: f64,
+    pub payload: f64,
+    pub fuel: f64,
+    pub wing: f64,
+    pub engine: f64,
+    pub fixed: f64,
+    pub lift_system: f64,
+    pub empty: f64,
+}
+
+impl Core {
+    pub fn objective(&self, o: Objective) -> f64 {
+        match o {
+            Objective::TakeoffWeight => self.w0,
+            Objective::EmptyWeight => self.empty,
+            Objective::FuelWeight => self.fuel,
+        }
+    }
+}
+
+/// Core of [`size_with`] given the already evaluated mission fuel fraction (including reserves).
+pub fn size_core(
+    masses: &Masses,
+    model: &WeightModel,
+    layout: &ResolvedLayout,
+    fuel_fraction: f64,
+    aero: &Aero,
+    ws: f64,
+    loading: f64,
+) -> Option<Core> {
+    let _ = aero;
+    struct M {
+        fuel_fraction: f64,
+    }
+    let mission = M { fuel_fraction };
     let d = &layout.deltas;
     let wing_frac = masses.wing_mass_per_area * d.wing_mass_factor * G0 / ws;
     let engine_frac = loading / masses.engine_specific;
@@ -171,7 +214,7 @@ pub fn size_with(
     let engine = w0 * engine_frac;
     let fixed = w0 * fixed_frac;
     let lift_system = w0 * lift_frac;
-    Some(Sized { w0, payload, fuel, wing, engine, fixed, lift_system, empty: wing + engine + fixed + lift_system, mission })
+    Some(Core { w0, payload, fuel, wing, engine, fixed, lift_system, empty: wing + engine + fixed + lift_system })
 }
 
 #[cfg(test)]
