@@ -25,6 +25,9 @@ except ModuleNotFoundError:  # pragma: no cover
     import tomli as tomllib  # type: ignore
 
 
+MAX_PLAUSIBLE_CL_MAX = 10.0  # mirrors acd_core::project::MAX_PLAUSIBLE_CL_MAX
+
+
 class ProjectError(ValueError):
     pass
 
@@ -429,6 +432,11 @@ def normalise(raw: dict) -> dict:
         aero[k] = _num("aero", k, aero_raw.get(k, d), None)
     if aero["cd0"] <= 0 or aero["k1"] <= 0:
         raise ProjectError("aero.cd0 and aero.k1 must be positive")
+    for k in ("cl_max_clean", "cl_max_takeoff", "cl_max_landing"):
+        if aero[k] > MAX_PLAUSIBLE_CL_MAX:
+            raise ProjectError(
+                f"aero.{k} = {aero[k]} is not physical (more than {MAX_PLAUSIBLE_CL_MAX}); powered lift is modelled through the layout lift system"
+            )
     p["aero"] = aero
     if raw.get("aero_buildup") is not None:
         p["aero_buildup"] = normalise_aero_buildup(raw["aero_buildup"])
@@ -449,6 +457,8 @@ def normalise(raw: dict) -> dict:
             prop[k] = v
         else:
             prop[k] = _num("propulsion", k, v, None)
+    if kind == "propeller" and not 0 < prop["eta"] <= 1:
+        raise ProjectError("propulsion.eta must be in (0, 1]")
     p["propulsion"] = prop
 
     m_raw = raw.get("masses") or {}
@@ -458,6 +468,10 @@ def normalise(raw: dict) -> dict:
     masses = {"payload": _num("masses", "payload", m_raw["payload"], "mass")}
     for k, d in MASS_DEFAULTS.items():
         masses[k] = _num("masses", k, m_raw.get(k, d), None)
+    if not masses["wing_mass_per_area"] > 0:
+        raise ProjectError("masses.wing_mass_per_area must be positive")
+    if not masses["fuel_reserve_factor"] >= 1:
+        raise ProjectError("masses.fuel_reserve_factor must be at least 1 (1.06 = 6 % reserve)")
     p["masses"] = masses
 
     p["mission"] = []
@@ -470,6 +484,12 @@ def normalise(raw: dict) -> dict:
         seg.update(_fill(f"mission[{i}]", s, SEGMENT_FIELDS[t], SEGMENT_DIMS))
         if t == "cruise" and seg["mach"] is None and seg["speed"] is None:
             raise ProjectError(f"mission[{i}] needs 'mach' or 'speed'")
+        if t == "fixed" and not 0 < seg["fraction"] <= 1:
+            raise ProjectError(f"mission segment '{seg['name']}': fraction must be in (0, 1], got {seg['fraction']}")
+        if t == "cruise" and not (seg["range"] >= 0 and seg["sfc"] > 0):
+            raise ProjectError(f"mission segment '{seg['name']}' needs range >= 0 and sfc > 0")
+        if t == "loiter" and not (seg["endurance"] >= 0 and seg["sfc"] > 0):
+            raise ProjectError(f"mission segment '{seg['name']}' needs endurance >= 0 and sfc > 0")
         p["mission"].append(seg)
 
     cons = raw.get("constraints") or []

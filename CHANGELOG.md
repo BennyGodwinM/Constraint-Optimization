@@ -19,6 +19,14 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ### Added
 - Climb-gradient constraint (`type = "climb_gradient"`) for the FAR 25 climb rules (second segment, approach climb, landing climb): gradient flown at a multiple of the configuration's stall speed, with `engines_total` for one-engine-out cases. Editor form, help topic and Python parity included; the tactical airlifter example carries the three FAR 25 cases (Roskam Part I Sec. 3.4.6).
 
+### Fixed (v0.2.0)
+- Physically invalid inputs are rejected at load with the field name, in Rust and the Python engine: fixed mission fraction outside (0, 1], `fuel_reserve_factor` below 1, non-positive `wing_mass_per_area`, propeller `eta` outside (0, 1], CLmax above 10, non-positive sfc (#95).
+- Statistical weight models (Raymer, Roskam, BWB) no longer report negative engine or tiny wing masses: the regression empty weight is split into plain wing and engine estimates (kept positive) plus "other" (#70).
+- Unknown keys in project files are rejected by name (#71).
+- Infeasible projects exit non-zero with a reason; payload, engine_specific, cl_max and cruise Mach are validated (#72).
+- Sidebar sliders show their full labels above a full-width track; the Buildup tab now has a stacked mass bar, per-item share bars and margin bars (#73).
+- `acd run` validates `--format` and `--pareto` before solving; the thread count honours RAYON_NUM_THREADS (#75).
+- `acd pareto | head` exits quietly on a closed pipe (#74).
 ## [0.2.0] - Methods, requirements library and component weights
 
 ### Added
