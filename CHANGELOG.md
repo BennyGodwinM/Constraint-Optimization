@@ -9,6 +9,15 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+## [0.2.1] - Live optimizer, cost model and FAR 25 groundwork
+
+### Added
+- The OpenMDAO tab and the top-bar Optimize button run the engine live: stage, job count, objective trace and the design point found so far appear while it works, and Cancel stops the engine instead of ignoring its answer.
+- Climb-gradient constraint (`type = "climb_gradient"`) for the FAR 25 climb rules (second segment, approach climb, landing climb): gradient flown at a multiple of the configuration's stall speed, with `engines_total` for one-engine-out cases. Editor form, help topic and Python parity included; the tactical airlifter example carries the three FAR 25 cases (Roskam Part I Sec. 3.4.6).
+
+### Changed
+- CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
+
 ### Fixed
 - OpenMDAO `cost` objective: the jet engine cost coefficient is 3112 as printed in Raymer Eq. 18.8 (p. 697), not 1548; Python now agrees with the Rust cost model (#20).
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
@@ -28,6 +37,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - Sidebar sliders show their full labels above a full-width track; the Buildup tab now has a stacked mass bar, per-item share bars and margin bars (#73).
 - `acd run` validates `--format` and `--pareto` before solving; the thread count honours RAYON_NUM_THREADS (#75).
 - `acd pareto | head` exits quietly on a closed pipe (#74).
+
 ## [0.2.0] - Methods, requirements library and component weights
 
 ### Added
@@ -36,6 +46,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
   friction and form factors (Raymer Eqs. 12.26 to 12.33), rough-skin cutoff Reynolds number, wing wetted area, Oswald
   efficiency (Eqs. 12.47 to 12.49) and Korn/Lock wave drag. Optional `[aero_buildup]` project table replaces `aero.cd0` and `aero.k1` (areas as ratios to wing area; example `aero_buildup_fighter.toml`), mirrored in the OpenMDAO engine (#18).
 - `acd new --class <c> --requirements mil3013` and an "Apply MIL-STD-3013 definitions" menu in the editor's Constraints card: takeoff (50 ft obstacle, 1.10 Vs liftoff), landing, ceilings (rate of climb), maximum speed and sustained turn are replaced by the specification's definitions, keeping your distances, altitudes and Mach numbers. If that leaves no feasible design, the message says which takeoff distance first works.
+- Docs: theory page section on the `[aero_buildup]` drag polar and its coupling to the MDO geometry variables (#18).
 - OpenMDAO engine: with both `[aero_buildup]` and `[mdo.geometry]`, the geometry variables drive the component buildup: wing thickness and sweep feed the wing components' form factor (`wing_components` option), aspect ratio and sweep feed `k1`, replacing the `geometry_scales` shortcut for cd0 and k1 (#18, #23). Python only.
 - Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
 - Cost objective for trade studies: Raymer's modified DAPCA IV (Ch. 18, Eqs. 18.1 to 18.9) as `acd pareto --objectives w0,cost` and a Cost choice on the Trade study tab, reading the same `[mdo.cost]` options as the Python engine. The cost is a ranking number in 2012 dollars.
@@ -127,7 +138,8 @@ First release: Windows only, free and open source (MIT).
 - Windows release pipeline that bundles a private Python/OpenMDAO runtime.
 - Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
 
-[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BennyGodwinM/Constraint-Optimization/releases/tag/v0.1.0
