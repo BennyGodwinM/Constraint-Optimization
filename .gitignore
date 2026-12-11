@@ -4,3 +4,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 /mdo-out
+
+# User guide
+docs/_build/
+docs/_generated/*/acd/
+docs/_generated/*/mdo/
+docs/_generated/short/*-out/

@@ -1,0 +1,12 @@
+OpenMDAO optimization and constraint analysis for acd projects
+
+Usage: acd-mdo <COMMAND>
+
+Commands:
+  run     Optimize a project file with OpenMDAO
+  engine  Show which Python and OpenMDAO will be used
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version

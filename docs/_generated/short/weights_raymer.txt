@@ -1,0 +1,7 @@
+Fighter with Raymer statistical empty weight (example)  (solved in 3.6 ms on 4 threads)
+  objective      minimum takeoff weight = 21112.1 lb
+  W/S            71.3 psf
+  T/W            0.883
+  wing area      296.0 ft²
+  active         Takeoff 1500 ft
+  buildup        payload 3968.3 lb | fuel 3611.4 lb | wing 47.3 lb | engine -43.7 lb | other 13528.8 lb

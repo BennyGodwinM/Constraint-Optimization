@@ -1,0 +1,8 @@
+Show which Python and OpenMDAO the optimizer would use
+
+Usage: acd engine [OPTIONS]
+
+Options:
+      --python <PYTHON>  
+      --engine <ENGINE>  
+  -h, --help             Print help
