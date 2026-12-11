@@ -100,3 +100,32 @@ def test_gradients_do_not_depend_on_the_hash_seed():
             timeout=300,
         )
         assert out.stdout.split()[-2:] == ["optimal", "True"], (seed, out.stdout, out.stderr[-500:])
+
+
+def _buildup_fighter():
+    from pathlib import Path
+
+    from acd_mdo.project import load
+
+    p, _ = load(Path(__file__).resolve().parents[2] / "examples" / "aero_buildup_fighter.toml")
+    return p
+
+
+def test_buildup_follows_geometry_and_keeps_complex_step_exact():
+    p = _buildup_fighter()
+    b = p["aero_buildup"]
+    g = normalise_geometry({"aspect_ratio": b["aspect_ratio"], "sweep": b["le_sweep_deg"], "thickness": 0.06, "wave_drag": False})
+    base = ph.effective_aero({**p, "geometry": g})
+    thick = ph.effective_aero({**p, "geometry": {**g, "thickness": 0.12}})
+    assert thick["cd0"] > base["cd0"]  # thicker wing: larger form factor
+    hi = ph.effective_aero({**p, "geometry": {**g, "aspect_ratio": g["aspect_ratio"] + 1.0}})
+    assert hi["k1"] != base["k1"] and hi["cd0"] == pytest.approx(base["cd0"])
+    z = ph.effective_aero({**p, "geometry": {**g, "sweep": g["sweep"] + 1e-30j}})  # complex step must not raise
+    assert np.isfinite(z["cd0"].real)
+
+
+def test_buildup_geometry_optimisation_runs():
+    p = _buildup_fighter()
+    r = run(p, {"geometry": {**GEO, "wave_drag": False}, "design_variables": DVS})
+    assert r["success"] if "success" in r else r["design"]["w0"] > 0
+    assert 0.04 <= r["design"]["geometry"]["thickness"] <= 0.12

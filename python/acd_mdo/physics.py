@@ -608,6 +608,8 @@ def effective_aero(p: dict) -> dict:
         from . import aero_buildup as ab
 
         b = p["aero_buildup"]
+        if p.get("geometry"):
+            b = ab.with_geometry(b, p["geometry"])
         cd0 = ab.parasite(b, 1.0, b["mach"], b["altitude"])["cd0"]
         k1 = ab.k1(b["aspect_ratio"], b["le_sweep_deg"])
     out = {
@@ -622,8 +624,9 @@ def effective_aero(p: dict) -> dict:
     g = p.get("geometry")
     if g:
         s = geometry_scales(g)
-        out["cd0"] = out["cd0"] * s["cd0"]
-        out["k1"] = out["k1"] * s["k1"]
+        if not p.get("aero_buildup"):  # with a buildup, the geometry already enters cd0 and k1 through its components
+            out["cd0"] = out["cd0"] * s["cd0"]
+            out["k1"] = out["k1"] * s["k1"]
         for k in ("cl_max_clean", "cl_max_takeoff", "cl_max_landing"):
             out[k] = out[k] * s["cl_max"]
         out["wave"] = {"kappa": g["kappa"], "tc": g["thickness"], "cos": s["cos"]} if g["wave_drag"] else None
