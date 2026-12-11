@@ -23,6 +23,9 @@ Expand-Archive $zip -DestinationPath $py -Force
 $pth = Get-ChildItem $py -Filter "python*._pth" | Select-Object -First 1
 (Get-Content $pth.FullName) -replace '^#\s*import site', 'import site' | Set-Content $pth.FullName
 Add-Content $pth.FullName "Lib\site-packages"
+# The embeddable build ignores PYTHONPATH when a ._pth file exists, so list the engine folder
+# (shipped next to runtime/) explicitly; paths in a ._pth file are relative to that file.
+Add-Content $pth.FullName "..\engine"
 
 # Install the requirements with the build machine's pip into the bundled site-packages.
 $site = Join-Path $py "Lib\site-packages"
@@ -38,6 +41,6 @@ Copy-Item -Recurse -Force (Join-Path $root "python\acd_mdo") $eng
 Get-ChildItem $eng -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
 
 # Smoke test: the bundled interpreter must import the engine and OpenMDAO.
-$env:PYTHONPATH = $eng
+$env:PYTHONPATH = $null
 & (Join-Path $py "python.exe") -m acd_mdo --version
 if ($LASTEXITCODE -ne 0) { throw "bundled Python could not run the engine" }
