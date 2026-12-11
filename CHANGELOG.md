@@ -11,7 +11,8 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ### Fixed
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
-  a stray empty `scipy` wheel or `__pycache__` folders (#76).
+  a stray empty `scipy` wheel or `__pycache__` folders (#75).
+- The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
 
 ### Added
 - Tier 2 component weight buildups: new `component_weights` module with Raymer's

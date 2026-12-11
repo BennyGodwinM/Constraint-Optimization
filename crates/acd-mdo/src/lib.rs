@@ -131,7 +131,7 @@ fn command(cfg: &EngineConfig) -> Result<(Command, String), MdoError> {
         path.push(old);
     }
     let mut cmd = Command::new(&py);
-    cmd.env("PYTHONPATH", path).env("PYTHONIOENCODING", "utf-8").env("OPENMDAO_REPORTS", "0");
+    cmd.env("PYTHONPATH", path).env("PYTHONDONTWRITEBYTECODE", "1").env("PYTHONIOENCODING", "utf-8").env("OPENMDAO_REPORTS", "0");
     Ok((cmd, py.display().to_string()))
 }
 
