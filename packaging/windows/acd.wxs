@@ -21,7 +21,12 @@
     <ui:WixUI Id="WixUI_FeatureTree" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="Aircraft Constraint Designer" />
+      <Directory Id="INSTALLFOLDER" Name="Aircraft Constraint Designer">
+        <!-- Files Include="dir\**" installs relative to the part before the wildcard, so each tree gets its own directory. -->
+        <Directory Id="ExamplesDir" Name="examples" />
+        <Directory Id="RuntimeDir" Name="runtime" />
+        <Directory Id="EngineDir" Name="engine" />
+      </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="StartMenuDir" Name="Aircraft Constraint Designer" />
@@ -32,12 +37,16 @@
       <Files Include="$(var.Source)\*.exe" />
       <Files Include="$(var.Source)\*.md" />
       <Files Include="$(var.Source)\LICENSE" />
+    </ComponentGroup>
+    <ComponentGroup Id="ExampleFiles" Directory="ExamplesDir">
       <Files Include="$(var.Source)\examples\**" />
     </ComponentGroup>
 
     <!-- Private Python + OpenMDAO (runtime\ and engine\), found by acd-mdo next to the exes. -->
-    <ComponentGroup Id="EngineFiles" Directory="INSTALLFOLDER">
+    <ComponentGroup Id="RuntimeFiles" Directory="RuntimeDir">
       <Files Include="$(var.Source)\runtime\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="EngineFiles" Directory="EngineDir">
       <Files Include="$(var.Source)\engine\**" />
     </ComponentGroup>
 
@@ -67,8 +76,10 @@
     <Feature Id="Main" Title="Aircraft Constraint Designer" Level="1" AllowAbsent="no" Display="expand"
              Description="The app, command-line tools and example projects.">
       <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="ExampleFiles" />
       <Feature Id="Engine" Title="OpenMDAO optimizer (bundled Python)" Level="1" AllowAbsent="yes"
                Description="Private Python and OpenMDAO so the optimizer works without installing anything else.">
+        <ComponentGroupRef Id="RuntimeFiles" />
         <ComponentGroupRef Id="EngineFiles" />
       </Feature>
       <Feature Id="StartMenu" Title="Start menu shortcuts" Level="1" AllowAbsent="yes">

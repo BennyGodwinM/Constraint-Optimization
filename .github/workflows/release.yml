@@ -74,7 +74,7 @@ jobs:
           if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "install failed: $($p.ExitCode)" }
           $dir = "$env:ProgramFiles\Aircraft Constraint Designer"
           foreach ($f in "acd.exe", "acd-ui.exe", "acd-mdo.exe", "runtime\python.exe", "engine\acd_mdo\__init__.py", "examples") {
-            if (-not (Test-Path "$dir\$f")) { throw "missing after install: $f" }
+            if (-not (Test-Path "$dir\$f")) { Get-ChildItem $dir | Out-String | Write-Host; throw "missing after install: $f" }
           }
           if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Aircraft Constraint Designer\Aircraft Constraint Designer.lnk")) { throw "missing Start menu shortcut" }
           # PATH was written to the machine environment; read it back as a fresh terminal would.
