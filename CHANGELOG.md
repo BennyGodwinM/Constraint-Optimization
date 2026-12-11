@@ -9,6 +9,8 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+## [0.1.1] - Packaging fix
+
 ### Fixed
 - Windows release: the bundled Python could not import the engine (the embeddable build ignores
   `PYTHONPATH`), which failed the packaging step. The engine folder is now listed in the `._pth` file.
@@ -43,5 +45,6 @@ First release: Windows only, free and open source (MIT).
 - Windows release pipeline that bundles a private Python/OpenMDAO runtime.
 - Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
 
-[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BennyGodwinM/Constraint-Optimization/releases/tag/v0.1.0
