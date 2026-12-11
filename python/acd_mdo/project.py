@@ -208,6 +208,8 @@ LAYOUT_KINDS = {
     "conventional": {},
     "canard": {"k1_factor": 1.05, "cl_max_clean_factor": 0.95, "cl_max_takeoff_factor": 0.97, "cl_max_landing_factor": 0.97, "fixed_fraction_factor": 0.98},
     "tandem_wing": {"cd0_factor": 1.03, "k1_factor": 0.95, "cl_max_clean_factor": 1.055, "cl_max_takeoff_factor": 0.98, "cl_max_landing_factor": 0.98, "fixed_fraction_factor": 0.97, "wing_mass_factor": 1.05},
+    "joined_wing": {"cd0_factor": 1.03, "k1_factor": 0.93, "cl_max_clean_factor": 1.055, "cl_max_takeoff_factor": 0.98, "cl_max_landing_factor": 0.98, "fixed_fraction_factor": 0.97, "wing_mass_factor": 0.80},
+    "box_wing": {"cd0_factor": 1.08, "k1_factor": 0.685, "cl_max_clean_factor": 1.0, "cl_max_takeoff_factor": 0.98, "cl_max_landing_factor": 0.98, "fixed_fraction_factor": 0.95, "wing_mass_factor": 1.10},
     "flying_wing": {"cd0_factor": 0.41, "k1_factor": 1.57, "cl_max_clean_factor": 0.90, "cl_max_takeoff_factor": 0.80, "cl_max_landing_factor": 0.80, "fixed_fraction_factor": 0.80, "wing_mass_factor": 0.90, "empty_weight_factor": 0.93},
     "blended_wing_body": {"cd0_factor": 0.47, "k1_factor": 1.32, "cl_max_clean_factor": 0.90, "cl_max_takeoff_factor": 0.85, "cl_max_landing_factor": 0.85, "fixed_fraction_factor": 0.85, "wing_mass_factor": 1.0, "empty_weight_factor": 0.97},
     "twin_boom": {"cd0_factor": 1.06, "fixed_fraction_factor": 1.04, "empty_weight_factor": 1.02},

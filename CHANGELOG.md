@@ -10,6 +10,8 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ## [Unreleased]
 
 ### Added
+- Layouts: joined wing and box wing (`layout = "joined_wing"`, `"box_wing"`), with Torenbeek-sourced
+  induced-drag and structure factors (placeholders marked), help topics, examples and Python parity. (v0.5.0)
 - Raymer method overlay (Aircraft Design: A Conceptual Approach, 6th ed., ch. 5): takeoff by the takeoff
   parameter (curves digitised from Fig. 5.4) and landing by Eq. 5.11. Select it as `method = "raymer"`.
   (v0.2.0)
