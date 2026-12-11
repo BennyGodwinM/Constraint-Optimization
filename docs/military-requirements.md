@@ -26,10 +26,10 @@ under `aircraft-app/books/specs/`; the `pdf_page` of every citation indexes into
   ordnance rules), cruise, loiter, descent, reserves (land, carrier, STOVL), refuel times, standard,
   hot, tropical and polar atmospheres, fuel properties, unit weights, thrust settings, catapult and deck
   launch criteria.
-* `profiles/appendix-b-missions.toml`: 26 of the 40 Appendix B mission profiles as segment tables
-  (CAS, interdiction variants, bomber, transport, AWACS, CAP, intercepts, sweep, tankers, trainers, FAC,
-  ASW, minelaying, ferry). The rest are variants (SUCAP, SEAD, self-escort, high-high interdiction,
-  reconnaissance, corps and division electronics, trainer task familiarization) and are queued.
+* `profiles/appendix-b-missions.toml`: 37 of the 40 Appendix B mission profiles as segment tables
+  (CAS, interdiction variants, SUCAP, SEAD, bomber, transport, AWACS, electronics, CAP, intercepts, sweeps,
+  reconnaissance, tankers, trainers, FAC, ASW, minelaying, ferry). Still to transcribe: B-16 (supply radius),
+  B-30 (Navy tanker) and B-32 (basic trainer task familiarization).
 * `classes/classes.toml`: per class (fighter, trainer, transport, bomber, patrol, uas-tactical, uas-male,
   uas-hale) the requirement cases that follow from the rules, each with `rule_refs`, the profiles that
   apply, and `basis`.

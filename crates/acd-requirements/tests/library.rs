@@ -14,7 +14,7 @@ fn bundled_library_loads_and_is_not_empty() {
     let l = lib();
     assert!(l.sources.len() >= 3);
     assert!(l.rules.len() >= 30, "rules: {}", l.rules.len());
-    assert!(l.profiles.len() >= 24, "profiles: {}", l.profiles.len());
+    assert!(l.profiles.len() >= 37, "profiles: {}", l.profiles.len());
 }
 
 #[test]
