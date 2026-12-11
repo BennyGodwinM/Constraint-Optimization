@@ -57,7 +57,17 @@ def main(argv: list[str] | None = None) -> int:
 
         from . import __version__
 
-        print(json.dumps({"acd_mdo": __version__, "openmdao": openmdao.__version__, "numpy": numpy.__version__, "scipy": scipy.__version__, "python": sys.version.split()[0]}))
+        print(
+            json.dumps(
+                {
+                    "acd_mdo": __version__,
+                    "openmdao": openmdao.__version__,
+                    "numpy": numpy.__version__,
+                    "scipy": scipy.__version__,
+                    "python": sys.version.split()[0],
+                }
+            )
+        )
         return 0
 
     from .optimize import MdoError, run

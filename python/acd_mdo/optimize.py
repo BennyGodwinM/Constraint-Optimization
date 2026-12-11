@@ -172,10 +172,14 @@ def check_requirements(p: dict) -> None:
     for c in p["constraints"]:
         ev = ph.evaluate(c, aero, p["propulsion"], p["sweep"]["ws_min"], p["method"], p["layout"])
         if ev.kind == "max_ws" and ev.impossible:
-            raise MdoError(f"constraint '{c['name']}': the {p['method']} method cannot meet this requirement (e.g. landing field too short for its approach-speed relation)")
+            raise MdoError(
+                f"constraint '{c['name']}': the {p['method']} method cannot meet this requirement (e.g. landing field too short for its approach-speed relation)"
+            )
         if c["type"] in ph.THRUST_TYPES and c["type"] != "takeoff_roll" and "alpha" in ev.detail:
             if float(np.real(ev.detail["alpha"])) <= 0.0:
-                raise MdoError(f"constraint '{c['name']}': the engine model gives no thrust at this altitude and Mach (lapse {float(np.real(ev.detail['alpha'])):.3g})")
+                raise MdoError(
+                    f"constraint '{c['name']}': the engine model gives no thrust at this altitude and Mach (lapse {float(np.real(ev.detail['alpha'])):.3g})"
+                )
 
 
 def starting_point(p: dict, o: dict) -> dict:
@@ -279,8 +283,20 @@ def _solve_direct(prob: om.Problem, method: str) -> dict:
     lo = np.array([float(np.ravel(dvs[n]["lower"])[0]) for n in names]) / ref
     hi = np.array([float(np.ravel(dvs[n]["upper"])[0]) for n in names]) / ref
     cnames = list(cons)
-    clo = np.concatenate([np.full(cons[c]["size"], -np.inf if cons[c]["lower"] is None or np.all(np.ravel(cons[c]["lower"]) < -1e29) else float(np.ravel(cons[c]["lower"])[0])) for c in cnames])
-    chi = np.concatenate([np.full(cons[c]["size"], np.inf if cons[c]["upper"] is None or np.all(np.ravel(cons[c]["upper"]) > 1e29) else float(np.ravel(cons[c]["upper"])[0])) for c in cnames])
+    clo = np.concatenate(
+        [
+            np.full(
+                cons[c]["size"], -np.inf if cons[c]["lower"] is None or np.all(np.ravel(cons[c]["lower"]) < -1e29) else float(np.ravel(cons[c]["lower"])[0])
+            )
+            for c in cnames
+        ]
+    )
+    chi = np.concatenate(
+        [
+            np.full(cons[c]["size"], np.inf if cons[c]["upper"] is None or np.all(np.ravel(cons[c]["upper"]) > 1e29) else float(np.ravel(cons[c]["upper"])[0]))
+            for c in cnames
+        ]
+    )
     cref = np.concatenate([np.full(cons[c]["size"], float(np.ravel(cons[c]["ref"])[0]) if cons[c]["ref"] is not None else 1.0) for c in cnames])
     cache = {}
 
@@ -345,7 +361,12 @@ def _solve_robust(prob: om.Problem, p: dict, tries: int = 2) -> dict:
         if sol["success"] and max_violation(prob, p) <= 1e-8:
             break
         again = _solve(prob)
-        sol = {**again, "iterations": sol["iterations"] + again["iterations"], "seconds": sol["seconds"] + again["seconds"], "restarts": sol.get("restarts", 0) + 1}
+        sol = {
+            **again,
+            "iterations": sol["iterations"] + again["iterations"],
+            "seconds": sol["seconds"] + again["seconds"],
+            "restarts": sol.get("restarts", 0) + 1,
+        }
     return sol
 
 
@@ -402,7 +423,16 @@ def analyse(p: dict, o: dict, prob: om.Problem, start: dict) -> dict:
     scale = np.where(scale > 0, scale, 1.0)
 
     def grad(of_name, idx, sign=1.0):
-        return sign * np.array([np.asarray(J[of_name][n]).reshape(-1, 1)[idx, 0] if np.asarray(J[of_name][n]).size > 1 else float(np.asarray(J[of_name][n]).ravel()[0]) for n in dv_names]) * scale
+        return (
+            sign
+            * np.array(
+                [
+                    np.asarray(J[of_name][n]).reshape(-1, 1)[idx, 0] if np.asarray(J[of_name][n]).size > 1 else float(np.asarray(J[of_name][n]).ravel()[0])
+                    for n in dv_names
+                ]
+            )
+            * scale
+        )
 
     gf = grad("objective", 0)
     active = [r for r in rows if r[5] > -ACTIVE_TOL]
@@ -532,7 +562,14 @@ def derivative_check(prob: om.Problem, p: dict) -> dict:
         if rel > worst_rel:
             worst_rel, worst = rel, f"d {key[0]} / d {key[1]}"
         worst_abs = max(worst_abs, err)
-    return {"method": "central finite difference", "max_relative_error": worst_rel, "max_absolute_error": worst_abs, "worst": worst, "pairs": len(data), "ok": worst_rel < 1e-4}
+    return {
+        "method": "central finite difference",
+        "max_relative_error": worst_rel,
+        "max_absolute_error": worst_abs,
+        "worst": worst,
+        "pairs": len(data),
+        "ok": worst_rel < 1e-4,
+    }
 
 
 # ---------------------------------------------------------------------------------------
@@ -563,9 +600,14 @@ def design_point(prob: om.Problem, p: dict, o: dict) -> dict:
         q = with_params(p, {k: float(v) for k, v in d["design_variables"].items()})
         g, ae = q["geometry"], ph.effective_aero(q)
         d["geometry"] = {
-            "aspect_ratio": g["aspect_ratio"], "sweep": g["sweep"], "thickness": g["thickness"],
-            "wing_area": d["wing_area"], "span": math.sqrt(g["aspect_ratio"] * d["wing_area"]),
-            "cd0": float(np.real(ae["cd0"])), "k1": float(np.real(ae["k1"])), "cl_max_clean": float(np.real(ae["cl_max_clean"])),
+            "aspect_ratio": g["aspect_ratio"],
+            "sweep": g["sweep"],
+            "thickness": g["thickness"],
+            "wing_area": d["wing_area"],
+            "span": math.sqrt(g["aspect_ratio"] * d["wing_area"]),
+            "cd0": float(np.real(ae["cd0"])),
+            "k1": float(np.real(ae["k1"])),
+            "cl_max_clean": float(np.real(ae["cl_max_clean"])),
             "wing_mass_factor": float(np.real(ph.wing_mass_factor(q))),
         }
     segs = []
@@ -817,7 +859,8 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
         "constraints": analysis["constraints"],
         "kkt": analysis["kkt"],
         "sensitivities": analysis.get("sensitivities", []),
-        "design_variables": [{"param": "ws"}, {"param": "loading"}] + [{"param": d["param"], "lower": d["lower"], "upper": d["upper"]} for d in o["design_variables"]],
+        "design_variables": [{"param": "ws"}, {"param": "loading"}]
+        + [{"param": d["param"], "lower": d["lower"], "upper": d["upper"]} for d in o["design_variables"]],
         "envelope": [{"ws": q["ws"], "required": q["required"], "driver": q["driver"], "per": q["per"]} for q in start["scan"]],
         "wing_loading_cap": ph.wing_loading_cap(_project_at(p, prob, o))[0],
     }
