@@ -82,6 +82,36 @@
    "payload": 450.0,
    "wing_mass_per_area": 22.0
   },
+  "mdo": {
+   "multistart": 6,
+   "optimizer": "SLSQP",
+   "parametric": [
+    {
+     "param": "constraints.2.speed",
+     "values": [
+      "65 kt",
+      "70 kt",
+      "75 kt",
+      "80 kt",
+      "85 kt",
+      "90 kt"
+     ]
+    },
+    {
+     "lower": "240 kt",
+     "param": "constraints.3.speed",
+     "points": 7,
+     "upper": "300 kt"
+    }
+   ],
+   "pareto": {
+    "objectives": [
+     "takeoff_weight",
+     "installed"
+    ],
+    "points": 9
+   }
+  },
   "method": "mattingly",
   "mission": [
    {

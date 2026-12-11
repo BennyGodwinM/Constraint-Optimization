@@ -6,12 +6,13 @@
 //! master equation for the rest (cruise, turn, climb, Ps), so every method yields a complete
 //! diagram. See `docs/research-brief.md` for the equation numbers and the differences.
 //!
-//! Not yet implemented: Roskam Part I. No coefficient from a book
-//! is written from memory; Raymer's takeoff lines are digitised from Fig. 5.4 (see `raymer.rs`).
+//! No coefficient from a book is written from memory; Raymer's takeoff lines are digitised from Fig. 5.4
+//! (see `raymer.rs`) and Roskam's are the printed Part I equations (see `roskam.rs`).
 
 pub mod loftin;
 pub mod nicolai;
 pub mod raymer;
+pub mod roskam;
 pub mod torenbeek;
 
 use crate::constraints::{Aero, Boundary, Constraint, Limit};
@@ -32,10 +33,12 @@ pub enum Method {
     Raymer,
     /// Nicolai and Carichner, Fundamentals of Aircraft and Airship Design Vol. 1, ch. 6.
     Nicolai,
+    /// Roskam, Airplane Design Part I, ch. 3 (FAR 23 and FAR 25 takeoff and landing correlations).
+    Roskam,
 }
 
 impl Method {
-    pub const ALL: [Method; 5] = [Method::Mattingly, Method::Torenbeek, Method::Loftin, Method::Raymer, Method::Nicolai];
+    pub const ALL: [Method; 6] = [Method::Mattingly, Method::Torenbeek, Method::Loftin, Method::Raymer, Method::Nicolai, Method::Roskam];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -44,6 +47,7 @@ impl Method {
             Method::Loftin => "Loftin / Scholz",
             Method::Raymer => "Raymer",
             Method::Nicolai => "Nicolai",
+            Method::Roskam => "Roskam",
         }
     }
 
@@ -54,6 +58,7 @@ impl Method {
             Method::Loftin => "Loftin 1980 via Scholz, Aircraft Design, HAW Hamburg, ch. 5",
             Method::Nicolai => "Nicolai & Carichner, Fundamentals of Aircraft and Airship Design Vol. 1, ch. 6 (Eqs. 6.3, 6.5)",
             Method::Raymer => "Raymer, Aircraft Design: A Conceptual Approach, 6th ed., ch. 5 (takeoff curves digitised from Fig. 5.4)",
+            Method::Roskam => "Roskam, Airplane Design Part I, ch. 3 (Eqs. 3.2 to 3.8, 3.14, 3.16)",
         }
     }
 }
@@ -66,6 +71,7 @@ pub fn evaluate(method: Method, c: &Constraint, aero: &Aero, prop: &Propulsion, 
         Method::Loftin => loftin::evaluate(c, aero, prop, ws),
         Method::Raymer => raymer::evaluate(c, aero, prop, ws),
         Method::Nicolai => nicolai::evaluate(c, aero, prop, ws),
+        Method::Roskam => roskam::evaluate(c, aero, prop, ws),
     };
     match over.unwrap_or_else(|| c.evaluate(aero, prop, ws)) {
         // Less available thrust (part throttle or an engine out) raises the required sea-level loading.

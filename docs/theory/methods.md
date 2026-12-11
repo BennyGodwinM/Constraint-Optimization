@@ -22,7 +22,7 @@ equation for those too.
 | Loftin / Scholz | takeoff (Eq. 5.10), landing (Eqs. 5.5, 5.6) | {bdg-success}`implemented` (jets) |
 | Raymer constraint set | | {bdg-warning}`planned` |
 | Nicolai constraint set | | {bdg-warning}`planned` |
-| Roskam Part I constraint set | | {bdg-warning}`planned` |
+| Roskam Part I | takeoff (FAR 23 props Eqs. 3.2 to 3.6, FAR 25 jets Eq. 3.8), landing (Eqs. 3.14, 3.16) | {bdg-success}`implemented` (climb, cruise and military ground run use the master equation) |
 
 Raymer, Nicolai & Carichner and Roskam Part I are in the project's reference list and their chapter
 maps are known (see below), but no coefficient has been written from memory: they are not implemented

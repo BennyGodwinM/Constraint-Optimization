@@ -25,7 +25,7 @@ still to be verified against the textbooks, and the roadmap.
   variables, parallel studies, and the same textbook methods, layouts and weight models as the Rust engine (unsupported fields are rejected by name). See `python/README.md`.
 
 Also shipped: PDF, Excel, HTML, JSON and CSV reports; ASWING, DUST, MBDyn, MYSTRAN and CalculiX
-adapters (`acd tools`); Mattingly, Torenbeek, Loftin, Raymer and Nicolai constraint methods;
+adapters (`acd tools`); Mattingly, Torenbeek, Loftin, Raymer, Nicolai and Roskam constraint methods;
 class templates with a military requirement library; and conventional plus unconventional layouts.
 
 Not done yet: more layouts and requirement sets (see the open issues and milestones), the

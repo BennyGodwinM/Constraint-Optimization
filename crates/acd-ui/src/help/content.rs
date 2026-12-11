@@ -700,6 +700,18 @@ pub const TOPICS: &[Topic] = &[
         doc: RB,
         ..E
     },
+    Topic {
+        key: "method.roskam",
+        title: "Roskam method",
+        summary: "Roskam's Part I takeoff and landing correlations for FAR 23 and FAR 25 airplanes.",
+        equation: "Props (FAR 23): TOP23 = (W/S)(W/P)/(sigma CLmax), s_TOG = 4.9 TOP23 + 0.009 TOP23^2 (Eq. 3.4), s_TO = 8.134 TOP23 + 0.0149 TOP23^2 (Eq. 3.6); landing s_L = 0.5136 Vs^2 (Eq. 3.14)\nJets (FAR 25): s_TOFL = 37.5 (W/S)/(sigma CLmax (T/W)) (Eq. 3.8); landing s_FL = 0.3 VA^2, VA = 1.3 Vs (Eq. 3.16)",
+        effect: "Takeoff gives P/W (propellers) or T/W (jets) directly from W/S and CLmax; landing gives a maximum wing loading from the stall speed the distance allows. Cruise, climb, turn, Ps and stall use the master equation.",
+        pitfalls: "These are statistical correlations for FAR 23 and 25 airplanes, in ft, lb, hp and knots, with large scatter in the source charts. Propellers get the FAR 23 forms and jets the FAR 25 forms regardless of certification. A takeoff constraint with an obstacle height uses the total distance over 50 ft (props); a landing distance is the FAR 23 total distance (props) or the FAR 25 field length (jets). Reverse thrust, military ground runs (Eq. 3.9) and catapult limits are not implemented.",
+        source: "Roskam, Airplane Design Part I: Preliminary Sizing of Airplanes, Ch. 3, Eqs. 3.2 to 3.8, 3.14 and 3.16.",
+        related: &["method.mattingly", "method.raymer", "method.nicolai"],
+        doc: RB,
+        ..E
+    },
     // ---- Layouts ---------------------------------------------------------------------
     Topic {
         key: "layout.conventional",

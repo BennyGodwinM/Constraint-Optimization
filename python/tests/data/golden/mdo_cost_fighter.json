@@ -93,6 +93,24 @@
    "payload": 1800.0,
    "wing_mass_per_area": 32.0
   },
+  "mdo": {
+   "cost": {
+    "flight_test_aircraft": 4,
+    "material_factor": 1.0,
+    "quantity": 300
+   },
+   "objective": {
+    "cost": 1.0,
+    "takeoff_weight": 1.0
+   },
+   "pareto": {
+    "objectives": [
+     "takeoff_weight",
+     "cost"
+    ],
+    "points": 7
+   }
+  },
   "method": "mattingly",
   "mission": [
    {
