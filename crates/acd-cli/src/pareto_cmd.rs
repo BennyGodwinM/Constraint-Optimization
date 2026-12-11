@@ -30,7 +30,7 @@ pub struct ParetoArgs {
 }
 
 pub fn parse_objectives(list: &[String]) -> Result<Vec<Metric>, String> {
-    let m: Result<Vec<Metric>, String> = list.iter().map(|s| Metric::parse(s).ok_or_else(|| format!("unknown objective '{s}' (use w0, empty, fuel, area, thrust)"))).collect();
+    let m: Result<Vec<Metric>, String> = list.iter().map(|s| Metric::parse(s).ok_or_else(|| format!("unknown objective '{s}' (use w0, empty, fuel, area, thrust, cost)"))).collect();
     let m = m?;
     if m.is_empty() {
         return Err("at least one objective is required".into());
