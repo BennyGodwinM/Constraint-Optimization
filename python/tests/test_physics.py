@@ -4,6 +4,10 @@ import numpy as np
 import pytest
 
 from acd_mdo import physics as ph
+from acd_mdo.project import normalise_layout
+
+LAYOUT = normalise_layout(None)[0]
+SIMPLE = {"kind": "simple"}
 
 AERO = {"cd0": 0.02, "k1": 0.12, "k2": 0.0, "cl_max_clean": 1.4, "cl_max_takeoff": 1.8, "cl_max_landing": 2.2, "delta_cd0_takeoff": 0.01}
 HB = {"kind": "high_bypass", "throttle_ratio": 1.07}
@@ -85,6 +89,7 @@ def test_unreachable_conditions_are_flagged_and_smooth():
 def test_breguet_and_loiter_match_hand_calc():
     p = {
         "aero": dict(AERO, k1=0.1, delta_cd0_takeoff=0.0),
+        "layout": LAYOUT,
         "masses": {"fuel_reserve_factor": 1.0},
         "mission": [
             {"type": "cruise", "name": "c", "range": 1.0e6, "altitude": 0.0, "mach": None, "speed": 200.0, "sfc": 1 / 3600},
@@ -104,6 +109,8 @@ def test_breguet_and_loiter_match_hand_calc():
 def test_weights_sum_to_takeoff_and_diverge_flag():
     p = {
         "aero": AERO,
+        "layout": LAYOUT,
+        "weight_model": SIMPLE,
         "masses": {"payload": 1500.0, "fixed_fraction": 0.25, "wing_mass_per_area": 35.0, "engine_specific": 7.0, "fuel_reserve_factor": 1.06},
         "mission": [{"type": "fixed", "name": "f", "fraction": 0.95}],
     }

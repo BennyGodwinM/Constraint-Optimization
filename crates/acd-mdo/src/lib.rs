@@ -8,7 +8,8 @@
 //! Python is found, in order, from: an explicit path, `ACD_PYTHON`, a runtime bundled next to
 //! the executable (`runtime/python.exe` on Windows, `runtime/bin/python3` elsewhere), then
 //! `python3` / `python` on `PATH`. The engine package is found from an explicit path,
-//! `ACD_MDO_ENGINE`, `engine/` next to the executable, then the source tree (`python/`).
+//! `ACD_MDO_ENGINE`, `engine/` next to the executable, then (debug builds only) the source
+//! tree's `python/` folder.
 
 pub mod cli;
 
@@ -63,8 +64,16 @@ fn exe_dir() -> Option<PathBuf> {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
-fn source_engine() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python")
+/// The source tree's `python/` folder, for development builds only: release builds must not
+/// carry the build machine's path, and find the engine next to the executable instead.
+#[cfg(debug_assertions)]
+fn source_engine() -> Option<PathBuf> {
+    Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python"))
+}
+
+#[cfg(not(debug_assertions))]
+fn source_engine() -> Option<PathBuf> {
+    None
 }
 
 pub fn find_python(cfg: &EngineConfig) -> Option<PathBuf> {
@@ -109,7 +118,7 @@ pub fn find_engine(cfg: &EngineConfig) -> Option<PathBuf> {
     if let Some(d) = exe_dir() {
         cands.push(d.join("engine"));
     }
-    cands.push(source_engine());
+    cands.extend(source_engine());
     cands.into_iter().find(|d| has(d)).map(|d| d.canonicalize().unwrap_or(d))
 }
 
@@ -133,6 +142,25 @@ pub fn options_from_toml(text: &str) -> Result<serde_json::Value, MdoError> {
     serde_json::to_value(mdo).map_err(|e| MdoError::Options(e.to_string()))
 }
 
+/// The JSON request the engine receives (useful for debugging and for parity fixtures).
+pub fn request(
+    project: &Project,
+    options: serde_json::Value,
+    reference: Option<&Solution>,
+    out: Option<&Path>,
+    units: Option<&str>,
+) -> serde_json::Value {
+    let req = Request {
+        project,
+        options,
+        reference: reference.and_then(|s| s.design.as_ref()).map(|d| Reference { ws: d.ws, loading: d.loading, objective: d.objective }),
+        out: out.map(|p| p.display().to_string()),
+        units,
+        summary: true,
+    };
+    serde_json::to_value(&req).unwrap_or(serde_json::Value::Null)
+}
+
 /// Run the OpenMDAO engine. `reference` is the Rust solution, used for a parity check.
 pub fn run(
     project: &Project,
@@ -143,15 +171,7 @@ pub fn run(
     cfg: &EngineConfig,
 ) -> Result<serde_json::Value, MdoError> {
     let (mut cmd, py) = command(cfg)?;
-    let req = Request {
-        project,
-        options,
-        reference: reference.and_then(|s| s.design.as_ref()).map(|d| Reference { ws: d.ws, loading: d.loading, objective: d.objective }),
-        out: out.map(|p| p.display().to_string()),
-        units,
-        summary: true,
-    };
-    let body = serde_json::to_vec(&req).map_err(|e| MdoError::Output(e.to_string()))?;
+    let body = serde_json::to_vec(&request(project, options, reference, out, units)).map_err(|e| MdoError::Output(e.to_string()))?;
     let mut child = cmd
         .args(["-m", "acd_mdo", "--stdin"])
         .stdin(Stdio::piped())

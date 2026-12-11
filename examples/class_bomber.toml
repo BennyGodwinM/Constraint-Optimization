@@ -1,0 +1,139 @@
+# CLASS: bomber / strike (long-range subsonic with low-level dash).
+#
+# SOURCES (read): Roskam "Airplane Design" Part I Table 2.1 (Mil. Patrol, Bomb, Transport:
+# start 0.990, taxi 0.990, takeoff 0.995, climb 0.980, descent 0.990, landing 0.992) and
+# Table 2.2 (L/D 13-15 cruise, 14-18 loiter for that group); Raymer 6th ed. Table 3.3
+# (high-bypass turbofan 0.5 / 0.4 1/h; turbojet 0.9 / 0.8 1/h).
+# NOT read: Nicolai's hi-lo-hi mission definitions and military bomber specifications were
+# outside the readable pages. The mission and every requirement are PLACEHOLDERS: edit them.
+name = "Bomber / strike class preset (generic placeholders)"
+units = "imperial"
+objective = "takeoff_weight"
+
+[aero]
+cd0 = 0.018                 # PLACEHOLDER
+k1 = 0.055                  # PLACEHOLDER
+cl_max_clean = 1.4          # PLACEHOLDER
+cl_max_takeoff = 2.0        # PLACEHOLDER
+cl_max_landing = 2.6        # PLACEHOLDER
+delta_cd0_takeoff = 0.015   # PLACEHOLDER
+
+[propulsion]
+kind = "high_bypass"
+throttle_ratio = 1.07
+
+[masses]
+payload = "9000 kg"         # PLACEHOLDER weapons load plus crew
+fixed_fraction = 0.28       # PLACEHOLDER
+wing_mass_per_area = 45.0   # PLACEHOLDER kg/m2
+engine_specific = 6.0       # PLACEHOLDER installed engine T/W
+fuel_reserve_factor = 1.08  # PLACEHOLDER
+
+[[mission]]
+type = "fixed"
+name = "Start, taxi, takeoff"
+fraction = 0.9752           # Roskam Table 2.1 patrol/bomb/transport
+
+[[mission]]
+type = "fixed"
+name = "Climb"
+fraction = 0.980
+
+[[mission]]
+type = "cruise"
+name = "High-altitude ingress"
+range = "1500 nmi"          # PLACEHOLDER
+altitude = "35000 ft"
+mach = 0.8
+sfc = "0.5 1/h"            # Raymer Table 3.3 high-bypass
+
+[[mission]]
+type = "cruise"
+name = "Low-level penetration"
+range = "250 nmi"           # PLACEHOLDER
+altitude = "500 ft"
+mach = 0.7
+sfc = "0.7 1/h"            # PLACEHOLDER (sea-level SFC higher than cruise-altitude value)
+
+[[mission]]
+type = "fixed"
+name = "Weapon release (payload carried in sizing)"
+fraction = 1.0
+
+[[mission]]
+type = "cruise"
+name = "High-altitude egress"
+range = "1500 nmi"
+altitude = "35000 ft"
+mach = 0.8
+sfc = "0.5 1/h"
+
+[[mission]]
+type = "loiter"
+name = "Reserve loiter"
+endurance = "30 min"
+sfc = "0.4 1/h"
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing, shutdown"
+fraction = 0.9821
+
+[[constraints]]
+name = "Takeoff 6000 ft (PLACEHOLDER)"
+type = "takeoff_roll"
+altitude = "0 ft"
+distance = "6000 ft"
+beta = 1.0
+
+[[constraints]]
+name = "Landing 5000 ft (PLACEHOLDER)"
+type = "landing_roll"
+altitude = "0 ft"
+distance = "5000 ft"
+decel_g = 0.25
+beta = 0.65
+
+[[constraints]]
+name = "Stall 130 kt (PLACEHOLDER)"
+type = "stall"
+altitude = "0 ft"
+speed = "130 kt"
+beta = 0.7
+
+[[constraints]]
+name = "High-altitude cruise M0.8 at 35 kft (PLACEHOLDER)"
+type = "cruise"
+altitude = "35000 ft"
+mach = 0.8
+beta = 0.85
+
+[[constraints]]
+name = "Low-level dash M0.85 at 500 ft (PLACEHOLDER)"
+type = "cruise"
+altitude = "500 ft"
+mach = 0.85
+beta = 0.8
+cdr = 0.003                 # PLACEHOLDER external stores
+
+[[constraints]]
+name = "Sustained 2 g turn M0.7 at 10 kft (PLACEHOLDER)"
+type = "turn"
+altitude = "10000 ft"
+mach = 0.7
+n = 2.0
+beta = 0.8
+
+[[constraints]]
+name = "Service ceiling 45 kft (PLACEHOLDER)"
+type = "climb"
+altitude = "45000 ft"
+mach = 0.8
+rate = "100 ft/min"
+beta = 0.7
+
+[sweep]
+ws_min = "40 psf"
+ws_max = "160 psf"
+n_ws = 400
+n_loading = 100

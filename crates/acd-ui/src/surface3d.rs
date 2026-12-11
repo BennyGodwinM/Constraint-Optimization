@@ -24,9 +24,9 @@ fn colormap(t: f32) -> Color32 {
     Color32::from_rgb(lerp(60.0, 235.0), lerp(130.0, 110.0), lerp(200.0, 40.0))
 }
 
-pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View) {
+pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View, pick: &mut Option<(f64, f64)>) {
     let size = ui.available_size();
-    let (resp, painter) = ui.allocate_painter(size, Sense::drag());
+    let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
     if resp.dragged() {
         let d = resp.drag_delta();
         view.yaw += d.x * 0.01;
@@ -75,6 +75,8 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View)
     let step_y = (ny / 45).max(1);
     let at = |i: usize, j: usize| s.surface.objective[i * nx + j];
     let mut quads: Vec<(f32, [Pos2; 4], Color32)> = Vec::new();
+    // Decimated vertices for click picking: (screen position, ws, loading, objective).
+    let mut verts: Vec<(Pos2, f64, f64, f64)> = Vec::new();
     let mut i = 0;
     while i + step_y < ny {
         let mut j = 0;
@@ -87,6 +89,7 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View)
                 for (k, &(a, b)) in corners.iter().enumerate() {
                     let (p, d) = proj(norm(s.surface.ws[b], s.surface.loading[a], zs[k].unwrap()));
                     pts[k] = p;
+                    verts.push((p, s.surface.ws[b], s.surface.loading[a], zs[k].unwrap()));
                     depth += d / 4.0;
                 }
                 let zavg = zs.iter().map(|z| z.unwrap()).sum::<f64>() / 4.0;
@@ -135,6 +138,42 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View)
             FontId::proportional(14.0),
             ui.visuals().text_color(),
         );
+    }
+
+    // Click to pick the nearest surface vertex and read its design variables.
+    if resp.clicked() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            if let Some(v) = verts.iter().min_by(|a, b| a.0.distance(pos).total_cmp(&b.0.distance(pos))) {
+                *pick = Some((v.1, v.2));
+            }
+        }
+    }
+    if let Some((pws, pl)) = *pick {
+        // Re-find the value on the grid (the project may have changed since the click).
+        let j = s.surface.ws.iter().enumerate().min_by(|a, b| (a.1 - pws).abs().total_cmp(&(b.1 - pws).abs())).map(|x| x.0);
+        let i = s.surface.loading.iter().enumerate().min_by(|a, b| (a.1 - pl).abs().total_cmp(&(b.1 - pl).abs())).map(|x| x.0);
+        if let (Some(i), Some(j)) = (i, j) {
+            let (ws, l) = (s.surface.ws[j], s.surface.loading[i]);
+            let (mark, text) = match s.surface.objective[i * nx + j] {
+                Some(z) => (
+                    proj(norm(ws, l, z)).0,
+                    format!(
+                        "W/S {}, {} {:.3}: {} {}",
+                        units.fmt(Dim::WingLoading, ws),
+                        s.axis_label,
+                        l,
+                        s.objective_label,
+                        units.fmt(Dim::Mass, z)
+                    ),
+                ),
+                None => (
+                    proj(norm(ws, l, zmin)).0,
+                    format!("W/S {}, {} {:.3}: infeasible (a constraint is not met)", units.fmt(Dim::WingLoading, ws), s.axis_label, l),
+                ),
+            };
+            painter.circle(mark, 6.0, Color32::TRANSPARENT, Stroke::new(2.0_f32, Color32::from_rgb(255, 220, 0)));
+            painter.text(resp.rect.left_bottom() + Vec2::new(8.0, -8.0), Align2::LEFT_BOTTOM, format!("picked: {text}"), FontId::proportional(13.0), ui.visuals().text_color());
+        }
     }
 
     // Axis labels at the base corners.

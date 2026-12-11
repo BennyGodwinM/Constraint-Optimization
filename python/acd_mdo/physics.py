@@ -107,7 +107,7 @@ def axis_label(prop: dict) -> str:
 # ---------------------------------------------------------------------------------------
 # Constraints
 
-THRUST_TYPES = ("cruise", "turn", "climb", "specific_excess_power", "takeoff_roll")
+THRUST_TYPES = ("cruise", "turn", "climb", "specific_excess_power", "takeoff_roll", "hover_floor")
 WS_TYPES = ("stall", "landing_roll")
 
 ALPHA_FLOOR = 1e-4
@@ -160,14 +160,37 @@ def _finish(prop, beta, h, m, v, t_w, ev: ConstraintEval, track_lapse: bool = Fa
     return ev
 
 
-def evaluate(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
-    """Evaluate constraint ``c`` at takeoff wing loading ``ws`` (N/m2)."""
+def evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", layout: dict | None = None) -> ConstraintEval:
+    """Evaluate constraint ``c`` at takeoff wing loading ``ws`` (N/m2) under ``method``.
+
+    Mirrors ``acd_core::methods::evaluate``: Torenbeek and Loftin override only the takeoff and
+    landing constraints and fall back to the Mattingly master equation for the rest. ``aero``
+    must already include the layout (``effective_aero``). ``hover_floor`` constraints come from
+    the layout's lift system and need ``layout``.
+    """
+    if c["type"] == "hover_floor":
+        return ConstraintEval("loading", hover_floor(layout, prop) + 0.0 * ws)
+    if method == "torenbeek":
+        ev = _torenbeek(c, aero, prop, ws)
+        if ev is not None:
+            return ev
+    elif method == "loftin":
+        ev = _loftin(c, aero, prop, ws)
+        if ev is not None:
+            return ev
+    elif method != "mattingly":
+        raise ValueError(f"unknown method {method}")
+    return _mattingly(c, aero, prop, ws)
+
+
+def _mattingly(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
     t = c["type"]
     beta = c["beta"]
     w = beta * ws
     if t == "stall":
         rho = isa(c["altitude"]).density
-        return ConstraintEval("max_ws", 0.5 * rho * c["speed"] ** 2 * aero["cl_max_clean"] / beta)
+        cl_max = aero[{"clean": "cl_max_clean", "takeoff": "cl_max_takeoff", "landing": "cl_max_landing"}[c.get("configuration", "clean")]]
+        return ConstraintEval("max_ws", 0.5 * rho * c["speed"] ** 2 * cl_max / beta)
     if t == "landing_roll":
         rho = isa(c["altitude"]).density
         v_td = np.sqrt(2.0 * c["decel_g"] * G0 * c["distance"])
@@ -218,11 +241,132 @@ def evaluate(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
 
 
 # ---------------------------------------------------------------------------------------
+# Method overlays (acd-core methods/torenbeek.rs and methods/loftin.rs)
+
+TORENBEEK_N_ENG = 2.0
+TORENBEEK_K_T = 0.85
+TORENBEEK_H_TO = 21.0
+TORENBEEK_CL2_RATIO = 0.786
+
+
+def _torenbeek_takeoff_tw(k_d, l_to, rho, span_term):
+    """Torenbeek (2013) Eq. (9.19)."""
+    a = k_d - 1.0 / TORENBEEK_N_ENG
+    return 1.15 * np.sqrt(span_term / (a * l_to * TORENBEEK_K_T * rho * G0)) + 2.0 * TORENBEEK_H_TO / (a * l_to)
+
+
+def _torenbeek(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
+    t = c["type"]
+    if t == "landing_roll":
+        # Eq. (9.25) inverted for the approach speed, then Eq. (9.26).
+        l_lf = c["distance"]
+        if _re(l_lf) <= 250.0:
+            return ConstraintEval("max_ws", float("nan"), impossible=True)
+        v_app = np.sqrt(2.0 * G0 * (l_lf - 250.0) / (1.56 / c["decel_g"] + 1.07))
+        rho = isa(c["altitude"]).density
+        return ConstraintEval("max_ws", 0.335 * rho * v_app * v_app * aero["cl_max_landing"] / c["beta"])
+    if t == "takeoff_roll":
+        if is_propeller(prop):
+            return None  # chapter 9 is formulated for thrust; the master equation is used
+        a = isa(c["altitude"])
+        w = c["beta"] * ws
+        c0 = aero["cd0"] + aero["delta_cd0_takeoff"] + c["cdr"]
+        span_term = w * aero["k1"]
+        ev = ConstraintEval("loading", None)
+        tw = _torenbeek_takeoff_tw(1.0, c["distance"], a.density, span_term)
+        # Same 30 fixed-point iterations on k_D = 1 - C0/(T/W) (Eq. 9.13) as the Rust engine; the
+        # complex step differentiates exactly this map.
+        for _ in range(30):
+            kd = 1.0 - c0 / tw
+            if _re(kd) - 1.0 / TORENBEEK_N_ENG <= 0.0:
+                ev.impossible = True
+                kd = 0.0 * kd + 1.0 / TORENBEEK_N_ENG + 1e-3
+            tw = _torenbeek_takeoff_tw(kd, c["distance"], a.density, span_term)
+        kd = 1.0 - c0 / tw
+        ev.aux["engine_out_margin"] = (1.0 / TORENBEEK_N_ENG) / kd - 1.0 if _re(kd) > 0 else 1.0 + 0.0 * kd
+        if not np.isfinite(_re(tw)) or _re(kd) - 1.0 / TORENBEEK_N_ENG <= 0.0:
+            ev.impossible = True
+        v2 = np.sqrt(2.0 * w / (a.density * TORENBEEK_CL2_RATIO * aero["cl_max_takeoff"]))
+        ev.detail.update(v2=v2, k_d=kd)
+        return _finish(prop, c["beta"], c["altitude"], v2 / a.sound_speed, v2, tw, ev, track_lapse=True)
+    return None
+
+
+LOFTIN_K_L = 0.107
+LOFTIN_K_TO = 2.34
+
+
+def _loftin(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
+    t = c["type"]
+    if t == "landing_roll":
+        sigma = isa(c["altitude"]).sigma
+        # Scholz Eq. (5.5)/(5.6); beta is m_ML/m_MTO.
+        return ConstraintEval("max_ws", LOFTIN_K_L * sigma * aero["cl_max_landing"] * c["distance"] / c["beta"] * G0)
+    if t == "takeoff_roll":
+        if is_propeller(prop):
+            return None  # the regression is for jets
+        sigma = isa(c["altitude"]).sigma
+        # Scholz Eq. (5.10). No thrust lapse: the regression is in sea-level static thrust.
+        return ConstraintEval("loading", LOFTIN_K_TO * (c["beta"] * ws / G0) / (c["distance"] * sigma * aero["cl_max_takeoff"]))
+    return None
+
+
+# ---------------------------------------------------------------------------------------
+# Layouts (acd-core layout.rs)
+
+
+def effective_aero(p: dict) -> dict:
+    """``ResolvedLayout::apply_aero``: the user's polar with the layout deltas applied."""
+    a, d = p["aero"], p["layout"]
+    return {
+        "cd0": a["cd0"] * d["cd0_factor"] + d["delta_cd0"],
+        "k1": a["k1"] * d["k1_factor"],
+        "k2": a["k2"],
+        "cl_max_clean": a["cl_max_clean"] * d["cl_max_clean_factor"],
+        "cl_max_takeoff": a["cl_max_takeoff"] * d["cl_max_takeoff_factor"],
+        "cl_max_landing": a["cl_max_landing"] * d["cl_max_landing_factor"],
+        "delta_cd0_takeoff": a["delta_cd0_takeoff"],
+    }
+
+
+_RHO_SL = None
+
+
+def sea_level_density() -> float:
+    """``isa(0).density`` exactly as the Rust engine computes it (not the rounded 1.225)."""
+    global _RHO_SL
+    if _RHO_SL is None:
+        _RHO_SL = float(isa(0.0).density)
+    return _RHO_SL
+
+
+def hover_power_loading(disk_loading, figure_of_merit, margin, rho):
+    """Actuator-disk momentum theory: ``P/W = margin sqrt(DL/(2 rho)) / FM`` (W/N)."""
+    return margin * np.sqrt(disk_loading / (2.0 * rho)) / figure_of_merit
+
+
+def hover_floor(layout: dict, prop: dict):
+    """Installed T/W (or P/W) floor for hover: tiltrotor and vectored thrust."""
+    if layout["lift_system"] == "tiltrotor" and is_propeller(prop):
+        return hover_power_loading(layout["disk_loading"], layout["figure_of_merit"], layout["hover_margin"], sea_level_density())
+    return layout["hover_margin"]
+
+
+def lift_system_fraction(layout: dict):
+    f = layout["lift_system_fraction"]
+    if f is not None:
+        return f
+    # Lift + cruise: lift-unit mass from hover power over installed W/kg, plus 0.03 for booms.
+    pw = hover_power_loading(layout["disk_loading"], layout["figure_of_merit"], layout["hover_margin"], sea_level_density())
+    return pw * G0 / layout["lift_power_specific"] + 0.03
+
+
+# ---------------------------------------------------------------------------------------
 # Mission and sizing
 
 
 def fuel_fraction(p: dict, ws) -> dict:
-    aero = p["aero"]
+    aero = effective_aero(p)
     beta = 1.0
     segs = []
     for s in p["mission"]:
@@ -253,28 +397,106 @@ def fuel_fraction(p: dict, ws) -> dict:
 
 
 DENOM_MIN = 0.02
+KG_TO_LB = 2.204_622_621_848_776
+
+
+def empty_fraction(model: dict, w0):
+    """Statistical ``We/W0`` at takeoff mass ``w0`` (kg) and its derivative d/dW0."""
+    if model["kind"] == "raymer":
+        k = (1.04 if model["variable_sweep"] else 1.0) * (0.95 if model["composite"] else 1.0)
+        f = model["a"] * w0 ** model["c"] * k
+        return f, model["c"] * f / w0
+    # Roskam Eq. (2.16): WE = 10^((log10 WTO - A)/B) in lb.
+    w_lb = w0 * KG_TO_LB
+    we = 10.0 ** ((np.log10(w_lb) - model["a"]) / model["b"]) / KG_TO_LB
+    f = we / w0
+    return f, f * (1.0 / model["b"] - 1.0) / w0
 
 
 def size(p: dict, ws, loading, fuel_frac=None) -> dict:
-    """Weight closure. Mirrors ``acd_core::sizing::size`` (``ok`` is False where it returns None)."""
-    m = p["masses"]
+    """Weight closure, mirroring ``acd_core::sizing::size_with`` (``ok`` False where it returns None).
+
+    Statistical models close ``W0 = payload / (base - We/W0(W0))``. The Rust engine's damped
+    fixed-point iteration is reproduced for the real part (same answer, same failure cases),
+    then Newton steps on the residual polish the root, which also carries complex-step
+    perturbations exactly, so derivatives are exact through the implicit closure.
+    """
+    m, lay, model = p["masses"], p["layout"], p["weight_model"]
     if fuel_frac is None:
         fuel_frac = fuel_fraction(p, ws)["fuel_fraction"]
-    wing_frac = m["wing_mass_per_area"] * G0 / ws
-    engine_frac = loading / m["engine_specific"]
-    denom = 1.0 - fuel_frac - m["fixed_fraction"] - wing_frac - engine_frac
-    w0 = m["payload"] / denom
+    lift_frac = lift_system_fraction(lay)
+    payload = m["payload"]
+    ok = True
+    if model["kind"] == "simple":
+        wing_frac = m["wing_mass_per_area"] * lay["wing_mass_factor"] * G0 / ws
+        engine_frac = loading / m["engine_specific"]
+        fixed_frac = m["fixed_fraction"] * lay["fixed_fraction_factor"]
+        denom = 1.0 - fuel_frac - fixed_frac - wing_frac - engine_frac - lift_frac
+        ok = _re(denom) > DENOM_MIN
+        w0 = payload / denom
+    else:
+        r_ws, r_l = model.get("reference_wing_loading"), model.get("reference_loading")
+        wing_frac = 0.0 * ws if r_ws is None else m["wing_mass_per_area"] * lay["wing_mass_factor"] * G0 * (1.0 / ws - 1.0 / r_ws)
+        engine_frac = 0.0 * loading if r_l is None else (loading - r_l) / m["engine_specific"]
+        base = 1.0 - fuel_frac - lift_frac - wing_frac - engine_frac
+        ewf = lay["empty_weight_factor"]
+
+        def frac(w):
+            f, df = empty_fraction(model, w)
+            return f * ewf, df * ewf
+
+        # Rust iteration, real arithmetic.
+        b_r = _re(base)
+        pay_r = _re(payload)
+        model_r = {k: (_re(v) if isinstance(v, (complex, np.complexfloating)) else v) for k, v in model.items()}
+        ewf_r = _re(ewf)
+
+        def frac_r(w):
+            return empty_fraction(model_r, w)[0] * ewf_r
+
+        if not b_r > DENOM_MIN:
+            ok = False
+            w = pay_r / max(b_r, 1e-3)
+        else:
+            w = pay_r / b_r
+            for i in range(200):
+                dn = b_r - frac_r(w)
+                if not dn > DENOM_MIN:
+                    ok = False
+                    break
+                nxt = pay_r / dn
+                if not np.isfinite(nxt) or nxt > 1.0e9:
+                    ok = False
+                    break
+                mixed = nxt if i < 3 else 0.5 * (w + nxt)
+                done = abs(nxt - w) < 1e-9 * w
+                w = mixed
+                if done:
+                    break
+            if ok:
+                dn = b_r - frac_r(w)
+                ok = dn > DENOM_MIN
+        # Newton on R(W) = W (base - f(W)) - payload, in the input's number type.
+        w0 = w + 0.0 * base
+        for _ in range(4):
+            f, df = frac(w0)
+            r = w0 * (base - f) - payload
+            dr = base - f - w0 * df
+            w0 = w0 - r / dr
+        fixed_frac, _ = frac(w0)
+        denom = base - fixed_frac
     out = {
-        "ok": _re(denom) > DENOM_MIN,
+        "ok": bool(ok),
         "denominator": denom,
         "w0": w0,
-        "payload": m["payload"] + 0.0 * w0,
+        "payload": payload + 0.0 * w0,
         "fuel": w0 * fuel_frac,
         "wing": w0 * wing_frac,
         "engine": w0 * engine_frac,
-        "fixed": w0 * m["fixed_fraction"],
+        "fixed": w0 * fixed_frac,
+        "lift_system": w0 * lift_frac,
     }
-    out["empty"] = out["wing"] + out["engine"] + out["fixed"]
+    out["empty"] = out["wing"] + out["engine"] + out["fixed"] + out["lift_system"]
     out["wing_area"] = w0 * G0 / ws
     out["installed"] = loading * w0 * G0
     return out
@@ -295,14 +517,23 @@ def objective_value(sized: dict, name: str):
 
 
 def envelope(p: dict, ws: float) -> tuple[float | None, str | None, list]:
-    """Required loading at ``ws`` (None if any constraint is impossible), its driver, per-constraint list."""
+    """Required loading at ``ws`` (None if any constraint is impossible), its driver, per-constraint list.
+
+    Mirrors ``methods::boundary`` followed by ``ResolvedLayout::apply_floor``: the hover floor
+    is reported last and only where the other constraints are feasible.
+    """
+    aero = effective_aero(p)
     req = 0.0
     driver = None
     per = []
+    floors = []
     for c in p["constraints"]:
-        if c["type"] in WS_TYPES:
+        if c["type"] == "hover_floor":
+            floors.append(c)
             continue
-        ev = evaluate(c, p["aero"], p["propulsion"], ws)
+        ev = evaluate(c, aero, p["propulsion"], ws, p["method"], p["layout"])
+        if ev.kind == "max_ws" and not ev.impossible:
+            continue
         if ev.impossible:
             per.append((c["name"], None))
             req = None
@@ -310,14 +541,20 @@ def envelope(p: dict, ws: float) -> tuple[float | None, str | None, list]:
         per.append((c["name"], float(ev.required)))
         if req is not None and ev.required > req:
             req, driver = float(ev.required), c["name"]
+    for c in floors:
+        fl = float(hover_floor(p["layout"], p["propulsion"]))
+        per.append((c["name"], None if req is None else fl))
+        if req is not None and fl > req:
+            req, driver = fl, c["name"]
     return req, driver, per
 
 
 def wing_loading_cap(p: dict) -> tuple[float, str | None]:
+    aero = effective_aero(p)
     best = (float("inf"), None)
     for c in p["constraints"]:
         if c["type"] in WS_TYPES:
-            v = float(evaluate(c, p["aero"], p["propulsion"], 1.0).required)
-            if v < best[0]:
-                best = (v, c["name"])
+            ev = evaluate(c, aero, p["propulsion"], 1.0, p["method"], p["layout"])
+            if not ev.impossible and float(ev.required) < best[0]:
+                best = (float(ev.required), c["name"])
     return best
