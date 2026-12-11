@@ -44,3 +44,24 @@ fn bad_unit_is_rejected_with_message() {
     let e = Project::from_toml(&bad).unwrap_err().to_string();
     assert!(e.contains("not a Length"), "{e}");
 }
+
+#[test]
+fn method_overlay_is_parallel_ordered_and_mattingly_is_unchanged() {
+    use acd_core::{solve_methods, Method};
+    let p = Project::from_toml(EXAMPLE).unwrap();
+    assert_eq!(p.method, Method::Mattingly);
+    let base = solve(&p);
+    let all = solve_methods(&p, &Method::ALL);
+    assert_eq!(all.iter().map(|(m, _)| *m).collect::<Vec<_>>(), Method::ALL.to_vec());
+    let m = &all[0].1;
+    assert_eq!(m.curve.len(), base.curve.len());
+    for (a, b) in m.curve.iter().zip(&base.curve) {
+        assert_eq!(a.required.map(f64::to_bits), b.required.map(f64::to_bits));
+        assert_eq!(a.per_constraint.len(), b.per_constraint.len());
+    }
+    // Other methods produce curves with the same constraint ordering.
+    for (_, s) in &all[1..] {
+        assert_eq!(s.constraint_names, base.constraint_names);
+        assert_eq!(s.curve[0].per_constraint.len(), base.curve[0].per_constraint.len());
+    }
+}

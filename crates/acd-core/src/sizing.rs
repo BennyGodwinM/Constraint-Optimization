@@ -11,12 +11,18 @@
 //!   propellers, in W/N),
 //! * `f_fixed` lumps everything else that scales with W0 (fuselage, systems, tails).
 //!
-//! These are placeholders that the user calibrates; the statistical Raymer/Roskam/Torenbeek
-//! empty-weight methods plug in through the same interface later.
+//! These are placeholders that the user calibrates. This is the default `simple` weight model.
+//! [`size_with`] adds the pluggable layer: statistical empty weight (Raymer, Roskam; see
+//! `weights.rs`) and configuration layouts (see `layout.rs`). [`size`] is the unchanged
+//! simple-model, conventional-layout entry point.
+#![allow(clippy::neg_cmp_op_on_partial_ord)] // `!(x > y)` is deliberate: NaN must fail.
+
 
 use crate::atmosphere::G0;
 use crate::mission::{fuel_fraction, MissionResult, Segment};
 use crate::constraints::Aero;
+use crate::layout::ResolvedLayout;
+use crate::weights::WeightModel;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -73,6 +79,8 @@ pub struct Sized {
     pub wing: f64,
     pub engine: f64,
     pub fixed: f64,
+    /// Lift-system mass (VTOL / STOL hardware) from the layout, kg; part of `empty`.
+    pub lift_system: f64,
     pub empty: f64,
     pub mission: MissionResult,
 }
@@ -88,20 +96,82 @@ impl Sized {
 }
 
 /// Size the aircraft at `(ws [N/m2], loading)`; `None` if the weight closure diverges.
+/// Simple weight model, conventional layout.
 pub fn size(masses: &Masses, segments: &[Segment], aero: &Aero, ws: f64, loading: f64) -> Option<Sized> {
+    size_with(masses, &WeightModel::Simple, &ResolvedLayout::default(), segments, aero, ws, loading)
+}
+
+/// Size with a weight model and a resolved layout. `aero` must already include the layout
+/// (`ResolvedLayout::apply_aero`).
+pub fn size_with(
+    masses: &Masses,
+    model: &WeightModel,
+    layout: &ResolvedLayout,
+    segments: &[Segment],
+    aero: &Aero,
+    ws: f64,
+    loading: f64,
+) -> Option<Sized> {
     let mission = fuel_fraction(segments, aero, ws, masses.fuel_reserve_factor);
-    let wing_frac = masses.wing_mass_per_area * G0 / ws;
+    let d = &layout.deltas;
+    let wing_frac = masses.wing_mass_per_area * d.wing_mass_factor * G0 / ws;
     let engine_frac = loading / masses.engine_specific;
-    let denom = 1.0 - mission.fuel_fraction - masses.fixed_fraction - wing_frac - engine_frac;
-    if !(denom > 0.02) {
-        return None;
-    }
-    let w0 = masses.payload.0 / denom;
+    let lift_frac = layout.lift_system_fraction;
+    let payload = masses.payload.0;
+
+    // Component fractions of W0 as functions of W0: (wing, engine, fixed).
+    let (wing_frac, engine_frac, fixed_frac, w0) = if model.is_simple() {
+        let fixed = masses.fixed_fraction * d.fixed_fraction_factor;
+        let denom = 1.0 - mission.fuel_fraction - fixed - wing_frac - engine_frac - lift_frac;
+        if !(denom > 0.02) {
+            return None;
+        }
+        (wing_frac, engine_frac, fixed, payload / denom)
+    } else {
+        // Statistical regression plus optional wing/engine corrections: a fixed-point iteration
+        // W0 = W_payload / (1 - f_fuel - f_lift - f_adj - We/W0(W0)) that converges to the
+        // smallest root (the map is monotone for Roskam B < 1, contracting for Raymer C < 0).
+        let adj = model.adjust();
+        let wing_adj = adj.reference_wing_loading.map_or(0.0, |r| masses.wing_mass_per_area * d.wing_mass_factor * G0 * (1.0 / ws - 1.0 / r));
+        let eng_adj = adj.reference_loading.map_or(0.0, |r| (loading - r) / masses.engine_specific);
+        let base = 1.0 - mission.fuel_fraction - lift_frac - wing_adj - eng_adj;
+        let frac = |w0: f64| model.empty_fraction(w0).map(|f| f * d.empty_weight_factor);
+        if !(base > 0.02) {
+            return None;
+        }
+        let mut w = payload / base;
+        for i in 0..200 {
+            let denom = base - frac(w)?;
+            if !(denom > 0.02) {
+                return None;
+            }
+            let next = payload / denom;
+            if !next.is_finite() || next > 1.0e9 {
+                return None;
+            }
+            // Mean of the old and new iterate damps the oscillation of decreasing maps.
+            let mixed = if i < 3 { next } else { 0.5 * (w + next) };
+            let done = (next - w).abs() < 1e-9 * w;
+            w = mixed;
+            if done {
+                break;
+            }
+        }
+        let denom = base - frac(w)?;
+        if !(denom > 0.02) {
+            return None;
+        }
+        let w0 = payload / denom;
+        // Express the regression empty weight (net of corrections) as the "fixed" part.
+        let fixed = frac(w0)?;
+        (wing_adj, eng_adj, fixed, w0)
+    };
     let fuel = w0 * mission.fuel_fraction;
     let wing = w0 * wing_frac;
     let engine = w0 * engine_frac;
-    let fixed = w0 * masses.fixed_fraction;
-    Some(Sized { w0, payload: masses.payload.0, fuel, wing, engine, fixed, empty: wing + engine + fixed, mission })
+    let fixed = w0 * fixed_frac;
+    let lift_system = w0 * lift_frac;
+    Some(Sized { w0, payload, fuel, wing, engine, fixed, lift_system, empty: wing + engine + fixed + lift_system, mission })
 }
 
 #[cfg(test)]

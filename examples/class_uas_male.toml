@@ -1,0 +1,127 @@
+# CLASS: MALE UAS (medium altitude, long endurance, turboprop).
+#
+# SOURCES (read): Nicolai & Carichner Vol.1 Table 1.2 (theater ISR UAV class above 2000 lb:
+# RQ-1/MQ-1 Predator, MQ-9 Reaper); Raymer 6th ed. Table 3.4 (turboprop cbhp 0.5 cruise / 0.6
+# loiter lb/hr/bhp, eta_p 0.8); Roskam Part I Table 2.1 (regional turboprop fractions used as
+# the nearest turboprop row: 0.990 / 0.995 / 0.995 / climb 0.985 / descent 0.985 / landing 0.995).
+# NOT read: any MALE requirement document. All numbers are PLACEHOLDERS: edit them.
+# Propeller sfc = cbhp V / (550 eta_p) at the segment speed.
+name = "MALE UAS class preset (generic placeholders)"
+units = "si"
+objective = "takeoff_weight"
+
+[aero]
+cd0 = 0.022                 # PLACEHOLDER
+k1 = 0.028                  # PLACEHOLDER (AR about 20, e = 0.85)
+cl_max_clean = 1.4          # PLACEHOLDER
+cl_max_takeoff = 1.8        # PLACEHOLDER
+cl_max_landing = 2.0        # PLACEHOLDER
+delta_cd0_takeoff = 0.010   # PLACEHOLDER
+
+[propulsion]
+kind = "propeller"
+eta = 0.8
+lapse = "pressure_ratio"    # turboprop estimate
+
+[masses]
+payload = "400 kg"          # PLACEHOLDER sensors, datalink, stores
+fixed_fraction = 0.30       # PLACEHOLDER
+wing_mass_per_area = 12.0   # PLACEHOLDER kg/m2
+engine_specific = 350.0     # PLACEHOLDER installed turboprop P/W, W/N
+fuel_reserve_factor = 1.10  # PLACEHOLDER
+
+[[mission]]
+type = "fixed"
+name = "Start, taxi, takeoff"
+fraction = 0.9800           # Roskam Table 2.1 regional turboprops: 0.990 x 0.995 x 0.995
+
+[[mission]]
+type = "fixed"
+name = "Climb"
+fraction = 0.985
+
+[[mission]]
+type = "cruise"
+name = "Transit to orbit"
+range = "300 nmi"           # PLACEHOLDER
+altitude = "20000 ft"
+speed = "150 kt"            # PLACEHOLDER
+sfc = "0.29 1/h"           # 0.5 x 253 ft/s / (550 x 0.8), Raymer Table 3.4
+
+[[mission]]
+type = "loiter"
+name = "On-station loiter"
+endurance = "24 h"          # PLACEHOLDER
+sfc = "0.23 1/h"           # 0.6 x 169 ft/s (100 kt) / (550 x 0.8), Raymer Table 3.4
+
+[[mission]]
+type = "cruise"
+name = "Return"
+range = "300 nmi"
+altitude = "20000 ft"
+speed = "150 kt"
+sfc = "0.29 1/h"
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing, shutdown"
+fraction = 0.9800           # Roskam Table 2.1 regional turboprops: 0.985 x 0.995
+
+[[constraints]]
+name = "Takeoff 1200 m (PLACEHOLDER)"
+type = "takeoff_roll"
+altitude = "0 m"
+distance = "1200 m"
+beta = 1.0
+
+[[constraints]]
+name = "Landing 1200 m (PLACEHOLDER)"
+type = "landing_roll"
+altitude = "0 m"
+distance = "1200 m"
+decel_g = 0.2
+beta = 0.7
+
+[[constraints]]
+name = "Stall 65 kt (PLACEHOLDER)"
+type = "stall"
+altitude = "0 m"
+speed = "65 kt"
+beta = 1.0
+
+[[constraints]]
+name = "Cruise 150 kt at 20 kft (PLACEHOLDER)"
+type = "cruise"
+altitude = "20000 ft"
+speed = "150 kt"
+beta = 0.9
+
+[[constraints]]
+name = "Dash 200 kt at 20 kft (PLACEHOLDER)"
+type = "cruise"
+altitude = "20000 ft"
+speed = "200 kt"
+beta = 0.85
+
+[[constraints]]
+name = "Initial climb 1000 ft/min (PLACEHOLDER)"
+type = "climb"
+altitude = "0 m"
+speed = "90 kt"
+rate = "1000 ft/min"
+beta = 1.0
+cdr = 0.01
+
+[[constraints]]
+name = "Service ceiling 40 kft (PLACEHOLDER)"
+type = "climb"
+altitude = "40000 ft"
+speed = "130 kt"
+rate = "100 ft/min"
+beta = 0.6
+
+[sweep]
+ws_min = "300 N/m2"
+ws_max = "2500 N/m2"
+n_ws = 400
+n_loading = 100

@@ -1,0 +1,122 @@
+use acd_core::{solve, Project};
+use std::path::PathBuf;
+
+fn examples() -> Vec<PathBuf> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+        .collect();
+    v.sort();
+    v
+}
+
+fn load(name: &str) -> Project {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(name);
+    Project::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn w0(p: &Project) -> f64 {
+    solve(p).design.expect("feasible").sized.w0
+}
+
+#[test]
+fn every_example_solves_feasibly() {
+    for path in examples() {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let p = Project::from_toml(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let s = solve(&p);
+        let d = s.design.unwrap_or_else(|| panic!("{} has no design", path.display()));
+        let x = &d.sized;
+        assert!((x.payload + x.fuel + x.empty - x.w0).abs() < 1e-6 * x.w0, "{}", path.display());
+        // Design is on the boundary of the constraints, hover floor included.
+        let worst = d.per_constraint.iter().filter_map(|(_, v)| *v).fold(0.0_f64, f64::max);
+        assert!((worst - d.loading).abs() < 1e-9 * worst.max(1.0), "{}", path.display());
+    }
+}
+
+/// Simple model plus conventional layout: the resolved project is the original project.
+#[test]
+fn simple_model_is_unchanged() {
+    let p = load("fighter.toml");
+    assert!(p.weight_model.is_simple() && p.layout == Default::default());
+    let r = p.resolve();
+    assert!(r.layout.is_identity());
+    let d = solve(&p).design.unwrap();
+    let old = acd_core::sizing::size(&p.masses, &p.mission, &p.aero, d.ws, d.loading).unwrap();
+    assert_eq!(old.w0, d.sized.w0);
+    assert_eq!(old.empty, d.sized.empty);
+    assert_eq!(d.sized.lift_system, 0.0);
+}
+
+#[test]
+fn layout_swap_moves_design_in_expected_direction() {
+    let base = load("fighter.toml");
+    let w_conv = w0(&base);
+    let mut fw = base.clone();
+    fw.layout = acd_core::layout::Layout::new(acd_core::layout::LayoutKind::FlyingWing, Default::default());
+    assert!(w0(&fw) < w_conv, "flying wing should be lighter");
+    let mut tb = base.clone();
+    tb.layout = acd_core::layout::Layout::new(acd_core::layout::LayoutKind::TwinBoom, Default::default());
+    assert!(w0(&tb) > w_conv, "twin boom should be heavier");
+    let mut cn = base.clone();
+    cn.layout = acd_core::layout::Layout::new(acd_core::layout::LayoutKind::Canard, Default::default());
+    assert!(w0(&cn) > w_conv, "canard placeholders cost weight");
+}
+
+#[test]
+fn vtol_hover_requirement_drives_thrust_loading() {
+    let base = load("fighter.toml");
+    let d0 = solve(&base).design.unwrap();
+    let v = load("layout_vstol_vectored.toml");
+    let d1 = solve(&v).design.unwrap();
+    assert!(d1.loading >= 1.2 - 1e-9 && d1.loading > d0.loading);
+    assert!(d1.sized.w0 > d0.sized.w0);
+    assert!(d1.active.iter().any(|n| n.contains("Hover")));
+    // The tiltrotor hover requirement scales with the square root of disk loading.
+    let mut t = load("layout_vtol_tiltrotor.toml");
+    let l1 = solve(&t).design.unwrap().loading;
+    t.layout.lift.disk_loading = Some(2000.0);
+    let l2 = solve(&t).design.unwrap().loading;
+    assert!(l2 > l1);
+}
+
+#[test]
+fn stol_adds_ground_roll_constraints_and_lift() {
+    let p = load("layout_stol.toml");
+    let r = p.resolve();
+    assert_eq!(r.constraints.len(), p.constraints.len() + 2);
+    assert!(r.aero.cl_max_landing > p.aero.cl_max_landing);
+    let mut shorter = p.clone();
+    shorter.layout.lift.stol_distance = Some(90.0);
+    assert!(w0(&shorter) > w0(&p));
+}
+
+#[test]
+fn statistical_models_converge_and_respond_to_class() {
+    let r = load("weights_raymer.toml");
+    let d = solve(&r).design.unwrap();
+    let frac = d.sized.empty / d.sized.w0;
+    assert!(frac > 0.3 && frac < 0.8);
+    // Heavier payload -> heavier aircraft with a statistical model too.
+    let mut h = r.clone();
+    h.masses.payload.0 *= 1.5;
+    assert!(w0(&h) > d.sized.w0);
+    // Composite construction is lighter (0.95 factor, Raymer Sec. 3.3).
+    if let acd_core::weights::WeightModel::Raymer { composite, .. } = &mut h.weight_model {
+        *composite = true;
+    }
+    assert!(w0(&h) < w0(&{ let mut x = h.clone(); if let acd_core::weights::WeightModel::Raymer { composite, .. } = &mut x.weight_model { *composite = false; } x }));
+}
+
+#[test]
+fn project_roundtrips_through_toml() {
+    for name in ["layout_stol.toml", "weights_roskam.toml", "layout_canard.toml"] {
+        let p = load(name);
+        let text = toml::to_string(&p).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let q = Project::from_toml(&text).unwrap_or_else(|e| panic!("{name}: {e}\n{text}"));
+        assert_eq!(p.layout, q.layout);
+        assert_eq!(p.weight_model, q.weight_model);
+    }
+}

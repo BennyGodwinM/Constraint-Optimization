@@ -1,0 +1,171 @@
+# CLASS: fighter / attack -- Air-to-Air Fighter (AAF) preset.
+#
+# SOURCE (read): Mattingly, Heiser & Pratt, "Aircraft Engine Design" 2nd ed.
+#   - Ch.1 "Request for Proposal for the Air-to-Air Fighter (AAF)": mission phases 1-14 and
+#     the C.1 performance table (takeoff/landing 1500 ft, Mach 1.8 at 40 kft, supercruise
+#     1.5M/30 kft, accel 0.8->1.6M at 30 kft in <=50 s, sustained 5 g at 0.9M and 1.6M at 30 kft,
+#     pilot 200 lb in C.2.1).
+#   - Ch.2 Table 2.E1 and Sec. 2.4.3: betas (1.0 takeoff, 0.78 combat/dash, 0.56 landing),
+#     CD0 / K1 per condition, CLmax = 2.0, TR = 1.07, mu_TO = 0.05, k_TO = 1.2, t_R = 3 s,
+#     k_TD = 1.15, mu_B = 0.18.
+#   - Roskam, "Airplane Design" Part I, Table 2.1 (fuel fractions, fighters: start 0.990,
+#     taxi 0.990, takeoff 0.990, climb 0.96-0.90, descent 0.990, landing 0.995).
+#   - Raymer 6th ed., Table 3.3 (low-bypass turbofan SFC 0.8 cruise / 0.7 loiter 1/h).
+# Everything marked "PLACEHOLDER" is a typical starting value NOT taken from a book: edit it.
+#
+# MODELLING NOTES: the engine uses ONE parabolic polar. The book's AAF uses a Mach-dependent
+# polar (CD0 0.014 / K1 0.18 subsonic, CD0 0.028 / K1 0.27-0.32 supersonic), so the supersonic
+# CD0 increase (+0.014) and the K1 increase (evaluated near W/S = 64 psf) are carried by `cdr`.
+# ISA atmosphere only: the book's 100 F day at 2000 ft PA is not represented (hot-day effect
+# partly covered by throttle_ratio = 1.07 as in the book). Supercruise "no afterburner" cannot
+# be selected; all thrust constraints use the max-power lapse of Eq. (2.54a).
+name = "Fighter / attack class preset (AAF-based)"
+units = "imperial"
+objective = "takeoff_weight"
+
+[aero]
+cd0 = 0.014                 # AAF subsonic CD0 (Mattingly Sec. 2.4.3, takeoff and Mach 0.9 cases)
+k1 = 0.18                   # AAF subsonic K1
+cl_max_clean = 2.0          # AAF CLmax = 2.0 (needs LEX / vortex lift per the book)
+cl_max_takeoff = 2.0        # same value used by the book for takeoff and landing
+cl_max_landing = 2.0
+delta_cd0_takeoff = 0.0     # book takes (CDR - mu CL) = 0 in the roll
+
+[propulsion]
+kind = "low_bypass_max"     # low-bypass mixed-flow turbofan, Eq. (2.54a)
+throttle_ratio = 1.07       # AAF TR = 1.07
+
+[masses]
+payload = "2000 kg"         # PLACEHOLDER: 200 lb pilot (RFP C.2.1) + 2 AMRAAM + 2 AIM-9L + 25 mm gun/ammo + avionics
+fixed_fraction = 0.30       # PLACEHOLDER
+wing_mass_per_area = 30.0   # PLACEHOLDER kg/m2
+engine_specific = 8.0       # PLACEHOLDER installed engine T/W
+fuel_reserve_factor = 1.06  # PLACEHOLDER
+
+# --- Mission: AAF phases 1-14 (Mattingly Ch.1). Fuel fractions of each leg are generic. ---
+[[mission]]
+type = "fixed"
+name = "Warm-up, taxi, takeoff (1-2)"
+fraction = 0.9703           # Roskam Part I Table 2.1 fighters: 0.990 x 0.990 x 0.990
+
+[[mission]]
+type = "fixed"
+name = "Accelerate and min-time climb (2-3)"
+fraction = 0.93             # mid-point of Roskam Table 2.1 fighter climb range 0.96-0.90
+
+[[mission]]
+type = "cruise"
+name = "Subsonic cruise climb out, 150 nmi (3-4)"
+range = "150 nmi"           # AAF RFP phase 3-4
+altitude = "35000 ft"       # PLACEHOLDER for best cruise altitude
+mach = 0.85                 # PLACEHOLDER for best cruise Mach
+sfc = "0.8 1/h"            # Raymer Table 3.3 low-bypass turbofan, cruise
+
+[[mission]]
+type = "loiter"
+name = "Combat air patrol, 20 min at 30 kft (5-6)"
+endurance = "20 min"        # AAF RFP phase 5-6
+sfc = "0.7 1/h"            # Raymer Table 3.3 low-bypass turbofan, loiter
+
+[[mission]]
+type = "fixed"
+name = "Supersonic penetration 100 nmi, M1.5 (6-7)"
+fraction = 0.97             # PLACEHOLDER: hand Breguet, L/D 4.5, c 1.2 1/h (L/D range per Roskam Table 2.2)
+
+[[mission]]
+type = "fixed"
+name = "Combat: 5 g turns, acceleration, weapons (7-8)"
+fraction = 0.93             # PLACEHOLDER (AAF gives no fuel allowance for combat)
+
+[[mission]]
+type = "fixed"
+name = "Escape dash 25 nmi, M1.5 (8-9)"
+fraction = 0.992            # PLACEHOLDER
+
+[[mission]]
+type = "cruise"
+name = "Subsonic cruise climb back, 150 nmi (10-11)"
+range = "150 nmi"           # AAF RFP phase 10-11
+altitude = "35000 ft"
+mach = 0.85
+sfc = "0.8 1/h"
+
+[[mission]]
+type = "loiter"
+name = "Loiter 20 min at 10 kft (12-13)"
+endurance = "20 min"        # AAF RFP phase 12-13
+sfc = "0.7 1/h"
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing, shutdown"
+fraction = 0.985            # Roskam Table 2.1 fighters: 0.990 x 0.995
+
+[[constraints]]
+name = "Takeoff 1500 ft (2000 ft PA)"
+type = "takeoff_roll"
+altitude = "2000 ft"        # AAF RFP: field at 2000 ft pressure altitude
+distance = "1500 ft"        # ground roll + 3 s rotation
+mu = 0.05                   # wet hard surface, RFP
+liftoff_speed_factor = 1.2  # k_TO = 1.2
+rotation_time = 3.0
+beta = 1.0
+
+[[constraints]]
+name = "Landing 1500 ft (2000 ft PA)"
+type = "landing_roll"
+altitude = "2000 ft"
+distance = "1500 ft"        # RFP: 3 s free roll + braking <= 1500 ft (free roll/chute not modelled)
+decel_g = 0.18              # braking mu_B = 0.18 (RFP, wet runway), no drag chute
+touchdown_speed_factor = 1.15
+beta = 0.56                 # Table 2.E1 landing weight fraction
+
+[[constraints]]
+name = "Supercruise M1.5 at 30 kft"
+type = "cruise"
+altitude = "30000 ft"
+mach = 1.5
+beta = 0.78                 # Sec. 2.4.3 combat/dash weight fraction
+cdr = 0.014                 # CD0 0.028 (book) - 0.014 (polar above)
+
+[[constraints]]
+name = "Max Mach 1.8 at 40 kft"
+type = "cruise"
+altitude = "40000 ft"
+mach = 1.8
+beta = 0.78
+cdr = 0.014                 # CD0 0.028 (book) - 0.014 (polar above); K1 0.324 not representable
+
+[[constraints]]
+name = "Sustained 5 g turn, M1.6 at 30 kft"
+type = "turn"
+altitude = "30000 ft"
+mach = 1.6
+n = 5.0
+beta = 0.78
+cdr = 0.019                 # derived: (0.028-0.014) + (0.288-0.18) CL^2 at W/S about 64 psf
+
+[[constraints]]
+name = "Sustained 5 g turn, M0.9 at 30 kft"
+type = "turn"
+altitude = "30000 ft"
+mach = 0.9
+n = 5.0
+beta = 0.78
+cdr = 0.002                 # derived: CD0 0.016 (book) - 0.014
+
+[[constraints]]
+name = "Acceleration M0.8 to M1.6 in 50 s at 30 kft"
+type = "specific_excess_power"
+altitude = "30000 ft"
+mach = 1.2                  # book evaluates at the mean Mach number 1.2
+n = 1.0
+ps = "590 ft/s"             # derived: V/g * dV/dt, dV/dt = a * 0.8 / 50 s (Mattingly Case 4)
+beta = 0.78
+cdr = 0.014
+
+[sweep]
+ws_min = "30 psf"
+ws_max = "120 psf"
+n_ws = 400
+n_loading = 100

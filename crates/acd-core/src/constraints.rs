@@ -207,7 +207,7 @@ impl Constraint {
     }
 }
 
-fn finish(prop: &Propulsion, beta: f64, h: f64, m: f64, v: f64, t_w: f64) -> Limit {
+pub(crate) fn finish(prop: &Propulsion, beta: f64, h: f64, m: f64, v: f64, t_w: f64) -> Limit {
     let alpha = prop.alpha(h, m);
     if alpha <= 0.0 {
         return Limit::Impossible;

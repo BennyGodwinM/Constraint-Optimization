@@ -1,0 +1,130 @@
+# CLASS: maritime patrol / ASW (turboprop, loiter-dominated).
+#
+# SOURCES (read): Roskam "Airplane Design" Part I Table 2.1 (Mil. Patrol, Bomb, Transport:
+# 0.990 / 0.990 / 0.995 / climb 0.980 / descent 0.990 / landing 0.992) and Table 2.2 (L/D 13-15
+# cruise, 14-18 loiter, cp 0.5-0.7 lb/hp/h, propeller efficiency 0.82 / 0.77 listed there);
+# Raymer 6th ed. Table 3.4 (turboprop cbhp 0.5 cruise / 0.6 loiter lb/hr/bhp; eta_p 0.8 assumed).
+# Propeller sfc below is the equivalent value c = cbhp V / (550 eta_p) at the segment speed.
+# NOT read: any military patrol/ASW requirement. All mission and constraint numbers are
+# PLACEHOLDERS: edit them.
+name = "Maritime patrol / ASW class preset (generic placeholders)"
+units = "imperial"
+objective = "takeoff_weight"
+
+[aero]
+cd0 = 0.024                 # PLACEHOLDER
+k1 = 0.045                  # PLACEHOLDER
+cl_max_clean = 1.5          # PLACEHOLDER
+cl_max_takeoff = 2.1        # PLACEHOLDER
+cl_max_landing = 2.6        # PLACEHOLDER
+delta_cd0_takeoff = 0.020   # PLACEHOLDER
+
+[propulsion]
+kind = "propeller"
+eta = 0.8                   # Raymer assumes 0.8 (Sec. 3.3)
+lapse = "pressure_ratio"    # simple turboprop estimate
+
+[masses]
+payload = "6000 kg"         # PLACEHOLDER mission crew, sonobuoys, torpedoes, sensors
+fixed_fraction = 0.30       # PLACEHOLDER
+wing_mass_per_area = 38.0   # PLACEHOLDER kg/m2
+engine_specific = 450.0     # PLACEHOLDER installed engine P/W, W/N (about 4.4 kW/kg)
+fuel_reserve_factor = 1.10  # PLACEHOLDER
+
+[[mission]]
+type = "fixed"
+name = "Start, taxi, takeoff"
+fraction = 0.9752           # Roskam Table 2.1
+
+[[mission]]
+type = "fixed"
+name = "Climb"
+fraction = 0.980
+
+[[mission]]
+type = "cruise"
+name = "Transit to station"
+range = "1000 nmi"          # PLACEHOLDER
+altitude = "20000 ft"
+speed = "250 kt"            # PLACEHOLDER
+sfc = "0.47 1/h"           # 0.5 x 422 ft/s / (550 x 0.8), Raymer Table 3.4
+
+[[mission]]
+type = "loiter"
+name = "On-station patrol"
+endurance = "4 h"           # PLACEHOLDER
+sfc = "0.31 1/h"           # 0.6 x 237 ft/s (140 kt) / (550 x 0.8), Raymer Table 3.4
+
+[[mission]]
+type = "cruise"
+name = "Return"
+range = "1000 nmi"
+altitude = "20000 ft"
+speed = "250 kt"
+sfc = "0.47 1/h"
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing, shutdown"
+fraction = 0.9821           # Roskam Table 2.1
+
+[[constraints]]
+name = "Takeoff 4500 ft (PLACEHOLDER)"
+type = "takeoff_roll"
+altitude = "0 ft"
+distance = "4500 ft"
+beta = 1.0
+
+[[constraints]]
+name = "Landing 3500 ft (PLACEHOLDER)"
+type = "landing_roll"
+altitude = "0 ft"
+distance = "3500 ft"
+decel_g = 0.25
+beta = 0.7
+
+[[constraints]]
+name = "Stall 95 kt (PLACEHOLDER)"
+type = "stall"
+altitude = "0 ft"
+speed = "95 kt"
+beta = 0.75
+
+[[constraints]]
+name = "Cruise 300 kt at 25 kft (PLACEHOLDER)"
+type = "cruise"
+altitude = "25000 ft"
+speed = "300 kt"
+beta = 0.9
+
+[[constraints]]
+name = "Low-level search 200 kt at 1000 ft, 2 g turn (PLACEHOLDER)"
+type = "turn"
+altitude = "1000 ft"
+speed = "200 kt"
+n = 1.5
+beta = 0.75
+cdr = 0.004                 # PLACEHOLDER stores/sensors
+
+[[constraints]]
+name = "Initial climb 1800 ft/min (PLACEHOLDER)"
+type = "climb"
+altitude = "0 ft"
+speed = "140 kt"
+rate = "1800 ft/min"
+beta = 1.0
+cdr = 0.02
+
+[[constraints]]
+name = "Service ceiling 28 kft (PLACEHOLDER)"
+type = "climb"
+altitude = "28000 ft"
+speed = "200 kt"
+rate = "100 ft/min"
+beta = 0.75
+
+[sweep]
+ws_min = "30 psf"
+ws_max = "110 psf"
+n_ws = 400
+n_loading = 100
