@@ -547,6 +547,29 @@ pub fn constraints(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
                 }
             });
             help::tip(ui, "constraint.add");
+            let warn_id = egui::Id::new("req_warn");
+            ui.menu_button("Apply MIL-STD-3013 definitions", |ui| {
+                ui.label(RichText::new("Replaces matching cases (takeoff, landing, ceiling, max speed, turn) by the specification's definitions, keeping your magnitudes.").weak().small());
+                for class in acd_core::requirements::available_classes() {
+                    if ui.button(&class).clicked() {
+                        let mut q = p.clone();
+                        let msg = match acd_core::requirements::apply_mil3013(&mut q, &class) {
+                            Ok(a) => {
+                                *p = q;
+                                ch = true;
+                                a.warning.unwrap_or_else(|| format!("Applied: {} case(s) replaced or added.", a.added.len()))
+                            }
+                            Err(e) => e.to_string(),
+                        };
+                        ui.ctx().data_mut(|d| d.insert_temp(warn_id, msg));
+                        ui.close();
+                    }
+                }
+            });
+            help::tip(ui, "constraint.requirements");
+            if let Some(msg) = ui.ctx().data(|d| d.get_temp::<String>(warn_id)) {
+                ui.label(RichText::new(msg).small().color(AMBER));
+            }
             if on == 0 {
                 ui.label(RichText::new("At least one constraint must be enabled.").color(RED));
             }

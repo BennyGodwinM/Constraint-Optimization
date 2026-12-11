@@ -12,6 +12,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ### Added (v0.2.0)
 - Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
 ### Fixed
+- Obstacle-clearance takeoff with a liftoff speed below 1.15 Vs was always reported impossible; the transition is now flown at no less than 1.15 Vs.
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
   a stray empty `scipy` wheel or `__pycache__` folders (#75).
 - The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
@@ -31,6 +32,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - Tier 2 drag polar buildup module (`acd_core::aero_buildup`, Python mirror `acd_mdo.aero_buildup`): component skin
   friction and form factors (Raymer Eqs. 12.26 to 12.33), rough-skin cutoff Reynolds number, wing wetted area, Oswald
   efficiency (Eqs. 12.47 to 12.49) and Korn/Lock wave drag. Optional `[aero_buildup]` project table replaces `aero.cd0` and `aero.k1` (areas as ratios to wing area; example `aero_buildup_fighter.toml`), mirrored in the OpenMDAO engine (#18).
+- `acd new --class <c> --requirements mil3013` and an "Apply MIL-STD-3013 definitions" menu in the editor's Constraints card: takeoff (50 ft obstacle, 1.10 Vs liftoff), landing, ceilings (rate of climb), maximum speed and sustained turn are replaced by the specification's definitions, keeping your distances, altitudes and Mach numbers. If that leaves no feasible design, the message says which takeoff distance first works.
 - `Library::constraints_for(class, Program)` turns a class's MIL-STD-3013 requirement set into solver `[[constraints]]` TOML; all 40 Appendix B mission profiles are now in the library. (v0.2.0)
 - Requirements library: 105 textbook-sourced typical values by class (Raymer, Roskam Part I, Mattingly, Nicolai), each with locator and verbatim quote. (v0.2.0)
 - Per-constraint `thrust_factor` (part throttle, e.g. military vs maximum power) and `engines_total` (one engine inoperative: the surviving engines give (n-1)/n of the thrust), in Rust and the Python engine, with example `fighter_oei.toml` (v0.2.0).

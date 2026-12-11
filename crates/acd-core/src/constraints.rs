@@ -486,6 +486,8 @@ impl MattinglyLanding {
     }
 }
 
+const MIN_TRANSITION_SPEED_FACTOR: f64 = 1.15;
+
 /// Takeoff with obstacle clearance, Mattingly Case 6 with Eqs. (2.26) to (2.30).
 struct TakeoffGeometry {
     rho: f64,
@@ -526,11 +528,15 @@ impl TakeoffGeometry {
         if sin_th <= 0.0 || sin_th >= 1.0 {
             return None;
         }
-        let n = TRANSITION_CL_FRACTION * self.k * self.k;
+        // The transition is flown at no less than 1.15 Vs (a liftoff speed of 1.10 Vs, as MIL-STD-3013
+        // defines it, would otherwise give a load factor below 1 at 0.8 CLmax and no possible pull-up).
+        let k_tr = self.k.max(MIN_TRANSITION_SPEED_FACTOR);
+        let v_tr = v_to * k_tr / self.k;
+        let n = TRANSITION_CL_FRACTION * k_tr * k_tr;
         if n <= 1.0 {
             return None;
         }
-        let r = v_to * v_to / (G0 * (n - 1.0));
+        let r = v_tr * v_tr / (G0 * (n - 1.0));
         let th = sin_th.asin();
         let h_tr = r * (1.0 - th.cos()); // Eq. (2.29)
         let s_air = if self.h_obs > h_tr {
