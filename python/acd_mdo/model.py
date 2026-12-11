@@ -54,6 +54,19 @@ def aux_labels(p: dict) -> list[tuple[int, str]]:
     return out
 
 
+def _color(comp) -> None:
+    """Colour the complex-step evaluations, unless the model has terms that switch on and off.
+
+    Sparsity is detected once at the starting point. The wave-drag ramp and the obstacle-clearance
+    takeoff are exactly zero (or independent of some parameters) there but not elsewhere, so a
+    pattern detected at the start would drop real derivative entries later and mislead the optimizer.
+    """
+    p = comp.options["project"]
+    switching = (p.get("geometry") or {}).get("wave_drag") or any(c.get("obstacle_height") is not None for c in p["constraints"])
+    if not switching:
+        comp.declare_coloring(wrt="*", method="cs", show_summary=False)
+
+
 class _ParamComp(om.ExplicitComponent):
     """Base class: declares a set of parameter inputs and rebuilds the project from them."""
 
@@ -96,7 +109,7 @@ class ConstraintComp(_ParamComp):
         self.declare_partials("*", "*", method="cs")
         # Most constraints depend on a handful of parameters: let OpenMDAO detect the sparsity
         # and colour the complex-step evaluations.
-        self.declare_coloring(wrt="*", method="cs", show_summary=False)
+        _color(self)
 
     def compute(self, inputs, outputs):
         p = self._project(inputs)
@@ -140,7 +153,7 @@ class MissionComp(_ParamComp):
         self.add_output("segment_fraction", val=np.ones(n))
         self.add_output("segment_l_over_d", val=np.zeros(n))
         self.declare_partials("*", "*", method="cs")
-        self.declare_coloring(wrt="*", method="cs", show_summary=False)
+        _color(self)
 
     def compute(self, inputs, outputs):
         p = self._project(inputs)
@@ -173,7 +186,7 @@ class WeightComp(_ParamComp):
         for out in self.OUTPUTS:
             self.add_output(out, val=1.0)
         self.declare_partials("*", "*", method="cs")
-        self.declare_coloring(wrt="*", method="cs", show_summary=False)
+        _color(self)
 
     def compute(self, inputs, o):
         p = self._project(inputs)
