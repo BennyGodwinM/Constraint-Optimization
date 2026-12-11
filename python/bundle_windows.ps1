@@ -44,3 +44,7 @@ Get-ChildItem $eng -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recu
 $env:PYTHONPATH = $null
 & (Join-Path $py "python.exe") -m acd_mdo --version
 if ($LASTEXITCODE -ne 0) { throw "bundled Python could not run the engine" }
+
+# Tidy the bundle: no stray (possibly empty) wheel files and no compiled-bytecode caches.
+Get-ChildItem $py -Recurse -File -Filter "*.whl" | Remove-Item -Force
+Get-ChildItem $Dest -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue

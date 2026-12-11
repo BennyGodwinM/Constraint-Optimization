@@ -9,6 +9,10 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Fixed
+- Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
+  a stray empty `scipy` wheel or `__pycache__` folders (#76).
+
 ### Added
 - Tier 2 component weight buildups: new `component_weights` module with Raymer's
   general-aviation (Eqs. 15.46 to 15.59) fighter/attack (Eqs. 15.1 to 15.24) and cargo/transport (Eqs. 15.25 to 15.45)

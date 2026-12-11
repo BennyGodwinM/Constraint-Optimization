@@ -47,7 +47,9 @@ jobs:
           New-Item -ItemType Directory dist/acd | Out-Null
           Copy-Item target/release/acd.exe, target/release/acd-ui.exe, target/release/acd-mdo.exe dist/acd/
           Copy-Item -Recurse examples dist/acd/examples
-          Copy-Item README.md, LICENSE dist/acd/
+          Copy-Item README.md, LICENSE, CHANGELOG.md dist/acd/
+          # Bring the user documentation along (Markdown sources; the PDF guide is a separate release asset).
+          Copy-Item -Recurse docs dist/acd/docs
           # Private Python + OpenMDAO runtime for the optimizer (runtime/ and engine/ next to the exes).
           ./python/bundle_windows.ps1 -Dest dist/acd
       - name: Sign executables (skipped without a certificate)
