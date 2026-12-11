@@ -191,3 +191,13 @@ def test_parallel_studies_match_serial(fighter):
     assert par["multistart"]["workers"] == 2
     assert [r["objective"] for r in par["multistart"]["runs"]] == pytest.approx([r["objective"] for r in serial["multistart"]["runs"]], rel=1e-12)
     assert [q["w0"] for q in par["parametric"][0]["rows"]] == pytest.approx([q["w0"] for q in serial["parametric"][0]["rows"]], rel=1e-12)
+
+
+def test_cli_prints_on_legacy_windows_code_page():
+    """Windows consoles default to cp1252, which has no λ or ²; the summary must still print."""
+    import os
+
+    env = dict(os.environ, PYTHONIOENCODING="cp1252")
+    r = subprocess.run([sys.executable, "-m", "acd_mdo", str(ROOT / "examples" / "fighter.toml")], cwd=ENGINE, capture_output=True, env=env, timeout=300)
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
+    assert "λ" in r.stdout.decode("utf-8")
