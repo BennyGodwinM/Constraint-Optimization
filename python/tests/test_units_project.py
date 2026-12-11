@@ -63,6 +63,12 @@ def test_rust_wire_format_equals_toml_for_every_example():
         (lambda r: r.update(layout="spaceship"), "layout.kind"),
         (lambda r: r.update(layout={"lift_system": "warp"}), "layout.lift_system"),
         (lambda r: r.update(layout={"cd0_factor": -1}), "must be positive"),
+        (lambda r: r["mission"][0].update(fraction=1.97), "fraction must be in .0, 1."),
+        (lambda r: r["mission"][0].update(fraction=-0.97), "fraction must be in .0, 1."),
+        (lambda r: r["masses"].update(wing_mass_per_area=-32.0), "wing_mass_per_area must be positive"),
+        (lambda r: r["masses"].update(fuel_reserve_factor=0.5), "fuel_reserve_factor must be at least 1"),
+        (lambda r: r["aero"].update(cl_max_landing=260), "cl_max_landing = 260"),
+        (lambda r: r.update(propulsion={"kind": "propeller", "eta": 1.6}), r"propulsion.eta must be in \(0, 1\]"),
     ],
 )
 def test_invalid_projects_are_rejected(fighter_raw, mutate, message):

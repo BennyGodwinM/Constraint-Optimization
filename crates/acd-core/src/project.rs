@@ -73,6 +73,9 @@ pub struct Resolved {
     pub layout: ResolvedLayout,
 }
 
+/// Largest clean/takeoff/landing CLmax accepted (mechanical high-lift systems stay below about 4.5; blown systems below about 10).
+pub const MAX_PLAUSIBLE_CL_MAX: f64 = 10.0;
+
 impl Project {
     /// Apply the layout to the aero model and constraint list.
     pub fn resolve(&self) -> Resolved {
@@ -127,10 +130,44 @@ impl Project {
         if !(self.aero.cl_max_clean > 0.0 && self.aero.cl_max_takeoff > 0.0 && self.aero.cl_max_landing > 0.0) {
             return bad("aero.cl_max_* values must be positive");
         }
+        if !(self.masses.wing_mass_per_area > 0.0) {
+            return bad("masses.wing_mass_per_area must be positive");
+        }
+        if !(self.masses.fuel_reserve_factor >= 1.0) {
+            return bad("masses.fuel_reserve_factor must be at least 1 (1.06 = 6 % reserve)");
+        }
+        for (k, v) in [("cl_max_clean", self.aero.cl_max_clean), ("cl_max_takeoff", self.aero.cl_max_takeoff), ("cl_max_landing", self.aero.cl_max_landing)] {
+            if v > MAX_PLAUSIBLE_CL_MAX {
+                return bad(&format!("aero.{k} = {v} is not physical (more than {MAX_PLAUSIBLE_CL_MAX}); powered lift is modelled through the layout lift system"));
+            }
+        }
+        if let crate::propulsion::Propulsion::Propeller { eta, .. } = &self.propulsion {
+            if !(*eta > 0.0 && *eta <= 1.0) {
+                return bad("propulsion.eta must be in (0, 1]");
+            }
+        }
         for sg in &self.mission {
-            if let crate::mission::Segment::Cruise { name, mach: Some(m), .. } = sg {
-                if !(*m > 0.0) {
-                    return bad(&format!("mission segment '{name}' needs mach > 0"));
+            use crate::mission::Segment;
+            match sg {
+                Segment::Fixed { name, fraction } => {
+                    if !(*fraction > 0.0 && *fraction <= 1.0) {
+                        return bad(&format!("mission segment '{name}': fraction must be in (0, 1], got {fraction}"));
+                    }
+                }
+                Segment::Cruise { name, range, sfc, mach, .. } => {
+                    if let Some(m) = mach {
+                        if !(*m > 0.0) {
+                            return bad(&format!("mission segment '{name}' needs mach > 0"));
+                        }
+                    }
+                    if !(range.0 >= 0.0) || !(sfc.0 > 0.0) {
+                        return bad(&format!("mission segment '{name}' needs range >= 0 and sfc > 0"));
+                    }
+                }
+                Segment::Loiter { name, endurance, sfc } => {
+                    if !(endurance.0 >= 0.0) || !(sfc.0 > 0.0) {
+                        return bad(&format!("mission segment '{name}' needs endurance >= 0 and sfc > 0"));
+                    }
                 }
             }
         }
