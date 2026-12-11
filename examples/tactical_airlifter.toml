@@ -99,6 +99,36 @@ speed = "250 kt"
 n = 2.0
 beta = 0.90
 
+[[constraints]]
+name = "Second segment, one engine out, 2.4 % (FAR 25.121)"
+type = "climb_gradient"
+altitude = "0 ft"
+gradient = 0.024            # two engines: 2.4 %, three 2.7 %, four 3.0 %
+speed_factor = 1.2          # V2 = 1.2 Vs, takeoff flaps, gear up
+configuration = "takeoff"
+engines_total = 2
+
+[[constraints]]
+name = "Approach climb, one engine out, 2.1 % (FAR 25.121)"
+type = "climb_gradient"
+altitude = "0 ft"
+gradient = 0.021
+speed_factor = 1.5          # approach speed, at most 1.5 Vs (landing flaps assumed here)
+configuration = "landing"
+cdr = 0.01                  # gear partly out
+engines_total = 2
+beta = 0.9
+
+[[constraints]]
+name = "Landing climb, all engines, 3.2 % (FAR 25.119)"
+type = "climb_gradient"
+altitude = "0 ft"
+gradient = 0.032
+speed_factor = 1.3          # 1.3 Vs, landing flaps, gear down
+configuration = "landing"
+cdr = 0.02
+beta = 0.9
+
 [sweep]
 ws_min = "60 psf"
 ws_max = "160 psf"

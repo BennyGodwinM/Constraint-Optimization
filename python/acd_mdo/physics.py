@@ -128,7 +128,7 @@ def axis_label(prop: dict) -> str:
 # ---------------------------------------------------------------------------------------
 # Constraints
 
-THRUST_TYPES = ("cruise", "turn", "climb", "specific_excess_power", "takeoff_roll", "hover_floor")
+THRUST_TYPES = ("cruise", "turn", "climb", "specific_excess_power", "takeoff_roll", "climb_gradient", "hover_floor")
 WS_TYPES = ("stall", "landing_roll")
 
 ALPHA_FLOOR = 1e-4
@@ -256,6 +256,20 @@ def _mattingly(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval:
         rho = _atm(c, c["altitude"]).density
         cl_max = aero[{"clean": "cl_max_clean", "takeoff": "cl_max_takeoff", "landing": "cl_max_landing"}[c.get("configuration", "clean")]]
         return ConstraintEval("max_ws", 0.5 * rho * c["speed"] ** 2 * cl_max / beta)
+    if t == "climb_gradient":
+        # FAR 25 style: gradient flown at k Vs of a configuration; T/W independent of W/S (acd-core ClimbGradient).
+        a = _atm(c, c["altitude"])
+        cfg = c.get("configuration", "clean")
+        cl_max = aero[{"clean": "cl_max_clean", "takeoff": "cl_max_takeoff", "landing": "cl_max_landing"}[cfg]]
+        extra = aero["delta_cd0_takeoff"] if cfg == "takeoff" else 0.0
+        k = c["speed_factor"]
+        v = k * np.sqrt(2.0 * w / (a.density * cl_max))
+        cl = cl_max / (k * k)
+        cd = aero["cd0"] + extra + c["cdr"] + aero["k1"] * cl * cl + aero["k2"] * cl
+        ev = ConstraintEval("loading", None)
+        ev.detail.update(speed=v, mach=v / a.sound_speed)
+        _finish(prop, beta, a, v / a.sound_speed, v, c["gradient"] + cd / cl, ev)
+        return ev
     if t == "landing_roll":
         rho = _atm(c, c["altitude"]).density
         if c.get("model", "simple") == "mattingly":
