@@ -1,0 +1,13 @@
+name: Performance budget
+on:
+  pull_request:
+    paths: ["crates/acd-core/**", "crates/acd-bench/**"]
+jobs:
+  scaling:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Fails if the single-thread live-slider solve exceeds 16 ms (one 60 Hz frame).
+      - run: cargo run --release -p acd-bench --bin scaling -- --budget-ms 16

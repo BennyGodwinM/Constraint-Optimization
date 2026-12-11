@@ -1,0 +1,444 @@
+//! End-to-end tests with fake tool executables (unix shell scripts) and golden decks.
+#![cfg(unix)]
+
+use acd_tools::jobs::{JobEventKind, JobManager};
+use acd_tools::tool::{detect, find_executable, DetectSource};
+use acd_tools::*;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+fn scratch(tag: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let p = std::env::temp_dir().join(format!(
+        "acd-test-{tag}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&p).unwrap();
+    p
+}
+
+fn fake(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let p = dir.join(name);
+    std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    p
+}
+
+fn model() -> AircraftModel {
+    let inp = ModelInputs {
+        n_elements: 4,
+        sweep_le_deg: 10.0,
+        ..Default::default()
+    };
+    let mut m = AircraftModel::new("Golden", 16.0, 1200.0, &inp).unwrap();
+    m.mass_wing = 150.0;
+    m
+}
+
+fn settings_with(id: ToolId, exe: &Path, work: &Path) -> ToolSettings {
+    let mut s = ToolSettings::default();
+    s.config_mut(id).path = Some(exe.to_path_buf());
+    s.config_mut(id).timeout_s = 20;
+    s.work_root = Some(work.to_path_buf());
+    s
+}
+
+fn golden(name: &str, actual: &str) {
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name);
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::write(&p, actual).unwrap();
+    }
+    let want = std::fs::read_to_string(&p)
+        .unwrap_or_else(|_| panic!("missing golden {name}; run with UPDATE_GOLDEN=1"));
+    assert_eq!(want, actual, "golden mismatch for {name}");
+}
+
+#[test]
+fn golden_decks() {
+    let m = model();
+    let cfg = ToolConfig::default();
+    for (id, file, name) in [
+        (ToolId::Calculix, "wing.inp", "calculix_wing.inp"),
+        (ToolId::Mystran, "wing.dat", "mystran_wing.dat"),
+        (ToolId::Aswing, "wing.asw", "aswing_skeleton.asw"),
+        (ToolId::Mbdyn, "wing.mbd", "mbdyn_skeleton.mbd"),
+        (ToolId::Dust, "dust.in", "dust_skeleton.in"),
+    ] {
+        let d = tool_for(id).build_deck(&m, &cfg).unwrap();
+        let text = &d.files.iter().find(|(n, _)| n == file).unwrap().1;
+        golden(name, text);
+    }
+}
+
+#[test]
+fn detection_paths_and_versions() {
+    let dir = scratch("detect");
+    let ccx = fake(&dir, "ccx", "echo 'This is Version 2.21'");
+    // PATH-like search
+    let (src, p) = find_executable(&["ccx"], None, std::slice::from_ref(&dir));
+    assert_eq!(src, DetectSource::Path);
+    assert_eq!(p.unwrap(), ccx);
+    // configured file and configured directory
+    assert_eq!(
+        find_executable(&["ccx"], Some(&ccx), &[]).0,
+        DetectSource::Configured
+    );
+    assert_eq!(
+        find_executable(&["ccx"], Some(&dir), &[]).0,
+        DetectSource::Configured
+    );
+    // configured but wrong: no silent fallback
+    assert_eq!(
+        find_executable(
+            &["ccx"],
+            Some(&dir.join("nope")),
+            std::slice::from_ref(&dir)
+        )
+        .0,
+        DetectSource::NotFound
+    );
+    // non-executable file is not detected
+    std::fs::write(dir.join("mbdyn"), "x").unwrap();
+    assert!(
+        find_executable(&["mbdyn"], None, std::slice::from_ref(&dir))
+            .1
+            .is_none()
+    );
+    // version probe
+    let cfg = ToolConfig {
+        path: Some(ccx),
+        ..Default::default()
+    };
+    let d = detect(&*tool_for(ToolId::Calculix), &cfg, &[], true);
+    assert!(d.found);
+    assert_eq!(d.version.as_deref(), Some("This is Version 2.21"));
+    let none = detect(
+        &*tool_for(ToolId::Mystran),
+        &ToolConfig::default(),
+        &[],
+        true,
+    );
+    assert!(!none.found && none.version.is_none());
+}
+
+const CCX_DAT: &str = "echo started
+cat > \"$1.dat\" <<'EOF'
+
+ displacements (vx,vy,vz) for set NALL and time  0.1000000E+01
+
+         1  0.000000E+00  0.000000E+00  0.000000E+00
+         5  1.000000E-03  2.000000E-03  1.250000E-01
+
+ stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set EALL and time  0.1000000E+01
+
+      1   1  1.500000E+08  0.0  0.0  0.0  0.0  0.0
+EOF
+echo finished";
+
+#[test]
+fn calculix_end_to_end() {
+    let dir = scratch("ccx");
+    let exe = fake(
+        &dir,
+        "ccx",
+        &format!("if [ \"$1\" = \"-v\" ]; then echo v; exit 0; fi\n{CCX_DAT}"),
+    );
+    let s = settings_with(ToolId::Calculix, &exe, &dir);
+    let mut logs = vec![];
+    let r = run_blocking(
+        ToolId::Calculix,
+        &model(),
+        &s,
+        &AtomicBool::new(false),
+        |e| {
+            if let RunEvent::Log(_, l) = e {
+                logs.push(l)
+            }
+        },
+    )
+    .unwrap();
+    assert_eq!(logs, vec!["started", "finished"]);
+    assert_eq!(r.tip_deflection_m, Some(0.125));
+    assert_eq!(r.max_von_mises_pa, Some(1.5e8));
+    assert!(r.workdir.join("wing.inp").exists());
+    assert!(r.workdir.starts_with(&dir));
+}
+
+#[test]
+fn mystran_end_to_end() {
+    let dir = scratch("mys");
+    let exe = fake(
+        &dir,
+        "mystran",
+        "test -f \"$1\" || exit 3\ncat > wing.F06 <<'EOF'\n   D I S P L A C E M E N T S\n\n   1  G  0 0 0 0 0 0\n   5  G  0.0 0.0 4.0E-02 0.0 0.0 0.0\nEOF",
+    );
+    let s = settings_with(ToolId::Mystran, &exe, &dir);
+    let r = run_blocking(
+        ToolId::Mystran,
+        &model(),
+        &s,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(r.tip_deflection_m, Some(0.04));
+}
+
+#[test]
+fn mbdyn_with_template_and_scan() {
+    let dir = scratch("mbd");
+    let tpl = dir.join("tpl.mbd");
+    std::fs::write(&tpl, "# span {{span}}\nbegin: data;\nend: data;\n").unwrap();
+    let exe = fake(&dir, "mbdyn", "[ \"$1\" = \"-f\" ] || exit 2\ngrep -q 'span 11.3' \"$2\" || exit 4\nprintf '1 0 0 0\\n2 0 5 0.1\\n2 0 5 0.35\\n' > wing.mov\necho 'Peak load factor: 2.5'");
+    let mut s = settings_with(ToolId::Mbdyn, &exe, &dir);
+    s.mbdyn.template = Some(tpl);
+    s.mbdyn.scan = vec![ScanRule {
+        name: "peak_n".into(),
+        after: "load factor:".into(),
+    }];
+    let r = run_blocking(ToolId::Mbdyn, &model(), &s, &AtomicBool::new(false), |_| {}).unwrap();
+    assert!((r.tip_deflection_m.unwrap() - 0.25).abs() < 1e-12);
+    assert_eq!(r.extra["peak_n"], 2.5);
+}
+
+#[test]
+fn aswing_stdin_commands_and_typed_scan() {
+    let dir = scratch("asw");
+    let tpl = dir.join("t.asw");
+    std::fs::write(&tpl, "Name\n {{name}}\nEnd\n").unwrap();
+    let exe = fake(
+        &dir,
+        "aswing",
+        "[ -f \"$1\" ] || exit 2\nn=$(wc -l)\necho \"commands read: $n\"\necho 'CLtot = 0.512'",
+    );
+    let mut s = settings_with(ToolId::Aswing, &exe, &dir);
+    // incomplete by default
+    let e = run_blocking(
+        ToolId::Aswing,
+        &model(),
+        &s,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap_err();
+    assert!(matches!(e, ToolError::TemplateIncomplete(..)));
+    s.aswing.template = Some(tpl);
+    s.aswing.commands = vec!["OPER".into(), "QUIT".into()];
+    s.aswing.scan = vec![
+        ScanRule {
+            name: "cl".into(),
+            after: "CLtot".into(),
+        },
+        ScanRule {
+            name: "commands".into(),
+            after: "commands read:".into(),
+        },
+    ];
+    let r = run_blocking(
+        ToolId::Aswing,
+        &model(),
+        &s,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(r.cl, Some(0.512));
+    assert_eq!(r.extra["commands"], 2.0);
+}
+
+#[test]
+fn dust_two_step_with_template_dir() {
+    let dir = scratch("dust");
+    let tpl = dir.join("tpl");
+    std::fs::create_dir_all(&tpl).unwrap();
+    std::fs::write(tpl.join("dust_pre.in"), "geometry = geo.in\n").unwrap();
+    std::fs::write(tpl.join("dust.in"), "uinf = {{speed}}\n").unwrap();
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    fake(&bin, "dust_pre", "test \"$1\" = dust_pre.in || exit 2\nmkdir -p Output\necho pre > Output/geo.h5\necho pre-done");
+    let exe = fake(&bin, "dust", "test \"$1\" = dust.in || exit 2\ntest -f Output/geo.h5 || exit 5\ngrep -q 'uinf = 60' dust.in || exit 6\necho r > Output/res_0001.h5\necho dust-done");
+    let mut s = settings_with(ToolId::Dust, &exe, &dir);
+    s.dust.template = Some(tpl);
+    let r = run_blocking(ToolId::Dust, &model(), &s, &AtomicBool::new(false), |_| {}).unwrap();
+    assert_eq!(r.artifacts.len(), 2);
+    assert!(r.log_tail.contains(&"dust-done".to_string()));
+}
+
+#[test]
+fn failures_are_reported() {
+    let dir = scratch("fail");
+    let exe = fake(&dir, "ccx", "echo boom >&2\nexit 7");
+    let mut s = settings_with(ToolId::Calculix, &exe, &dir);
+    match run_blocking(
+        ToolId::Calculix,
+        &model(),
+        &s,
+        &AtomicBool::new(false),
+        |_| {},
+    ) {
+        Err(ToolError::ExitStatus {
+            code: Some(7),
+            tail,
+            ..
+        }) => assert!(tail.contains("boom")),
+        o => panic!("{o:?}"),
+    }
+    s.calculix.enabled = false;
+    assert!(matches!(
+        run_blocking(
+            ToolId::Calculix,
+            &model(),
+            &s,
+            &AtomicBool::new(false),
+            |_| {}
+        ),
+        Err(ToolError::Disabled(_))
+    ));
+    let missing = ToolSettings {
+        mystran: ToolConfig {
+            path: Some(dir.join("zzz")),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert!(matches!(
+        run_blocking(
+            ToolId::Mystran,
+            &model(),
+            &missing,
+            &AtomicBool::new(false),
+            |_| {}
+        ),
+        Err(ToolError::NotFound(_))
+    ));
+    // exits 0 but writes nothing: parse error
+    let quiet = fake(&dir, "mystran", "true");
+    let s2 = settings_with(ToolId::Mystran, &quiet, &dir);
+    assert!(matches!(
+        run_blocking(
+            ToolId::Mystran,
+            &model(),
+            &s2,
+            &AtomicBool::new(false),
+            |_| {}
+        ),
+        Err(ToolError::Parse { .. })
+    ));
+}
+
+#[test]
+fn timeout_kills_the_process() {
+    let dir = scratch("to");
+    let exe = fake(&dir, "ccx", "echo hello\nexec sleep 30");
+    let mut s = settings_with(ToolId::Calculix, &exe, &dir);
+    s.calculix.timeout_s = 1;
+    let t = Instant::now();
+    let e = run_blocking(
+        ToolId::Calculix,
+        &model(),
+        &s,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap_err();
+    assert!(
+        matches!(e, ToolError::Timeout(ToolId::Calculix, 1)),
+        "{e:?}"
+    );
+    assert!(t.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn concurrent_jobs_and_cancel() {
+    let dir = scratch("conc");
+    let slow_ccx = fake(&dir, "ccx", &format!("sleep 1\n{CCX_DAT}"));
+    let slow_mys = fake(
+        &dir,
+        "mystran",
+        "sleep 1\ncat > wing.F06 <<'EOF'\n D I S P L A C E M E N T S\n 1 G 0 0 1.0E-01 0 0 0\nEOF",
+    );
+    let hang = fake(&dir, "mbdyn", "echo up\nexec sleep 60");
+    let mut s = ToolSettings {
+        work_root: Some(dir.clone()),
+        ..Default::default()
+    };
+    s.calculix.path = Some(slow_ccx);
+    s.mystran.path = Some(slow_mys);
+    s.mbdyn.path = Some(hang);
+    s.mbdyn.template = Some({
+        let p = dir.join("t.mbd");
+        std::fs::write(&p, "begin: data;\nend: data;\n").unwrap();
+        p
+    });
+    let (tx, rx) = mpsc::channel();
+    let mgr = JobManager::new();
+    let t = Instant::now();
+    let mut handles = vec![];
+    for _ in 0..3 {
+        handles.push(mgr.submit(ToolId::Calculix, model(), s.clone(), tx.clone()));
+        handles.push(mgr.submit(ToolId::Mystran, model(), s.clone(), tx.clone()));
+    }
+    let hung = mgr.submit(ToolId::Mbdyn, model(), s.clone(), tx.clone());
+    drop(tx);
+    // wait for the hung job's first log line then cancel it
+    let mut finished = 0;
+    let mut cancelled = false;
+    let mut ok = 0;
+    let mut cancel_seen = false;
+    while let Ok(ev) = rx.recv_timeout(Duration::from_secs(20)) {
+        match ev.kind {
+            JobEventKind::Log(_, l) if ev.job == hung.id && l == "up" && !cancelled => {
+                hung.cancel();
+                cancelled = true;
+            }
+            JobEventKind::Finished(r) => {
+                finished += 1;
+                match *r {
+                    Ok(_) => ok += 1,
+                    Err(ToolError::Cancelled(_)) => cancel_seen = true,
+                    Err(e) => panic!("{e}"),
+                }
+            }
+            _ => {}
+        }
+        if finished == 7 {
+            break;
+        }
+    }
+    assert_eq!((finished, ok, cancel_seen), (7, 6, true));
+    // six 1-second jobs ran in parallel, not serially
+    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+    for h in handles {
+        h.join();
+    }
+}
+
+#[test]
+fn settings_from_project_toml_and_model_from_solution() {
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/fighter.toml"),
+    )
+    .unwrap();
+    let none = ToolSettings::from_project_toml(&text).unwrap();
+    assert_eq!(none, ToolSettings::default());
+    let with = format!("{text}\n[tools]\nkeep_workdirs = true\n[tools.calculix]\npath = \"/opt/ccx\"\ntimeout_s = 42\n[tools.inputs]\naspect_ratio = 6.0\n");
+    let s = ToolSettings::from_project_toml(&with).unwrap();
+    assert_eq!(s.calculix.timeout_s, 42);
+    assert!(s.calculix.enabled && s.keep_workdirs);
+    assert_eq!(s.inputs.aspect_ratio, 6.0);
+    let again = ToolSettings::from_project_toml(&s.to_toml().unwrap()).unwrap();
+    assert_eq!(again, s);
+    let p = acd_core::Project::from_toml(&with).unwrap();
+    let sol = acd_core::solve(&p);
+    let m = AircraftModel::from_solution(&p.name, &sol, &s.inputs).unwrap();
+    assert!((m.span * m.span / m.area - 6.0).abs() < 1e-9);
+    assert!(m.mass_wing > 0.0 && m.mass_total > m.mass_wing);
+    assert!(ToolSettings::from_project_toml("[tools]\nbogus = [").is_err());
+}

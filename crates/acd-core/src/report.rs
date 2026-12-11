@@ -1,0 +1,159 @@
+//! Self-contained HTML report (inline SVG) and CSV exports.
+
+use crate::project::Project;
+use crate::solve::Solution;
+use crate::units::{Dim, UnitSystem};
+use std::fmt::Write;
+
+const COLORS: [&str; 8] = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#76b7b2", "#edc948", "#9c755f"];
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+pub fn surface_csv(s: &Solution) -> String {
+    let mut out = String::from("ws_N_m2,loading,objective\n");
+    let n = s.surface.ws.len();
+    for (i, l) in s.surface.loading.iter().enumerate() {
+        for (j, ws) in s.surface.ws.iter().enumerate() {
+            if let Some(v) = s.surface.objective[i * n + j] {
+                let _ = writeln!(out, "{ws:.3},{l:.5},{v:.3}");
+            }
+        }
+    }
+    out
+}
+
+pub fn curve_csv(s: &Solution) -> String {
+    let mut out = String::from("ws_N_m2,required_loading,driver,objective\n");
+    for c in &s.curve {
+        let _ = writeln!(
+            out,
+            "{:.3},{},{},{}",
+            c.ws,
+            c.required.map_or(String::new(), |v| format!("{v:.5}")),
+            c.driver.clone().unwrap_or_default(),
+            c.objective.map_or(String::new(), |v| format!("{v:.3}"))
+        );
+    }
+    out
+}
+
+fn diagram_svg(p: &Project, s: &Solution, u: UnitSystem) -> String {
+    let (w, h, ml, mr, mt, mb) = (640.0, 420.0, 60.0, 20.0, 20.0, 50.0);
+    let ws_min = s.curve.first().map_or(0.0, |c| c.ws);
+    let ws_max = s.curve.last().map_or(1.0, |c| c.ws);
+    let ymax = s.surface.loading.last().copied().unwrap_or(1.0);
+    let x = |ws: f64| ml + (ws - ws_min) / (ws_max - ws_min) * (w - ml - mr);
+    let y = |l: f64| h - mb - (l / ymax).min(1.0) * (h - mt - mb);
+    let (_, ws_unit) = u.show(Dim::WingLoading, 1.0);
+    let ws_scale = u.show(Dim::WingLoading, 1.0).0;
+    let mut svg = format!("<svg viewBox='0 0 {w} {h}' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' font-size='11'>");
+    let _ = write!(svg, "<rect x='{ml}' y='{mt}' width='{}' height='{}' fill='#fafafa' stroke='#999'/>", w - ml - mr, h - mt - mb);
+    // Feasible region = above the envelope of constraints.
+    let mut poly = String::new();
+    for c in &s.curve {
+        if let Some(r) = c.required {
+            let _ = write!(poly, "{:.1},{:.1} ", x(c.ws), y(r));
+        }
+    }
+    if let (Some(first), Some(last)) = (s.curve.iter().find(|c| c.required.is_some()), s.curve.iter().rev().find(|c| c.required.is_some())) {
+        let _ = write!(svg, "<polygon points='{poly}{:.1},{:.1} {:.1},{:.1}' fill='#59a14f' fill-opacity='.12'/>", x(last.ws), mt, x(first.ws), mt);
+    }
+    for (k, name) in s.constraint_names.iter().enumerate() {
+        let col = COLORS[k % COLORS.len()];
+        let pts: Vec<String> = s.curve.iter().filter_map(|c| c.per_constraint.get(k).copied().flatten().map(|v| format!("{:.1},{:.1}", x(c.ws), y(v)))).collect();
+        if pts.len() > 1 {
+            let _ = write!(svg, "<polyline points='{}' fill='none' stroke='{col}' stroke-width='2'/>", pts.join(" "));
+        }
+        let _ = write!(svg, "<rect x='{}' y='{}' width='10' height='10' fill='{col}'/><text x='{}' y='{}'>{}</text>", ml + 8.0, mt + 8.0 + 15.0 * k as f64, ml + 24.0, mt + 17.0 + 15.0 * k as f64, esc(name));
+    }
+    for (k, (name, lim)) in s.wing_loading_limits.iter().enumerate() {
+        if *lim <= ws_max * 1.0001 {
+            let col = if Some(name) == s.wing_loading_driver.as_ref() { "#d62728" } else { "#999" };
+            let _ = write!(svg, "<line x1='{0}' x2='{0}' y1='{mt}' y2='{1}' stroke='{col}' stroke-width='2' stroke-dasharray='6 4'/>", x(*lim), h - mb);
+            let _ = write!(svg, "<text x='{}' y='{}' fill='{col}' text-anchor='end'>{}</text>", x(*lim) - 4.0, mt + 14.0 + 14.0 * k as f64, esc(name));
+        }
+    }
+    if let Some(d) = &s.design {
+        let _ = write!(svg, "<circle cx='{:.1}' cy='{:.1}' r='6' fill='#000'/><text x='{:.1}' y='{:.1}' text-anchor='{}'>design point</text>", x(d.ws), y(d.loading), if x(d.ws) > w * 0.75 { x(d.ws) - 10.0 } else { x(d.ws) + 9.0 }, y(d.loading) - 8.0, if x(d.ws) > w * 0.75 { "end" } else { "start" });
+    }
+    for i in 0..=5 {
+        let ws = ws_min + (ws_max - ws_min) * i as f64 / 5.0;
+        let _ = write!(svg, "<text x='{:.1}' y='{}' text-anchor='middle'>{:.0}</text>", x(ws), h - mb + 15.0, ws * ws_scale);
+        let l = ymax * i as f64 / 5.0;
+        let _ = write!(svg, "<text x='{}' y='{:.1}' text-anchor='end'>{:.2}</text>", ml - 5.0, y(l) + 4.0, l);
+    }
+    let _ = write!(svg, "<text x='{}' y='{}' text-anchor='middle'>W/S ({})</text>", ml + (w - ml - mr) / 2.0, h - 10.0, ws_unit);
+    let _ = write!(svg, "<text transform='translate(14,{}) rotate(-90)' text-anchor='middle'>{}</text>", mt + (h - mt - mb) / 2.0, esc(&s.axis_label));
+    let _ = p; // reserved for future per-project annotations
+    svg.push_str("</svg>");
+    svg
+}
+
+fn weight_bar(d: &crate::solve::DesignPoint, u: UnitSystem) -> String {
+    let parts = [("payload", d.sized.payload), ("fuel", d.sized.fuel), ("wing", d.sized.wing), ("engine", d.sized.engine), ("other empty", d.sized.fixed)];
+    let w = 640.0;
+    let mut x = 0.0;
+    let mut svg = format!("<svg viewBox='0 0 {w} 70' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' font-size='11'>");
+    for (k, (name, v)) in parts.iter().enumerate() {
+        let wd = v / d.sized.w0 * w;
+        let col = COLORS[k % COLORS.len()];
+        let _ = write!(svg, "<rect x='{x:.1}' y='4' width='{wd:.1}' height='28' fill='{col}'/>");
+        if wd > 60.0 {
+            let _ = write!(svg, "<text x='{:.1}' y='22' fill='#fff' text-anchor='middle'>{} {:.0}%</text>", x + wd / 2.0, name, v / d.sized.w0 * 100.0);
+        }
+        let _ = write!(svg, "<text x='{:.1}' y='{}' >{}</text>", 4.0 + 125.0 * k as f64, 50.0 + if k % 2 == 1 { 14.0 } else { 0.0 }, esc(&format!("{name}: {}", u.fmt(Dim::Mass, *v))));
+        x += wd;
+    }
+    svg.push_str("</svg>");
+    svg
+}
+
+pub fn html(p: &Project, s: &Solution, u: UnitSystem) -> String {
+    let mut h = String::new();
+    let _ = write!(h, "<!doctype html><meta charset='utf-8'><title>{0}</title><style>body{{font:14px/1.4 sans-serif;max-width:900px;margin:24px auto;padding:0 12px}}table{{border-collapse:collapse;margin:8px 0}}td,th{{border:1px solid #ccc;padding:3px 8px;text-align:right}}th:first-child,td:first-child{{text-align:left}}h2{{margin-top:22px;border-bottom:1px solid #ddd}}</style><h1>{0}</h1>", esc(&s.name));
+    let _ = write!(h, "<p>Objective: minimum {}. Units: {:?}. Generated by acd {}.</p>", s.objective_label, u, env!("CARGO_PKG_VERSION"));
+    for n in &s.notes {
+        let _ = write!(h, "<p><i>Note: {}</i></p>", esc(n));
+    }
+    h.push_str("<h2>Constraint diagram</h2>");
+    h.push_str(&diagram_svg(p, s, u));
+    match &s.design {
+        None => h.push_str("<p><b>No feasible design point found.</b> Check constraints, weights and sweep range.</p>"),
+        Some(d) => {
+            let inst_dim = if p.propulsion.is_propeller() { "W" } else { "N" };
+            let installed = if inst_dim == "W" { format!("{:.0} kW", d.installed / 1000.0) } else { u.fmt(Dim::Force, d.installed) };
+            h.push_str("<h2>Design point</h2><table>");
+            let _ = write!(h, "<tr><td>Wing loading</td><td>{}</td></tr>", u.fmt(Dim::WingLoading, d.ws));
+            let _ = write!(h, "<tr><td>{}</td><td>{:.3}</td></tr>", esc(&s.axis_label), d.loading);
+            let _ = write!(h, "<tr><td>Takeoff weight</td><td>{}</td></tr>", u.fmt(Dim::Mass, d.sized.w0));
+            let _ = write!(h, "<tr><td>Wing area</td><td>{}</td></tr>", u.fmt(Dim::Area, d.wing_area));
+            let _ = write!(h, "<tr><td>Sea-level static {}</td><td>{}</td></tr>", if inst_dim == "W" { "power" } else { "thrust" }, installed);
+            let _ = write!(h, "<tr><td>Active constraints</td><td>{}</td></tr></table>", esc(&d.active.join(", ")));
+            h.push_str("<h2>Weight buildup</h2>");
+            h.push_str(&weight_bar(d, u));
+            h.push_str("<table><tr><th>Item</th><th>Mass</th><th>Fraction</th></tr>");
+            for (n, v) in [("Payload + crew", d.sized.payload), ("Fuel (incl. reserve)", d.sized.fuel), ("Wing", d.sized.wing), ("Engines", d.sized.engine), ("Fuselage, systems, other", d.sized.fixed), ("Takeoff total", d.sized.w0)] {
+                let _ = write!(h, "<tr><td>{n}</td><td>{}</td><td>{:.1}%</td></tr>", u.fmt(Dim::Mass, v), 100.0 * v / d.sized.w0);
+            }
+            h.push_str("</table><h2>Mission</h2><table><tr><th>Segment</th><th>Wf/Wi</th><th>L/D</th></tr>");
+            for sg in &d.sized.mission.segments {
+                let _ = write!(h, "<tr><td>{}</td><td>{:.4}</td><td>{}</td></tr>", esc(&sg.name), sg.fraction, sg.l_over_d.map_or("-".into(), |v| format!("{v:.1}")));
+            }
+            h.push_str("</table><h2>Constraints at the design point</h2><table><tr><th>Constraint</th><th>Required</th><th>Margin</th></tr>");
+            for (n, v) in &d.per_constraint {
+                match v {
+                    Some(v) => {
+                        let _ = write!(h, "<tr><td>{}</td><td>{:.3}</td><td>{:+.1}%</td></tr>", esc(n), v, 100.0 * (d.loading - v) / d.loading);
+                    }
+                    None => {
+                        let _ = write!(h, "<tr><td>{}</td><td>unreachable</td><td>-</td></tr>", esc(n));
+                    }
+                }
+            }
+            h.push_str("</table>");
+        }
+    }
+    h
+}

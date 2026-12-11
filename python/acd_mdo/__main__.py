@@ -1,0 +1,109 @@
+"""Command line: ``python -m acd_mdo PROJECT [--out DIR]`` or ``python -m acd_mdo --stdin``.
+
+``--stdin`` reads a bridge request ``{"project": ..., "options": ..., "reference": ...}`` and
+writes the result JSON to stdout. Errors are reported as ``{"error": "..."}`` with exit code 2
+so the caller always receives JSON.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import warnings
+from pathlib import Path
+
+
+def _write_outputs(result: dict, out: Path, units: str | None) -> list[str]:
+    from . import report
+
+    out.mkdir(parents=True, exist_ok=True)
+    files = {
+        "mdo.json": json.dumps(result, indent=2),
+        "mdo_report.html": report.html_report(result, units),
+        "mdo_constraints.csv": report.constraints_csv(result),
+        "mdo_sensitivities.csv": report.sensitivities_csv(result),
+    }
+    if "pareto" in result:
+        files["mdo_pareto.csv"] = report.pareto_csv(result)
+    if "parametric" in result:
+        files["mdo_parametric.csv"] = report.parametric_csv(result)
+    for name, text in files.items():
+        (out / name).write_text(text, encoding="utf-8")
+    return list(files)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="acd_mdo", description="OpenMDAO optimization for acd project files")
+    ap.add_argument("project", nargs="?", help="project .toml (or a bridge request .json)")
+    ap.add_argument("--stdin", action="store_true", help="read a JSON request from stdin, write JSON to stdout")
+    ap.add_argument("--out", type=Path, help="write mdo.json, mdo_report.html and CSV tables here")
+    ap.add_argument("--units", choices=["si", "imperial"], help="display units (default: the project's)")
+    ap.add_argument("--json", action="store_true", help="print the full result JSON instead of the summary")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override an [mdo] option, e.g. --set multistart=8 --set optimizer=COBYLA")
+    ap.add_argument("--version", action="store_true", help="print engine and library versions as JSON")
+    a = ap.parse_args(argv)
+    warnings.simplefilter("ignore")
+    # Windows consoles default to a legacy code page (cp1252) that cannot print λ, ² or ≤.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+    if a.version:
+        import numpy
+        import openmdao
+        import scipy
+
+        from . import __version__
+
+        print(json.dumps({"acd_mdo": __version__, "openmdao": openmdao.__version__, "numpy": numpy.__version__, "scipy": scipy.__version__, "python": sys.version.split()[0]}))
+        return 0
+
+    from .optimize import MdoError, run
+    from .project import ProjectError, load, request
+
+    if a.stdin:
+        try:
+            data = json.loads(sys.stdin.read())
+            p, opts = request(data)
+            result = run(p, opts, data.get("reference"))
+            if data.get("out"):
+                result["written"] = _write_outputs(result, Path(data["out"]), data.get("units"))
+            if data.get("summary"):
+                from .report import summary
+
+                result["summary_text"] = summary(result, data.get("units"))
+        except (ProjectError, MdoError, ValueError, KeyError) as e:
+            json.dump({"error": str(e)}, sys.stdout)
+            return 2
+        json.dump(result, sys.stdout)
+        return 0
+
+    if not a.project:
+        ap.error("give a project file or --stdin")
+    try:
+        p, opts = load(a.project)
+        for kv in a.set:
+            k, _, v = kv.partition("=")
+            try:
+                opts[k.strip()] = json.loads(v)
+            except json.JSONDecodeError:
+                opts[k.strip()] = v
+        result = run(p, opts)
+    except (ProjectError, MdoError, ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(result, indent=2))
+    else:
+        from .report import summary
+
+        print(summary(result, a.units))
+    if a.out:
+        files = _write_outputs(result, a.out, a.units)
+        print(f"wrote {', '.join(files)} to {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

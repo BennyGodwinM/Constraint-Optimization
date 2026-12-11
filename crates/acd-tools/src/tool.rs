@@ -1,0 +1,212 @@
+//! The `Tool` trait, deck description and installation detection.
+
+use crate::error::ToolError;
+use crate::model::AircraftModel;
+use crate::result::ToolResult;
+use crate::runner::{run_process, RunSpec};
+use crate::settings::ToolConfig;
+use crate::ToolId;
+use serde::{Deserialize, Serialize};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+/// Marker that generated template decks contain where the user must supply content.
+pub const FILL_MARKER: &str = "@@FILL@@";
+
+/// How far the input format has been checked against the authoritative documentation.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Verification {
+    /// Input cards checked against the manual (see per-card source comments); runs unmodified.
+    Documented,
+    /// Some cards verified, others follow the solver's documented convention but were not
+    /// confirmed against a primary source in this build.
+    Partial,
+    /// Only a skeleton: the user completes it (and the run is refused until they do).
+    TemplateOnly,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Program {
+    /// The configured/detected executable.
+    Main,
+    /// Another executable in the same directory as the main one (e.g. `dust_pre`).
+    Sibling(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct Step {
+    pub label: String,
+    pub program: Program,
+    pub args: Vec<String>,
+    pub stdin: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Deck {
+    /// (file name relative to the work directory, contents)
+    pub files: Vec<(String, String)>,
+    pub steps: Vec<Step>,
+}
+
+impl Deck {
+    pub fn write_to(&self, dir: &Path) -> Result<(), ToolError> {
+        for (name, text) in &self.files {
+            let p = dir.join(name);
+            std::fs::write(&p, text)
+                .map_err(|e| ToolError::io(format!("writing {}", p.display()), e))?;
+        }
+        Ok(())
+    }
+
+    pub fn first_incomplete(&self) -> bool {
+        self.files.iter().any(|(_, t)| t.contains(FILL_MARKER))
+            || self
+                .steps
+                .iter()
+                .any(|s| s.stdin.as_deref().is_some_and(|t| t.contains(FILL_MARKER)))
+    }
+}
+
+pub trait Tool: Send + Sync {
+    fn id(&self) -> ToolId;
+    /// Executable names to look for (without directory).
+    fn executable_names(&self) -> &'static [&'static str];
+    /// Arguments that make the program print its version and exit, where such a flag exists.
+    fn version_args(&self) -> Option<&'static [&'static str]> {
+        None
+    }
+    fn verification(&self) -> Verification;
+    /// Build the input deck(s) and the command sequence. Pure: touches no files.
+    fn build_deck(&self, model: &AircraftModel, cfg: &ToolConfig) -> Result<Deck, ToolError>;
+    /// Parse results from the work directory and the captured log.
+    fn parse_results(
+        &self,
+        workdir: &Path,
+        log: &[String],
+        model: &AircraftModel,
+    ) -> Result<ToolResult, ToolError>;
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DetectSource {
+    Configured,
+    Path,
+    NotFound,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Detection {
+    pub tool: ToolId,
+    pub enabled: bool,
+    pub found: bool,
+    pub source: DetectSource,
+    pub path: Option<PathBuf>,
+    pub version: Option<String>,
+    pub verification: Verification,
+}
+
+fn is_exec(p: &Path) -> bool {
+    let Ok(md) = std::fs::metadata(p) else {
+        return false;
+    };
+    if !md.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        md.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn candidates(dir: &Path, names: &[&str]) -> Option<PathBuf> {
+    for n in names {
+        let p = dir.join(n);
+        if is_exec(&p) {
+            return Some(p);
+        }
+        if cfg!(windows) {
+            let p = dir.join(format!("{n}.exe"));
+            if is_exec(&p) {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// Locate an executable: configured file/directory first, then the given search directories.
+pub fn find_executable(
+    names: &[&str],
+    configured: Option<&Path>,
+    search_dirs: &[PathBuf],
+) -> (DetectSource, Option<PathBuf>) {
+    if let Some(c) = configured.filter(|c| !c.as_os_str().is_empty()) {
+        if c.is_dir() {
+            if let Some(p) = candidates(c, names) {
+                return (DetectSource::Configured, Some(p));
+            }
+        } else if is_exec(c) {
+            return (DetectSource::Configured, Some(c.to_path_buf()));
+        }
+        // a configured but invalid path does not fall back silently
+        return (DetectSource::NotFound, None);
+    }
+    for d in search_dirs {
+        if let Some(p) = candidates(d, names) {
+            return (DetectSource::Path, Some(p));
+        }
+    }
+    (DetectSource::NotFound, None)
+}
+
+pub fn path_dirs() -> Vec<PathBuf> {
+    std::env::var_os("PATH")
+        .map(|v: OsString| std::env::split_paths(&v).collect())
+        .unwrap_or_default()
+}
+
+/// Detect an installation. `probe_version` runs the tool's version flag (3 s timeout).
+pub fn detect(
+    tool: &dyn Tool,
+    cfg: &ToolConfig,
+    search_dirs: &[PathBuf],
+    probe_version: bool,
+) -> Detection {
+    let (source, path) = find_executable(tool.executable_names(), cfg.path.as_deref(), search_dirs);
+    let mut version = None;
+    if let (true, Some(p), Some(args)) = (probe_version, path.as_ref(), tool.version_args()) {
+        let spec = RunSpec {
+            program: p.clone(),
+            args: args.iter().map(|s| s.to_string()).collect(),
+            cwd: std::env::temp_dir(),
+            stdin: None,
+            timeout: Duration::from_secs(3),
+        };
+        if let Ok(o) = run_process(&spec, &AtomicBool::new(false), |_, _| {}) {
+            version = o
+                .log
+                .iter()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty())
+                .map(|l| l.chars().take(120).collect());
+        }
+    }
+    Detection {
+        tool: tool.id(),
+        enabled: cfg.enabled,
+        found: path.is_some(),
+        source,
+        path,
+        version,
+        verification: tool.verification(),
+    }
+}

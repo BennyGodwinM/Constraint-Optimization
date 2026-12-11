@@ -1,0 +1,257 @@
+//! Reports tab: choose formats and a folder, write on a background thread, show results.
+
+use crate::tab_pareto;
+use crate::Ctx;
+use acd_core::units::Dim;
+use acd_report::{Format, ReportInput};
+use eframe::egui::{self, Color32, RichText};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+
+/// Which outputs are ticked.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Selection {
+    pub pdf_summary: bool,
+    pub pdf_full: bool,
+    pub xlsx: bool,
+    pub html: bool,
+    pub json: bool,
+    pub csv: bool,
+}
+
+impl Default for Selection {
+    fn default() -> Self {
+        Selection { pdf_summary: true, pdf_full: true, xlsx: true, html: true, json: false, csv: false }
+    }
+}
+
+impl Selection {
+    pub fn any(&self) -> bool {
+        self.pdf_summary || self.pdf_full || self.xlsx || self.html || self.json || self.csv
+    }
+
+    /// Formats to hand to `write_all`. PDF is only included when both PDFs are wanted;
+    /// a single PDF is written separately (see `single_pdf`).
+    pub fn formats(&self) -> Vec<Format> {
+        let mut v = Vec::new();
+        if self.pdf_summary && self.pdf_full {
+            v.push(Format::Pdf);
+        }
+        if self.xlsx {
+            v.push(Format::Xlsx);
+        }
+        if self.html {
+            v.push(Format::Html);
+        }
+        if self.json {
+            v.push(Format::Json);
+        }
+        if self.csv {
+            v.push(Format::Csv);
+        }
+        v
+    }
+
+    /// `Some(true)` when only the summary PDF is wanted, `Some(false)` for only the full one.
+    pub fn single_pdf(&self) -> Option<bool> {
+        match (self.pdf_summary, self.pdf_full) {
+            (true, false) => Some(true),
+            (false, true) => Some(false),
+            _ => None,
+        }
+    }
+}
+
+type Outcome = Result<Vec<PathBuf>, String>;
+
+pub struct State {
+    sel: Selection,
+    dir: String,
+    rx: Option<mpsc::Receiver<Outcome>>,
+    outcome: Option<Outcome>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let base = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        State { sel: Selection::default(), dir: base.join("acd-reports").display().to_string(), rx: None, outcome: None }
+    }
+}
+
+fn open_folder(dir: &Path) {
+    let prog = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(prog).arg(dir).spawn();
+}
+
+fn write(project: acd_core::Project, sol: acd_core::Solution, units: acd_core::units::UnitSystem, sel: Selection, dir: PathBuf) -> Outcome {
+    let pareto = tab_pareto::last_result();
+    let mut input = ReportInput::new(&project, &sol, units);
+    if let Some(p) = pareto.as_deref() {
+        input = input.with_pareto(p);
+    }
+    let mut files = acd_report::write_all(&input, &sel.formats(), &dir).map_err(|e| e.to_string())?;
+    if let Some(summary) = sel.single_pdf() {
+        let (name, bytes) = if summary { ("design_summary.pdf", acd_report::summary_pdf(&input)) } else { ("design_buildup.pdf", acd_report::buildup_pdf(&input)) };
+        let p = dir.join(name);
+        std::fs::write(&p, bytes).map_err(|e| e.to_string())?;
+        files.insert(0, p);
+    }
+    Ok(files)
+}
+
+pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
+    if let Some(rx) = &state.rx {
+        match rx.try_recv() {
+            Ok(o) => {
+                state.outcome = Some(o);
+                state.rx = None;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                state.outcome = Some(Err("report thread stopped unexpectedly".into()));
+                state.rx = None;
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+    let Some(sol) = ctx.solution else {
+        ui.label("Waiting for the first solve.");
+        return;
+    };
+    let busy = state.rx.is_some();
+    let u = ctx.units;
+    let pareto = tab_pareto::last_result();
+
+    ui.columns(2, |cols| {
+        let ui = &mut cols[0];
+        ui.label(RichText::new("Formats").strong());
+        ui.checkbox(&mut state.sel.pdf_summary, "PDF summary (one page)");
+        ui.checkbox(&mut state.sel.pdf_full, "PDF full buildup");
+        ui.checkbox(&mut state.sel.xlsx, "Excel workbook");
+        ui.checkbox(&mut state.sel.html, "HTML");
+        ui.checkbox(&mut state.sel.json, "JSON");
+        ui.checkbox(&mut state.sel.csv, "CSV (curve and surface)");
+        ui.add_space(6.0);
+        ui.label(RichText::new("Output folder").strong());
+        ui.add(egui::TextEdit::singleline(&mut state.dir).desired_width(ui.available_width() - 90.0));
+        #[cfg(windows)]
+        if ui.button("Browse…").clicked() {
+            if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                state.dir = p.display().to_string();
+            }
+        }
+        ui.add_space(6.0);
+        match &pareto {
+            Some(p) => ui.label(format!("Trade study included: {} front points over {} candidates.", p.front.len(), p.candidates_evaluated)),
+            None => ui.weak("No trade study computed yet; run one on the Trade study tab to include it."),
+        };
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let ok = state.sel.any() && !state.dir.trim().is_empty() && !busy;
+            if ui.add_enabled(ok, egui::Button::new("Write reports")).clicked() {
+                let (tx, rx) = mpsc::channel();
+                state.rx = Some(rx);
+                state.outcome = None;
+                let (p, s, sel, dir) = (ctx.project.clone(), sol.clone(), state.sel, PathBuf::from(state.dir.trim()));
+                let egui = ctx.egui.clone();
+                std::thread::Builder::new()
+                    .name("report".into())
+                    .spawn(move || {
+                        let _ = tx.send(write(p, s, u, sel, dir));
+                        egui.request_repaint();
+                    })
+                    .expect("spawn report thread");
+            }
+            if busy {
+                ui.spinner();
+                ui.label("writing…");
+            }
+        });
+        match &state.outcome {
+            Some(Ok(files)) => {
+                ui.add_space(6.0);
+                ui.colored_label(Color32::from_rgb(89, 161, 79), format!("Wrote {} files:", files.len()));
+                for f in files {
+                    ui.monospace(f.display().to_string());
+                }
+                if ui.button("Open folder").clicked() {
+                    open_folder(Path::new(state.dir.trim()));
+                }
+            }
+            Some(Err(e)) => {
+                ui.add_space(6.0);
+                ui.colored_label(Color32::from_rgb(225, 87, 89), format!("Error: {e}"));
+            }
+            None => {}
+        }
+
+        // Live preview.
+        let ui = &mut cols[1];
+        ui.label(RichText::new("Preview of headline numbers").strong());
+        ui.label(format!("{} ({}, {})", ctx.project.name, ctx.project.method.label(), if u == acd_core::units::UnitSystem::Si { "SI" } else { "Imperial" }));
+        for n in &sol.notes {
+            ui.colored_label(Color32::from_rgb(230, 170, 60), n);
+        }
+        match &sol.design {
+            None => {
+                ui.label("No feasible design point; reports will contain the diagram data only.");
+            }
+            Some(d) => {
+                let prop = ctx.project.propulsion.is_propeller();
+                egui::Grid::new("report_preview").striped(true).num_columns(2).show(ui, |ui| {
+                    let mut row = |a: &str, b: String| {
+                        ui.label(a);
+                        ui.label(b);
+                        ui.end_row();
+                    };
+                    row(&format!("Minimum {}", sol.objective_label), u.fmt(Dim::Mass, d.objective));
+                    row("Takeoff weight", u.fmt(Dim::Mass, d.sized.w0));
+                    row("Empty weight", u.fmt(Dim::Mass, d.sized.empty));
+                    row("Fuel weight", u.fmt(Dim::Mass, d.sized.fuel));
+                    row("Wing loading W/S", u.fmt(Dim::WingLoading, d.ws));
+                    row(&sol.axis_label, format!("{:.3}", d.loading));
+                    row("Wing area", u.fmt(Dim::Area, d.wing_area));
+                    let (v, unit) = acd_core::pareto::Metric::InstalledPower.display(u, prop, d.installed);
+                    row(if prop { "Installed power" } else { "Installed thrust" }, format!("{v:.1} {unit}"));
+                    row("Active constraints", d.active.join(", "));
+                });
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_maps_to_formats() {
+        let mut s = Selection::default();
+        assert_eq!(s.formats(), vec![Format::Pdf, Format::Xlsx, Format::Html]);
+        assert_eq!(s.single_pdf(), None);
+        s.pdf_full = false;
+        assert!(!s.formats().contains(&Format::Pdf));
+        assert_eq!(s.single_pdf(), Some(true));
+        s = Selection { pdf_summary: false, pdf_full: false, xlsx: false, html: false, json: false, csv: false };
+        assert!(!s.any());
+        assert!(s.formats().is_empty());
+    }
+
+    #[test]
+    fn writes_selected_files() {
+        let p = acd_core::Project::from_toml(include_str!("../../../examples/fighter.toml")).unwrap();
+        let sol = acd_core::solve(&p);
+        let dir = std::env::temp_dir().join(format!("acd-ui-report-test-{}", std::process::id()));
+        let sel = Selection { pdf_summary: true, pdf_full: false, xlsx: false, html: false, json: true, csv: false };
+        let files = write(p.clone(), sol, p.units, sel, dir.clone()).unwrap();
+        let names: Vec<String> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["design_summary.pdf", "solution.json"]);
+        assert!(files.iter().all(|f| f.exists()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

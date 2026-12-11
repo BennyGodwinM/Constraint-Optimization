@@ -1,0 +1,817 @@
+//! OpenMDAO tab: engine status, [mdo] option controls, background optimizer run and results.
+//!
+//! Everything slow (the Python doctor and the optimizer itself) runs on its own thread and
+//! reports back over an mpsc channel that is polled with `try_recv` each frame. Runs are
+//! latest-wins: each carries a generation number and a result whose generation is no longer
+//! current is dropped (this is also how "Cancel" works; the Python process is allowed to
+//! finish in the background, its answer is ignored).
+
+use crate::Ctx;
+use acd_core::units::{Dim, UnitSystem};
+use acd_core::{Project, Solution};
+use acd_mdo::EngineConfig;
+use eframe::egui::{self, Color32, RichText};
+use egui_plot::{Line, Plot, PlotPoints, Points};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Instant;
+
+const OPTIMIZERS: [&str; 3] = ["SLSQP", "COBYLA", "trust-constr"];
+const OBJECTIVES: [(&str, &str); 5] = [
+    ("takeoff_weight", "takeoff weight"),
+    ("empty_weight", "empty weight"),
+    ("fuel_weight", "fuel weight"),
+    ("wing_area", "wing area"),
+    ("installed", "installed thrust / power"),
+];
+/// (path, label, lower, upper) presets for a one-parameter study (values in SI).
+const PARAM_PRESETS: [(&str, &str, f64, f64); 4] = [
+    ("aero.cd0", "zero-lift drag CD0", 0.018, 0.026),
+    ("aero.k1", "induced drag K1", 0.05, 0.09),
+    ("aero.cl_max_takeoff", "CLmax takeoff", 1.6, 2.4),
+    ("aero.cl_max_landing", "CLmax landing", 1.8, 2.8),
+];
+const GREEN: Color32 = Color32::from_rgb(70, 170, 90);
+const RED: Color32 = Color32::from_rgb(225, 87, 89);
+const AMBER: Color32 = Color32::from_rgb(230, 170, 60);
+const BLUE: Color32 = Color32::from_rgb(78, 121, 167);
+
+enum Msg {
+    Doctor(Result<Value, String>),
+    Run { generation: u64, result: Result<Value, String>, seconds: f64 },
+}
+
+pub struct State {
+    // engine location overrides
+    python: String,
+    engine: String,
+    doctor: Option<Result<Value, String>>,
+    doctor_busy: bool,
+    // options
+    optimizer: usize,
+    objective: usize,
+    multistart: u32,
+    tol_exp: f64,
+    maxiter: u32,
+    seed: u32,
+    workers: u32,
+    check_totals: bool,
+    sensitivities: bool,
+    pareto: bool,
+    pareto_a: usize,
+    pareto_b: usize,
+    pareto_points: u32,
+    study: bool,
+    study_preset: usize,
+    study_lower: f64,
+    study_upper: f64,
+    study_points: u32,
+    // run
+    generation: u64,
+    running: bool,
+    started: Option<Instant>,
+    result: Option<Result<Value, String>>,
+    result_project: String,
+    result_seconds: f64,
+    out_dir: String,
+    note: String,
+    autorun_pending: bool,
+    tx: mpsc::Sender<Msg>,
+    rx: mpsc::Receiver<Msg>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let (tx, rx) = mpsc::channel();
+        State {
+            python: String::new(),
+            engine: String::new(),
+            doctor: None,
+            doctor_busy: false,
+            optimizer: 0,
+            objective: 0,
+            multistart: 0,
+            tol_exp: -10.0,
+            maxiter: 300,
+            seed: 0,
+            workers: 0,
+            check_totals: true,
+            sensitivities: true,
+            pareto: false,
+            pareto_a: 0,
+            pareto_b: 4,
+            pareto_points: 7,
+            study: false,
+            study_preset: 0,
+            study_lower: PARAM_PRESETS[0].2,
+            study_upper: PARAM_PRESETS[0].3,
+            study_points: 5,
+            generation: 0,
+            running: false,
+            started: None,
+            result: None,
+            result_project: String::new(),
+            result_seconds: 0.0,
+            out_dir: String::new(),
+            note: String::new(),
+            autorun_pending: std::env::var_os("ACD_UI_AUTORUN").is_some(),
+            tx,
+            rx,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Pure logic
+
+impl State {
+    fn engine_config(&self) -> EngineConfig {
+        let p = |s: &str| (!s.trim().is_empty()).then(|| PathBuf::from(s.trim()));
+        EngineConfig { python: p(&self.python), engine: p(&self.engine) }
+    }
+
+    /// The `[mdo]` options object sent to the engine (only keys the engine knows).
+    fn options_json(&self) -> Value {
+        let mut o = json!({
+            "optimizer": OPTIMIZERS[self.optimizer],
+            "objective": OBJECTIVES[self.objective].0,
+            "tol": 10f64.powf(self.tol_exp),
+            "maxiter": self.maxiter,
+            "multistart": self.multistart,
+            "seed": self.seed,
+            "workers": self.workers,
+            "check_totals": self.check_totals,
+            "sensitivities": self.sensitivities,
+        });
+        if self.pareto && self.pareto_a != self.pareto_b {
+            o["pareto"] = json!({
+                "objectives": [OBJECTIVES[self.pareto_a].0, OBJECTIVES[self.pareto_b].0],
+                "points": self.pareto_points,
+            });
+        }
+        if self.study {
+            o["parametric"] = json!([{
+                "param": PARAM_PRESETS[self.study_preset].0,
+                "lower": self.study_lower,
+                "upper": self.study_upper,
+                "points": self.study_points,
+            }]);
+        }
+        o
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        while let Ok(m) = self.rx.try_recv() {
+            match m {
+                Msg::Doctor(r) => {
+                    self.doctor = Some(r);
+                    self.doctor_busy = false;
+                }
+                Msg::Run { generation, result, seconds } => {
+                    if generation == self.generation {
+                        self.running = false;
+                        self.result_seconds = seconds;
+                        self.result = Some(result);
+                    }
+                }
+            }
+        }
+        if self.running || self.doctor_busy {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
+    fn start_doctor(&mut self, ctx: &egui::Context) {
+        self.doctor_busy = true;
+        let (tx, cfg, ctx) = (self.tx.clone(), self.engine_config(), ctx.clone());
+        std::thread::Builder::new()
+            .name("mdo-doctor".into())
+            .spawn(move || {
+                let r = acd_mdo::doctor(&cfg).map_err(|e| e.to_string());
+                let _ = tx.send(Msg::Doctor(r));
+                ctx.request_repaint();
+            })
+            .expect("spawn doctor thread");
+    }
+
+    fn start_run(&mut self, project: &Project, solution: Option<&Solution>, units: UnitSystem, ctx: &egui::Context) {
+        self.generation += 1;
+        let generation = self.generation;
+        self.running = true;
+        self.started = Some(Instant::now());
+        self.note.clear();
+        self.result_project = project.name.clone();
+        let (tx, cfg, ctx) = (self.tx.clone(), self.engine_config(), ctx.clone());
+        let (project, solution, options) = (project.clone(), solution.cloned(), self.options_json());
+        let out = (!self.out_dir.trim().is_empty()).then(|| PathBuf::from(self.out_dir.trim()));
+        let unit_name = if units == UnitSystem::Si { "si" } else { "imperial" };
+        std::thread::Builder::new()
+            .name(format!("mdo-run-{generation}"))
+            .spawn(move || {
+                let t0 = Instant::now();
+                let result = acd_mdo::run(&project, options, solution.as_ref(), out.as_deref(), Some(unit_name), &cfg).map_err(|e| e.to_string());
+                let _ = tx.send(Msg::Run { generation, result, seconds: t0.elapsed().as_secs_f64() });
+                ctx.request_repaint();
+            })
+            .expect("spawn optimizer thread");
+    }
+
+    fn cancel(&mut self) {
+        self.generation += 1;
+        self.running = false;
+        self.note = "Run cancelled; its result will be ignored.".into();
+    }
+}
+
+fn num(v: &Value, key: &str) -> Option<f64> {
+    v.get(key).and_then(Value::as_f64)
+}
+
+/// Display dimension of an engine objective name. `installed` is a force for T/W projects
+/// and a power for P/W projects (decided by the axis label).
+fn objective_dim(name: &str) -> Option<Dim> {
+    match name {
+        "takeoff_weight" | "empty_weight" | "fuel_weight" => Some(Dim::Mass),
+        "wing_area" => Some(Dim::Area),
+        _ => None,
+    }
+}
+
+fn fmt_objective(name: &str, si: f64, units: UnitSystem, axis_label: &str) -> String {
+    if let Some(d) = objective_dim(name) {
+        return units.fmt(d, si);
+    }
+    if axis_label.starts_with('T') {
+        return units.fmt(Dim::Force, si);
+    }
+    match units {
+        UnitSystem::Si => format!("{:.1} kW", si / 1000.0),
+        UnitSystem::Imperial => format!("{:.0} hp", si / 745.699_872),
+    }
+}
+
+fn objective_label(name: &str) -> &str {
+    OBJECTIVES.iter().find(|(k, _)| *k == name).map_or(name, |(_, l)| l)
+}
+
+/// Compact scientific formatting that keeps tiny residuals readable.
+fn sci(x: f64) -> String {
+    if x == 0.0 {
+        "0".into()
+    } else if x.abs() < 1e-3 || x.abs() >= 1e5 {
+        format!("{x:.2e}")
+    } else {
+        format!("{x:.4}")
+    }
+}
+
+/// Top `n` sensitivities by absolute elasticity: (label, elasticity, derivative).
+fn top_sensitivities(result: &Value, n: usize) -> Vec<(String, f64, f64)> {
+    let mut v: Vec<(String, f64, f64)> = result
+        .get("sensitivities")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| {
+                    let e = num(s, "elasticity")?;
+                    let label = s.get("label").and_then(Value::as_str).or_else(|| s.get("param").and_then(Value::as_str))?;
+                    e.is_finite().then(|| (label.to_string(), e, num(s, "derivative").unwrap_or(f64::NAN)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+    v.truncate(n);
+    v
+}
+
+fn active_text(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// UI
+
+pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
+    state.poll(ctx.egui);
+    if state.doctor.is_none() && !state.doctor_busy {
+        state.start_doctor(ctx.egui);
+    }
+    if state.autorun_pending && state.doctor.is_some() && !state.running {
+        state.autorun_pending = false;
+        state.multistart = 3;
+        state.pareto = true;
+        state.study = true;
+        state.start_run(ctx.project, ctx.solution, ctx.units, ctx.egui);
+    }
+    egui::SidePanel::left("mdo_options").resizable(true).default_width(310.0).show_inside(ui, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| options_panel(state, ui, ctx));
+    });
+    egui::CentralPanel::default().show_inside(ui, |ui| {
+        let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+        if let Some(y) = std::env::var("ACD_UI_SCROLL").ok().and_then(|v| v.parse::<f32>().ok()) {
+            area = area.vertical_scroll_offset(y); // screenshot aid
+        }
+        area.show(ui, |ui| results_panel(state, ui, ctx));
+    });
+}
+
+fn engine_status(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Engine").strong());
+        match &state.doctor {
+            _ if state.doctor_busy => {
+                ui.spinner();
+                ui.label("checking Python and OpenMDAO...");
+            }
+            Some(Ok(v)) => {
+                let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("?").to_string();
+                ui.colored_label(GREEN, format!("ready: Python {}, OpenMDAO {}, SciPy {}", s("python"), s("openmdao"), s("scipy")));
+            }
+            Some(Err(e)) => {
+                ui.colored_label(RED, "not available");
+                ui.label(e.as_str());
+            }
+            None => {}
+        }
+        if ui.small_button("Re-check").clicked() && !state.doctor_busy {
+            state.start_doctor(ctx.egui);
+        }
+    });
+    if let Some(Err(_)) = &state.doctor {
+        ui.label(RichText::new("Install: python -m pip install openmdao numpy scipy   (or set the paths below). The Rust solver keeps working without it.").small());
+    }
+}
+
+fn options_panel(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
+    ui.heading("OpenMDAO optimizer");
+    engine_status(state, ui, ctx);
+    ui.separator();
+    egui::CollapsingHeader::new("Engine location").default_open(false).show(ui, |ui| {
+        ui.label("Python interpreter (blank: ACD_PYTHON, bundled, PATH)");
+        ui.add(egui::TextEdit::singleline(&mut state.python).desired_width(f32::INFINITY));
+        ui.label("Folder containing acd_mdo/ (blank: automatic)");
+        ui.add(egui::TextEdit::singleline(&mut state.engine).desired_width(f32::INFINITY));
+    });
+    ui.add_space(4.0);
+    egui::Grid::new("mdo_opts").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+        ui.label("Optimizer");
+        egui::ComboBox::from_id_salt("mdo_opt").selected_text(OPTIMIZERS[state.optimizer]).show_ui(ui, |ui| {
+            for (i, o) in OPTIMIZERS.iter().enumerate() {
+                ui.selectable_value(&mut state.optimizer, i, *o);
+            }
+        });
+        ui.end_row();
+        ui.label("Objective");
+        egui::ComboBox::from_id_salt("mdo_obj").selected_text(OBJECTIVES[state.objective].1).show_ui(ui, |ui| {
+            for (i, (_, l)) in OBJECTIVES.iter().enumerate() {
+                ui.selectable_value(&mut state.objective, i, *l);
+            }
+        });
+        ui.end_row();
+        ui.label("Multistart");
+        ui.add(egui::DragValue::new(&mut state.multistart).range(0..=256).suffix(" starts")).on_hover_text("Latin-hypercube starting points; 0 = single start. Runs in a process pool.");
+        ui.end_row();
+        ui.label("Tolerance");
+        ui.add(egui::Slider::new(&mut state.tol_exp, -14.0..=-4.0).custom_formatter(|v, _| format!("1e{v:.0}")).step_by(1.0));
+        ui.end_row();
+        ui.label("Max iterations");
+        ui.add(egui::DragValue::new(&mut state.maxiter).range(10..=5000));
+        ui.end_row();
+        ui.label("Random seed");
+        ui.add(egui::DragValue::new(&mut state.seed).range(0..=u32::MAX));
+        ui.end_row();
+        ui.label("Worker processes");
+        ui.add(egui::DragValue::new(&mut state.workers).range(0..=64).custom_formatter(|v, _| if v == 0.0 { "auto".into() } else { format!("{v:.0}") }))
+            .on_hover_text("For multistart, Pareto and parametric studies. Auto uses all cores once a batch has 48+ runs.");
+        ui.end_row();
+    });
+    ui.checkbox(&mut state.check_totals, "Check derivatives against finite differences");
+    ui.checkbox(&mut state.sensitivities, "Post-optimal sensitivities");
+    ui.separator();
+    ui.checkbox(&mut state.pareto, "Pareto front (epsilon-constraint)");
+    if state.pareto {
+        ui.horizontal(|ui| {
+            for (id, which) in [("pa", true), ("pb", false)] {
+                let cur = if which { &mut state.pareto_a } else { &mut state.pareto_b };
+                egui::ComboBox::from_id_salt(id).width(120.0).selected_text(OBJECTIVES[*cur].1).show_ui(ui, |ui| {
+                    for (i, (_, l)) in OBJECTIVES.iter().enumerate() {
+                        ui.selectable_value(cur, i, *l);
+                    }
+                });
+                if which {
+                    ui.label("vs");
+                }
+            }
+        });
+        ui.add(egui::Slider::new(&mut state.pareto_points, 3..=25).text("points"));
+        if state.pareto_a == state.pareto_b {
+            ui.colored_label(AMBER, "Pick two different objectives.");
+        }
+    }
+    ui.checkbox(&mut state.study, "Parametric study");
+    if state.study {
+        let before = state.study_preset;
+        egui::ComboBox::from_id_salt("preset").selected_text(PARAM_PRESETS[state.study_preset].1).show_ui(ui, |ui| {
+            for (i, p) in PARAM_PRESETS.iter().enumerate() {
+                ui.selectable_value(&mut state.study_preset, i, p.1);
+            }
+        });
+        if before != state.study_preset {
+            state.study_lower = PARAM_PRESETS[state.study_preset].2;
+            state.study_upper = PARAM_PRESETS[state.study_preset].3;
+        }
+        ui.horizontal(|ui| {
+            ui.add(egui::DragValue::new(&mut state.study_lower).speed(0.001));
+            ui.label("to");
+            ui.add(egui::DragValue::new(&mut state.study_upper).speed(0.001));
+            ui.add(egui::DragValue::new(&mut state.study_points).range(2..=40).suffix(" pts"));
+        });
+    }
+    ui.separator();
+    ui.label("Write mdo.json, HTML report and CSVs to (optional)");
+    ui.add(egui::TextEdit::singleline(&mut state.out_dir).hint_text("folder path").desired_width(f32::INFINITY));
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let ready = matches!(state.doctor, Some(Ok(_)));
+        if ui.add_enabled(!state.running, egui::Button::new(RichText::new("Run optimizer").strong())).on_disabled_hover_text("A run is in progress").clicked() {
+            state.start_run(ctx.project, ctx.solution, ctx.units, ctx.egui);
+        }
+        if state.running {
+            if ui.button("Cancel").clicked() {
+                state.cancel();
+            }
+            ui.spinner();
+            ui.label(format!("{:.0} s", state.started.map_or(0.0, |t| t.elapsed().as_secs_f64())));
+        } else if !ready && state.doctor.is_some() {
+            ui.label(RichText::new("engine unavailable").color(AMBER));
+        }
+    });
+    if !state.note.is_empty() {
+        ui.label(RichText::new(&state.note).italics());
+    }
+}
+
+fn results_panel(state: &State, ui: &mut egui::Ui, ctx: &Ctx) {
+    let u = ctx.units;
+    match &state.result {
+        None => {
+            if state.running {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Optimizing in the background (the first run imports OpenMDAO and takes a few seconds)...");
+                });
+            } else {
+                ui.label("Press Run optimizer. The OpenMDAO engine re-solves the project with exact derivatives and reports the active constraints, Lagrange multipliers, KKT status and post-optimal sensitivities.");
+            }
+        }
+        Some(Err(e)) => {
+            ui.colored_label(RED, RichText::new("The optimizer run failed").strong());
+            ui.add(egui::TextEdit::multiline(&mut e.as_str()).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+        }
+        Some(Ok(r)) => {
+            if state.running {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Showing the previous result; a new run is in progress...");
+                });
+            }
+            result_view(r, state, ui, u);
+        }
+    }
+}
+
+fn badge(ui: &mut egui::Ui, text: &str, ok: bool) {
+    let c = if ok { GREEN } else { RED };
+    ui.label(RichText::new(format!(" {text} ")).color(Color32::WHITE).background_color(c).strong());
+}
+
+fn result_view(r: &Value, state: &State, ui: &mut egui::Ui, u: UnitSystem) {
+    let axis = r.get("axis_label").and_then(Value::as_str).unwrap_or("T/W").to_string();
+    let status = r.get("status").and_then(Value::as_str).unwrap_or("?");
+    ui.horizontal_wrapped(|ui| {
+        ui.heading(&state.result_project);
+        badge(ui, &status.to_uppercase(), status == "optimal");
+        if let Some(k) = r.get("kkt") {
+            badge(ui, if k.get("satisfied").and_then(Value::as_bool) == Some(true) { "KKT satisfied" } else { "KKT not satisfied" }, k.get("satisfied").and_then(Value::as_bool) == Some(true));
+        }
+        if let Some(d) = r.get("derivative_check") {
+            let ok = d.get("ok").and_then(Value::as_bool) == Some(true);
+            badge(ui, if ok { "derivatives verified" } else { "derivative mismatch" }, ok);
+        }
+        ui.label(format!("{:.1} s wall", state.result_seconds));
+    });
+    if let Some(t) = r.get("summary_text").and_then(Value::as_str) {
+        egui::CollapsingHeader::new("Engine summary").default_open(true).show(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(t).monospace().size(12.0)).wrap_mode(egui::TextWrapMode::Wrap));
+        });
+    }
+    design_parity(r, ui, u, &axis);
+    checks(r, ui);
+    constraints_table(r, ui, u, &axis);
+    sensitivity_chart(r, ui);
+    multistart_view(r, ui);
+    pareto_view(r, ui, u, &axis);
+    parametric_view(r, ui, u, &axis);
+}
+
+fn design_parity(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
+    let Some(d) = r.get("design") else { return };
+    ui.separator();
+    ui.label(RichText::new("Optimum vs the Rust solution").strong());
+    let rust = r.get("reference").and_then(|x| x.get("rust"));
+    let (obj_name, obj_val) = d.get("objective").and_then(Value::as_object).and_then(|m| m.iter().next()).map_or(("takeoff_weight", f64::NAN), |(k, v)| (k.as_str(), v.as_f64().unwrap_or(f64::NAN)));
+    let ws = num(d, "ws").unwrap_or(f64::NAN);
+    let loading = num(d, "loading").unwrap_or(f64::NAN);
+    egui::Grid::new("parity").striped(true).num_columns(4).spacing([18.0, 4.0]).show(ui, |ui| {
+        for h in ["", "OpenMDAO", "Rust", "difference"] {
+            ui.label(RichText::new(h).strong());
+        }
+        ui.end_row();
+        let rust_obj = rust.and_then(|x| num(x, "objective"));
+        let rel = |a: f64, b: Option<f64>| b.map_or(String::new(), |b| format!("{:+.2e}", (a - b) / b.abs().max(1e-30)));
+        ui.label(format!("Minimum {}", objective_label(obj_name)));
+        ui.label(fmt_objective(obj_name, obj_val, u, axis));
+        ui.label(rust_obj.map_or("n/a".into(), |v| fmt_objective(obj_name, v, u, axis)));
+        ui.label(rel(obj_val, rust_obj));
+        ui.end_row();
+        let rust_ws = rust.and_then(|x| num(x, "ws"));
+        ui.label("Wing loading W/S");
+        ui.label(u.fmt(Dim::WingLoading, ws));
+        ui.label(rust_ws.map_or("n/a".into(), |v| u.fmt(Dim::WingLoading, v)));
+        ui.label(rel(ws, rust_ws));
+        ui.end_row();
+        let rust_l = rust.and_then(|x| num(x, "loading"));
+        ui.label(axis);
+        ui.label(format!("{loading:.4}"));
+        ui.label(rust_l.map_or("n/a".into(), |v| format!("{v:.4}")));
+        ui.label(rel(loading, rust_l));
+        ui.end_row();
+        for (label, key, dim) in [("Wing area", "wing_area", Dim::Area), ("Fuel", "fuel", Dim::Mass), ("Empty weight", "empty", Dim::Mass), ("Payload", "payload", Dim::Mass)] {
+            if let Some(v) = num(d, key) {
+                ui.label(label);
+                ui.label(u.fmt(dim, v));
+                ui.label("");
+                ui.label("");
+                ui.end_row();
+            }
+        }
+    });
+    if let Some(x) = r.get("reference") {
+        if x.get("available").and_then(Value::as_bool) == Some(true) {
+            let p = x.get("physics_parity");
+            ui.label(
+                RichText::new(format!(
+                    "Physics parity (Python vs Rust model at the Rust point): objective {} rel., required {} rel.; optimum improvement over Rust {}",
+                    p.and_then(|p| num(p, "objective_rel_diff")).map_or("?".into(), sci),
+                    p.and_then(|p| num(p, "required_loading_rel_diff")).map_or("?".into(), sci),
+                    num(x, "objective_rel_improvement").map_or("?".into(), sci),
+                ))
+                .small(),
+            );
+        } else {
+            ui.label(RichText::new("No Rust reference available (the project has no feasible Rust design point).").small());
+        }
+    }
+}
+
+fn checks(r: &Value, ui: &mut egui::Ui) {
+    ui.add_space(4.0);
+    ui.vertical(|ui| {
+        if let Some(k) = r.get("kkt") {
+            ui.label(format!(
+                "KKT: stationarity {}, complementarity {}, max violation {}",
+                num(k, "stationarity").map_or("?".into(), sci),
+                num(k, "complementarity").map_or("?".into(), sci),
+                num(k, "max_violation").map_or("?".into(), sci)
+            ));
+        }
+        if let Some(d) = r.get("derivative_check") {
+            ui.label(format!(
+                "Derivatives vs {}: max rel. error {} over {} pairs (worst: {})",
+                d.get("method").and_then(Value::as_str).unwrap_or("finite difference"),
+                num(d, "max_relative_error").map_or("?".into(), sci),
+                d.get("pairs").and_then(Value::as_u64).unwrap_or(0),
+                d.get("worst").and_then(Value::as_str).unwrap_or("?")
+            ));
+        }
+        if let Some(s) = r.get("solver") {
+            ui.label(format!("Solver: {} iterations, {}", s.get("iterations").and_then(Value::as_u64).unwrap_or(0), if s.get("success").and_then(Value::as_bool) == Some(true) { "converged" } else { "not converged" }));
+        }
+    });
+}
+
+fn constraints_table(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
+    let Some(rows) = r.get("constraints").and_then(Value::as_array) else { return };
+    ui.separator();
+    ui.label(RichText::new("Constraints, active set and Lagrange multipliers").strong());
+    egui::Grid::new("cons").striped(true).num_columns(5).spacing([16.0, 3.0]).show(ui, |ui| {
+        for h in ["Constraint", "Limit", "Margin", "Multiplier (lambda)", "Status"] {
+            ui.label(RichText::new(h).strong());
+        }
+        ui.end_row();
+        for c in rows {
+            let active = c.get("active").and_then(Value::as_bool) == Some(true);
+            let name = c.get("name").and_then(Value::as_str).unwrap_or("?");
+            let limit = if let Some(v) = num(c, "required") {
+                format!("{axis} >= {v:.4}")
+            } else if let Some(v) = num(c, "ws_max") {
+                format!("W/S <= {}", u.fmt(Dim::WingLoading, v))
+            } else if let Some(v) = num(c, "limit") {
+                format!("{v:.4}")
+            } else {
+                String::new()
+            };
+            let t = |s: String| if active { RichText::new(s).strong() } else { RichText::new(s) };
+            ui.label(t(name.to_string()));
+            ui.label(limit);
+            ui.label(num(c, "margin_percent").map_or(String::new(), |m| format!("{m:+.1} %")));
+            ui.label(num(c, "multiplier").map_or(String::new(), |m| if m == 0.0 { "0".into() } else { sci(m) }));
+            if active {
+                ui.colored_label(AMBER, "ACTIVE");
+            } else {
+                ui.label("slack");
+            }
+            ui.end_row();
+        }
+    });
+}
+
+fn sensitivity_chart(r: &Value, ui: &mut egui::Ui) {
+    let top = top_sensitivities(r, 12);
+    if top.is_empty() {
+        return;
+    }
+    ui.separator();
+    ui.label(RichText::new("Post-optimal sensitivities").strong());
+    ui.label(RichText::new("Elasticity: percent change of the optimum objective per percent change of the input (envelope theorem, no re-optimization).").small());
+    let max = top.iter().map(|t| t.1.abs()).fold(1e-12, f64::max);
+    let label_w = 190.0;
+    for (label, e, d) in &top {
+        ui.horizontal(|ui| {
+            ui.add_sized([label_w, 16.0], egui::Label::new(label.as_str()).truncate());
+            let w = (ui.available_width() - 150.0).clamp(80.0, 420.0);
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 16.0), egui::Sense::hover());
+            let p = ui.painter_at(rect);
+            let mid = rect.center().x;
+            let half = rect.width() / 2.0;
+            let len = (e.abs() / max) as f32 * half;
+            let bar = if *e >= 0.0 { egui::Rect::from_min_max(egui::pos2(mid, rect.top() + 2.0), egui::pos2(mid + len, rect.bottom() - 2.0)) } else { egui::Rect::from_min_max(egui::pos2(mid - len, rect.top() + 2.0), egui::pos2(mid, rect.bottom() - 2.0)) };
+            p.rect_filled(bar, 2.0, if *e >= 0.0 { BLUE } else { Color32::from_rgb(242, 142, 43) });
+            p.line_segment([egui::pos2(mid, rect.top()), egui::pos2(mid, rect.bottom())], egui::Stroke::new(1.0_f32, Color32::GRAY));
+            resp.on_hover_text(format!("{label}\nelasticity {e:+.4}\nd(objective)/d(input) = {}", sci(*d)));
+            ui.label(format!("{e:+.3}"));
+        });
+    }
+}
+
+fn multistart_view(r: &Value, ui: &mut egui::Ui) {
+    let Some(m) = r.get("multistart") else { return };
+    ui.separator();
+    ui.label(RichText::new("Multistart").strong());
+    ui.label(format!(
+        "{} starts, {} feasible, {} distinct optimum(s), objective spread {} ({} worker process(es))",
+        m.get("starts").and_then(Value::as_u64).unwrap_or(0),
+        m.get("feasible").and_then(Value::as_u64).unwrap_or(0),
+        m.get("distinct_optima").and_then(Value::as_u64).unwrap_or(0),
+        num(m, "spread").map_or("?".into(), sci),
+        m.get("workers").and_then(Value::as_u64).unwrap_or(1)
+    ));
+}
+
+fn pareto_view(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
+    let Some(front) = r.get("pareto") else { return };
+    let rows = front.get("points").and_then(Value::as_array);
+    let Some(rows) = rows.filter(|a| !a.is_empty()) else { return };
+    let keys: Vec<String> = front.get("objectives").and_then(Value::as_array).map(|a| a.iter().filter_map(|k| k.as_str().map(String::from)).collect()).unwrap_or_default();
+    ui.separator();
+    ui.label(RichText::new("Pareto front").strong());
+    if keys.len() == 2 {
+        let disp = |k: &str, v: f64| -> f64 {
+            match objective_dim(k) {
+                Some(d) => u.show(d, v).0,
+                None if axis.starts_with('T') => u.show(Dim::Force, v).0,
+                None => v / 1000.0,
+            }
+        };
+        let pts: Vec<[f64; 2]> = rows.iter().filter(|x| x.get("feasible").and_then(Value::as_bool) == Some(true)).filter_map(|x| Some([disp(&keys[0], num(x, &keys[0])?), disp(&keys[1], num(x, &keys[1])?)])).collect();
+        Plot::new("mdo_pareto_plot").height(220.0).x_axis_label(objective_label(&keys[0]).to_string()).y_axis_label(objective_label(&keys[1]).to_string()).show(ui, |pu| {
+            pu.line(Line::new("front", PlotPoints::from(pts.clone())).color(BLUE));
+            pu.points(Points::new("points", PlotPoints::from(pts)).radius(4.0_f32).color(BLUE));
+        });
+    }
+    egui::Grid::new("pareto_tbl").striped(true).spacing([16.0, 3.0]).show(ui, |ui| {
+        for k in &keys {
+            ui.label(RichText::new(objective_label(k)).strong());
+        }
+        ui.label(RichText::new("W/S").strong());
+        ui.label(RichText::new(axis).strong());
+        ui.label(RichText::new("feasible").strong());
+        ui.end_row();
+        for x in rows {
+            for k in &keys {
+                ui.label(num(x, k).map_or(String::new(), |v| fmt_objective(k, v, u, axis)));
+            }
+            ui.label(num(x, "ws").map_or(String::new(), |v| u.fmt(Dim::WingLoading, v)));
+            ui.label(num(x, "loading").map_or(String::new(), |v| format!("{v:.4}")));
+            ui.label(if x.get("feasible").and_then(Value::as_bool) == Some(true) { "yes" } else { "no" });
+            ui.end_row();
+        }
+    });
+}
+
+fn parametric_view(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
+    let Some(studies) = r.get("parametric").and_then(Value::as_array) else { return };
+    for (si, s) in studies.iter().enumerate() {
+        let label = s.get("label").and_then(Value::as_str).or_else(|| s.get("param").and_then(Value::as_str)).unwrap_or("parameter");
+        ui.separator();
+        ui.label(RichText::new(format!("Parametric study: {label}")).strong());
+        let Some(rows) = s.get("rows").and_then(Value::as_array) else { continue };
+        egui::Grid::new(("param_tbl", si)).striped(true).spacing([16.0, 3.0]).show(ui, |ui| {
+            for h in ["value", "optimum", "W/S", axis, "active constraints", "feasible"] {
+                ui.label(RichText::new(h).strong());
+            }
+            ui.end_row();
+            for x in rows {
+                ui.label(num(x, "value").map_or(String::new(), |v| format!("{v:.5}")));
+                let (k, v) = x.get("objective").and_then(Value::as_object).and_then(|m| m.iter().next()).map_or(("takeoff_weight", f64::NAN), |(k, v)| (k.as_str(), v.as_f64().unwrap_or(f64::NAN)));
+                ui.label(fmt_objective(k, v, u, axis));
+                ui.label(num(x, "ws").map_or(String::new(), |v| u.fmt(Dim::WingLoading, v)));
+                ui.label(num(x, "loading").map_or(String::new(), |v| format!("{v:.4}")));
+                ui.label(active_text(x.get("active")));
+                ui.label(if x.get("feasible").and_then(Value::as_bool) == Some(true) { "yes" } else { "no" });
+                ui.end_row();
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_contain_only_known_keys_and_optional_studies() {
+        let mut s = State::default();
+        let o = s.options_json();
+        assert_eq!(o["optimizer"], "SLSQP");
+        assert_eq!(o["multistart"], 0);
+        assert!(o.get("pareto").is_none() && o.get("parametric").is_none());
+        s.pareto = true;
+        s.study = true;
+        s.optimizer = 1;
+        s.tol_exp = -8.0;
+        let o = s.options_json();
+        assert_eq!(o["optimizer"], "COBYLA");
+        assert!((o["tol"].as_f64().unwrap() - 1e-8).abs() < 1e-20);
+        assert_eq!(o["pareto"]["objectives"][1], "installed");
+        assert_eq!(o["parametric"][0]["param"], "aero.cd0");
+        s.pareto_b = s.pareto_a;
+        assert!(s.options_json().get("pareto").is_none());
+    }
+
+    #[test]
+    fn sensitivities_sorted_by_abs_elasticity() {
+        let r = json!({"sensitivities": [
+            {"label": "a", "elasticity": 0.1, "derivative": 1.0},
+            {"label": "b", "elasticity": -2.5, "derivative": -3.0},
+            {"param": "c", "elasticity": 1.0},
+            {"label": "bad", "elasticity": null},
+        ]});
+        let t = top_sensitivities(&r, 2);
+        assert_eq!(t.len(), 2);
+        assert_eq!(t[0].0, "b");
+        assert_eq!(t[1].0, "c");
+        assert!(top_sensitivities(&json!({}), 5).is_empty());
+    }
+
+    #[test]
+    fn formatting_helpers() {
+        assert_eq!(sci(0.0), "0");
+        assert_eq!(sci(1.5e-9), "1.50e-9");
+        assert_eq!(sci(0.25), "0.2500");
+        assert_eq!(fmt_objective("takeoff_weight", 1000.0, UnitSystem::Si, "T/W"), "1000.0 kg");
+        assert_eq!(fmt_objective("installed", 20000.0, UnitSystem::Si, "P/W"), "20.0 kW");
+        assert_eq!(active_text(Some(&json!(["a", "b"]))), "a, b");
+        assert_eq!(active_text(None), "");
+    }
+
+    #[test]
+    fn stale_generations_are_dropped() {
+        let ctx = egui::Context::default();
+        let mut s = State { generation: 2, running: true, ..State::default() };
+        s.tx.send(Msg::Run { generation: 1, result: Ok(json!({})), seconds: 1.0 }).unwrap();
+        s.poll(&ctx);
+        assert!(s.running && s.result.is_none());
+        s.tx.send(Msg::Run { generation: 2, result: Err("boom".into()), seconds: 1.0 }).unwrap();
+        s.poll(&ctx);
+        assert!(!s.running && matches!(s.result, Some(Err(_))));
+        s.cancel();
+        assert_eq!(s.generation, 3);
+    }
+}

@@ -1,0 +1,722 @@
+//! The collapsible cards of the editor. Each function edits the project in place and returns
+//! whether anything changed.
+
+use super::fields::{count, mach_or_speed, num, opt_num, opt_num_note, row, Cx, Rule, Spec, AMBER, RED, U};
+use crate::help;
+use acd_core::constraints::{Constraint, ConstraintKind, StallConfig};
+use acd_core::layout::{self, LayoutKind, LiftSystem};
+use acd_core::mission::{fuel_fraction, Segment};
+use acd_core::propulsion::{PropLapse, Propulsion};
+use acd_core::units::{Dim, Qty};
+use acd_core::weights::{RaymerClass, RoskamClass, WeightModel};
+use acd_core::{Method, Project};
+use eframe::egui::{self, Color32, RichText, Sense, TextEdit, Ui};
+
+const LEN: U = U::Dim(Dim::Length);
+const SPD: U = U::Dim(Dim::Speed);
+
+fn spec(unit: U, rule: Rule) -> Spec {
+    Spec::new(unit, rule)
+}
+
+/// Collapsible card with a one-line summary beside the title.
+pub fn card(ui: &mut Ui, id: &str, title: &str, summary: &str, open: bool, add: impl FnOnce(&mut Ui) -> bool) -> bool {
+    let mut changed = false;
+    egui::Frame::new()
+        .fill(ui.visuals().faint_bg_color)
+        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let mut job = egui::text::LayoutJob::default();
+            job.append(title, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(15.0), color: ui.visuals().strong_text_color(), ..Default::default() });
+            if !summary.is_empty() {
+                job.append(&format!("    {summary}"), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(12.0), color: ui.visuals().weak_text_color(), ..Default::default() });
+            }
+            let r = egui::CollapsingHeader::new(job).id_salt(id).default_open(open).show(ui, |ui| {
+                ui.add_space(2.0);
+                add(ui)
+            });
+            changed = r.body_returned.unwrap_or(false);
+        });
+    ui.add_space(6.0);
+    changed
+}
+
+fn grid(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
+    egui::Grid::new(id).num_columns(2).spacing([14.0, 5.0]).min_col_width(150.0).show(ui, add);
+}
+
+fn hint(ui: &mut Ui, text: impl Into<String>) {
+    ui.add(egui::Label::new(RichText::new(text.into()).weak().small()).wrap());
+}
+
+/// Small enum picker; returns true when the selection changed.
+fn pick<T: PartialEq + Copy>(ui: &mut Ui, id: &str, cur: &mut T, items: &[(T, &str)], width: f32) -> bool {
+    let label = items.iter().find(|(v, _)| v == cur).map_or("?", |(_, l)| *l);
+    let before = *cur;
+    egui::ComboBox::from_id_salt(id).width(width).selected_text(label).show_ui(ui, |ui| {
+        for (v, l) in items {
+            ui.selectable_value(cur, *v, *l);
+        }
+    });
+    *cur != before
+}
+
+// ---------------------------------------------------------------- project
+
+pub fn project_card(ui: &mut Ui, p: &mut Project) -> bool {
+    let mut ch = false;
+    card(ui, "sec_project", "Project", &p.name.clone(), true, |ui| {
+        grid(ui, "g_project", |ui| {
+            ch |= row(ui, "Name", "project.name", |ui| ui.add(TextEdit::singleline(&mut p.name).desired_width(280.0)).changed());
+            ch |= row(ui, "Objective", "project.objective", |ui| {
+                use acd_core::sizing::Objective::*;
+                pick(ui, "obj", &mut p.objective, &[(TakeoffWeight, "Takeoff weight"), (EmptyWeight, "Empty weight"), (FuelWeight, "Fuel weight")], 160.0)
+            });
+            ch |= row(ui, "Method", "project.method", |ui| pick(ui, "meth", &mut p.method, &Method::ALL.map(|m| (m, m.label())), 160.0));
+        });
+        ui.add(egui::Label::new(RichText::new(p.method.citation()).weak().small()).wrap());
+        ch
+    });
+    ch
+}
+
+// ------------------------------------------------------------------- aero
+
+pub fn aero(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    let a = &p.aero;
+    let sum = format!("CD0 {:.4} · K1 {:.3} · CLmax {:.2} / {:.2} / {:.2}", a.cd0, a.k1, a.cl_max_clean, a.cl_max_takeoff, a.cl_max_landing);
+    card(ui, "sec_aero", "Aerodynamics", &sum, true, |ui| {
+        let a = &mut p.aero;
+        let mut ch = false;
+        grid(ui, "g_aero", |ui| {
+            ch |= row(ui, "CD0 (zero-lift drag)", "aero.cd0", |ui| num(ui, cx, "/aero/cd0", &mut a.cd0, spec(U::None, Rule::Pos).typ(0.005, 0.08)));
+            ch |= row(ui, "K1 (induced drag)", "aero.k1", |ui| num(ui, cx, "/aero/k1", &mut a.k1, spec(U::None, Rule::Pos).typ(0.02, 0.25)));
+            ch |= row(ui, "K2 (polar offset)", "aero.k2", |ui| num(ui, cx, "/aero/k2", &mut a.k2, spec(U::None, Rule::Any).typ(-0.05, 0.05)));
+            ch |= row(ui, "CLmax clean", "aero.cl_max_clean", |ui| num(ui, cx, "/aero/cl_max_clean", &mut a.cl_max_clean, spec(U::None, Rule::Pos).typ(0.8, 2.2)));
+            ch |= row(ui, "CLmax takeoff", "aero.cl_max_takeoff", |ui| num(ui, cx, "/aero/cl_max_takeoff", &mut a.cl_max_takeoff, spec(U::None, Rule::Pos).typ(1.0, 3.2)));
+            ch |= row(ui, "CLmax landing", "aero.cl_max_landing", |ui| num(ui, cx, "/aero/cl_max_landing", &mut a.cl_max_landing, spec(U::None, Rule::Pos).typ(1.2, 4.5)));
+            ch |= row(ui, "ΔCD0 takeoff (flaps, gear)", "aero.delta_cd0_takeoff", |ui| num(ui, cx, "/aero/delta_cd0_takeoff", &mut a.delta_cd0_takeoff, spec(U::None, Rule::NonNeg).typ(0.0, 0.05)));
+        });
+        if a.cd0 > 0.0 && a.k1 > 0.0 {
+            let ld = 0.5 / (a.cd0 * a.k1).sqrt();
+            let cl = (a.cd0 / a.k1).sqrt();
+            hint(ui, format!("Derived: (L/D)max = {ld:.1} at CL = {cl:.2} (parabolic polar, K2 ignored)."));
+        }
+        if a.cl_max_takeoff < a.cl_max_clean || a.cl_max_landing < a.cl_max_takeoff {
+            ui.label(RichText::new("Flaps usually raise CLmax: expect clean < takeoff < landing.").small().color(AMBER));
+        }
+        ch
+    })
+}
+
+// ------------------------------------------------------------- propulsion
+
+fn prop_kind(p: &Propulsion) -> usize {
+    match p {
+        Propulsion::HighBypass { .. } => 0,
+        Propulsion::LowBypassDry { .. } => 1,
+        Propulsion::LowBypassMax { .. } => 2,
+        Propulsion::Turbojet { .. } => 3,
+        Propulsion::Propeller { .. } => 4,
+    }
+}
+const PROP_KINDS: [&str; 5] = ["High-bypass turbofan", "Low-bypass turbofan, dry", "Low-bypass turbofan, afterburning", "Turbojet", "Propeller"];
+
+fn tr_of(p: &Propulsion) -> f64 {
+    match p {
+        Propulsion::HighBypass { throttle_ratio } | Propulsion::LowBypassDry { throttle_ratio } | Propulsion::LowBypassMax { throttle_ratio } | Propulsion::Turbojet { throttle_ratio, .. } => *throttle_ratio,
+        Propulsion::Propeller { .. } => 1.0,
+    }
+}
+
+pub fn propulsion(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    let sum = format!("{} · sizing axis {}", PROP_KINDS[prop_kind(&p.propulsion)], p.propulsion.axis_label());
+    card(ui, "sec_prop", "Propulsion", &sum, true, |ui| {
+        let mut ch = false;
+        grid(ui, "g_prop", |ui| {
+            ch |= row(ui, "Engine type", "prop.kind", |ui| {
+                let mut k = prop_kind(&p.propulsion);
+                let before = k;
+                egui::ComboBox::from_id_salt("pk").width(230.0).selected_text(PROP_KINDS[k]).show_ui(ui, |ui| {
+                    for (i, l) in PROP_KINDS.iter().enumerate() {
+                        ui.selectable_value(&mut k, i, *l);
+                    }
+                });
+                if k != before {
+                    let tr = tr_of(&p.propulsion);
+                    p.propulsion = match k {
+                        0 => Propulsion::HighBypass { throttle_ratio: if before < 4 { tr } else { 1.07 } },
+                        1 => Propulsion::LowBypassDry { throttle_ratio: if before < 4 { tr } else { 1.0 } },
+                        2 => Propulsion::LowBypassMax { throttle_ratio: if before < 4 { tr } else { 1.0 } },
+                        3 => Propulsion::Turbojet { throttle_ratio: if before < 4 { tr } else { 1.0 }, military: false },
+                        _ => Propulsion::Propeller { eta: 0.8, lapse: PropLapse::Piston },
+                    };
+                }
+                k != before
+            });
+            match &mut p.propulsion {
+                Propulsion::Propeller { eta, lapse } => {
+                    ch |= row(ui, "Propeller efficiency η", "prop.eta", |ui| num(ui, cx, "/propulsion/eta", eta, spec(U::None, Rule::Frac).typ(0.5, 0.92)));
+                    ch |= row(ui, "Power lapse", "prop.lapse", |ui| pick(ui, "lapse", lapse, &[(PropLapse::Piston, "Piston (naturally aspirated)"), (PropLapse::PressureRatio, "Turboprop (pressure ratio)")], 230.0));
+                }
+                Propulsion::Turbojet { throttle_ratio, military } => {
+                    ch |= row(ui, "Throttle ratio", "prop.throttle_ratio", |ui| num(ui, cx, "/propulsion/throttle_ratio", throttle_ratio, spec(U::None, Rule::Pos).typ(0.7, 1.4)));
+                    ch |= row(ui, "Military (dry) power", "prop.military", |ui| ui.checkbox(military, "dry thrust instead of afterburning").changed());
+                }
+                Propulsion::HighBypass { throttle_ratio } | Propulsion::LowBypassDry { throttle_ratio } | Propulsion::LowBypassMax { throttle_ratio } => {
+                    ch |= row(ui, "Throttle ratio", "prop.throttle_ratio", |ui| num(ui, cx, "/propulsion/throttle_ratio", throttle_ratio, spec(U::None, Rule::Pos).typ(0.7, 1.4)));
+                }
+            }
+        });
+        hint(
+            ui,
+            format!("Lapse α (installed / sea-level static): {:.2} at SL static · {:.2} at 36 000 ft, M 0.8", p.propulsion.alpha(0.0, 0.0), p.propulsion.alpha(10_972.0, 0.8)),
+        );
+        ch
+    })
+}
+
+// ----------------------------------------------------------------- masses
+
+pub fn masses(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    let sum = format!("payload {}", cx.sys.fmt(Dim::Mass, p.masses.payload.0));
+    let engine_unit = if p.propulsion.is_propeller() { "W/N" } else { "T/W" };
+    card(ui, "sec_masses", "Masses", &sum, true, |ui| {
+        let m = &mut p.masses;
+        let mut ch = false;
+        grid(ui, "g_mass", |ui| {
+            ch |= row(ui, "Payload + crew", "mass.payload", |ui| num(ui, cx, "/masses/payload", &mut m.payload.0, spec(U::Dim(Dim::Mass), Rule::NonNeg)));
+            ch |= row(ui, "Fixed fraction (of W0)", "mass.fixed_fraction", |ui| num(ui, cx, "/masses/fixed_fraction", &mut m.fixed_fraction, spec(U::None, Rule::NonNeg).typ(0.05, 0.45)));
+            ch |= row(ui, "Wing mass per area", "mass.wing_mass_per_area", |ui| num(ui, cx, "/masses/wing_mass_per_area", &mut m.wing_mass_per_area, spec(U::Label("kg/m²"), Rule::NonNeg).typ(5.0, 120.0)));
+            ch |= row(ui, &format!("Engine specific ({engine_unit})"), "mass.engine_specific", |ui| {
+                num(ui, cx, "/masses/engine_specific", &mut m.engine_specific, spec(U::Label(if engine_unit == "W/N" { "W/N" } else { "" }), Rule::Pos).typ(0.5, 30.0))
+            });
+            ch |= row(ui, "Fuel reserve factor", "mass.fuel_reserve_factor", |ui| num(ui, cx, "/masses/fuel_reserve_factor", &mut m.fuel_reserve_factor, spec(U::None, Rule::Min(1.0)).typ(1.0, 1.3)));
+        });
+        ch
+    })
+}
+
+// ---------------------------------------------------------------- mission
+
+enum Act {
+    Up(usize),
+    Down(usize),
+    Dup(usize),
+    Del(usize),
+}
+
+fn apply_act<T: Clone>(v: &mut Vec<T>, a: Act) -> bool {
+    match a {
+        Act::Up(i) if i > 0 => v.swap(i, i - 1),
+        Act::Down(i) if i + 1 < v.len() => v.swap(i, i + 1),
+        Act::Dup(i) => {
+            let c = v[i].clone();
+            v.insert(i + 1, c);
+        }
+        Act::Del(i) => {
+            v.remove(i);
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn row_buttons(ui: &mut Ui, i: usize, n: usize) -> Option<Act> {
+    let mut act = None;
+    if ui.small_button("Del").on_hover_text("Remove").clicked() {
+        act = Some(Act::Del(i));
+    }
+    if ui.small_button("Dup").on_hover_text("Duplicate").clicked() {
+        act = Some(Act::Dup(i));
+    }
+    if ui.add_enabled(i + 1 < n, egui::Button::new("Dn").small()).on_hover_text("Move down").clicked() {
+        act = Some(Act::Down(i));
+    }
+    if ui.add_enabled(i > 0, egui::Button::new("Up").small()).on_hover_text("Move up").clicked() {
+        act = Some(Act::Up(i));
+    }
+    act
+}
+
+fn seg_name(s: &mut Segment) -> &mut String {
+    match s {
+        Segment::Fixed { name, .. } | Segment::Cruise { name, .. } | Segment::Loiter { name, .. } => name,
+    }
+}
+
+const SEG_COLORS: [Color32; 3] = [Color32::from_rgb(120, 130, 150), Color32::from_rgb(70, 150, 220), Color32::from_rgb(230, 150, 60)];
+
+pub fn mission(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    // Evaluate at the sweep midpoint: the editor does not know the solved design point.
+    let aero = p.layout.resolve(&p.propulsion).apply_aero(&p.aero);
+    let ws = 0.5 * (p.sweep.ws_min.0 + p.sweep.ws_max.0);
+    let res = fuel_fraction(&p.mission, &aero, ws, p.masses.fuel_reserve_factor);
+    let sum = format!("{} segments · fuel fraction {:.3}", p.mission.len(), res.fuel_fraction);
+    card(ui, "sec_mission", "Mission", &sum, true, |ui| {
+        let mut ch = false;
+        let mut act = None;
+        let n = p.mission.len();
+        let sys = cx.sys;
+        for (i, s) in p.mission.iter_mut().enumerate() {
+            ui.push_id(("seg", i), |ui| {
+                egui::Frame::new().stroke(ui.visuals().widgets.noninteractive.bg_stroke).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| {
+                    let bi = cx.base.get("mission").and_then(|m| m.as_array()).and_then(|a| a.iter().position(|o| o.get("name").and_then(|n| n.as_str()) == Some(seg_name(s).as_str()))).unwrap_or(usize::MAX);
+                    let pfx = format!("/mission/{bi}");
+                    ui.horizontal(|ui| {
+                        let (tag, k) = match s {
+                            Segment::Fixed { .. } => ("fixed", 0),
+                            Segment::Cruise { .. } => ("cruise", 1),
+                            Segment::Loiter { .. } => ("loiter", 2),
+                        };
+                        ui.label(RichText::new(format!("{}  {tag}", i + 1)).color(SEG_COLORS[k]).strong());
+                        ch |= ui.add(TextEdit::singleline(seg_name(s)).desired_width(170.0)).changed();
+                        if let Some(r) = res.segments.get(i) {
+                            let ld = r.l_over_d.map(|l| format!(" · L/D {l:.1}")).unwrap_or_default();
+                            ui.label(RichText::new(format!("W ratio {:.4}{ld}", r.fraction)).weak().small());
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| act = act.take().or(row_buttons(ui, i, n)));
+                    });
+                    ui.horizontal_wrapped(|ui| match s {
+                        Segment::Fixed { fraction, .. } => {
+                            help::labelled(ui, "W_end/W_start", "mission.fixed_fraction");
+                            ch |= num(ui, cx, &format!("{pfx}/fraction"), fraction, spec(U::None, Rule::Frac).typ(0.9, 1.0));
+                        }
+                        Segment::Cruise { range, altitude, mach, speed, sfc, .. } => {
+                            help::labelled(ui, "Range", "mission.range");
+                            ch |= num(ui, cx, &format!("{pfx}/range"), &mut range.0, spec(U::Range, Rule::NonNeg));
+                            help::labelled(ui, "Altitude", "mission.altitude");
+                            ch |= num(ui, cx, &format!("{pfx}/altitude"), &mut altitude.0, spec(LEN, Rule::Any));
+                            ch |= mach_or_speed(ui, cx, &pfx, altitude.0, mach, speed);
+                            help::labelled(ui, "SFC", "mission.sfc");
+                            ch |= num(ui, cx, &format!("{pfx}/sfc"), &mut sfc.0, spec(U::Dim(Dim::Sfc), Rule::NonNeg).typ(0.01 / 3600.0, 2.0 / 3600.0));
+                        }
+                        Segment::Loiter { endurance, sfc, .. } => {
+                            help::labelled(ui, "Endurance", "mission.endurance");
+                            ch |= num(ui, cx, &format!("{pfx}/endurance"), &mut endurance.0, spec(U::Dim(Dim::Time), Rule::NonNeg));
+                            help::labelled(ui, "SFC", "mission.sfc");
+                            ch |= num(ui, cx, &format!("{pfx}/sfc"), &mut sfc.0, spec(U::Dim(Dim::Sfc), Rule::NonNeg).typ(0.01 / 3600.0, 2.0 / 3600.0));
+                        }
+                    });
+                });
+            });
+            ui.add_space(3.0);
+        }
+        if let Some(a) = act {
+            ch |= apply_act(&mut p.mission, a);
+        }
+        ui.horizontal(|ui| {
+            ui.label("Add segment:");
+            if ui.button("+ Fixed").clicked() {
+                p.mission.push(Segment::Fixed { name: "Segment".into(), fraction: 0.99 });
+                ch = true;
+            }
+            if ui.button("+ Cruise").clicked() {
+                p.mission.push(Segment::Cruise { name: "Cruise".into(), range: Qty(500_000.0), altitude: Qty(10_000.0), mach: Some(0.8), speed: None, sfc: Qty(0.6 / 3600.0) });
+                ch = true;
+            }
+            if ui.button("+ Loiter").clicked() {
+                p.mission.push(Segment::Loiter { name: "Loiter".into(), endurance: Qty(1800.0), sfc: Qty(0.6 / 3600.0) });
+                ch = true;
+            }
+            help::tip(ui, "mission.segments");
+        });
+        // Live totals and a bar showing where the fuel goes.
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(format!(
+                "Fuel fraction {:.3} (burn {:.3} × reserve {:.2}) · end/start weight {:.3} · evaluated at W/S = {}",
+                res.fuel_fraction,
+                1.0 - res.end_fraction,
+                p.masses.fuel_reserve_factor,
+                res.end_fraction,
+                cx.sys.fmt(Dim::WingLoading, ws)
+            ))
+            .strong(),
+        );
+        fuel_bar(ui, &res, sys);
+        ch
+    })
+}
+
+fn fuel_bar(ui: &mut Ui, res: &acd_core::mission::MissionResult, _sys: acd_core::units::UnitSystem) {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 16.0), Sense::hover());
+    let total = (1.0 - res.end_fraction).max(1e-9);
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 3.0, ui.visuals().extreme_bg_color);
+    let mut beta = 1.0;
+    let mut x = rect.left();
+    let hover = resp.hover_pos();
+    let mut tip = None;
+    for (i, s) in res.segments.iter().enumerate() {
+        let burn = beta * (1.0 - s.fraction);
+        beta *= s.fraction;
+        if burn <= 0.0 {
+            continue;
+        }
+        let w = rect.width() * (burn / total) as f32;
+        let r = egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, rect.height()));
+        let shade = [0.8, 1.0][i % 2];
+        let c = SEG_COLORS[if s.l_over_d.is_none() { 0 } else if s.name.to_lowercase().contains("loiter") { 2 } else { 1 }].gamma_multiply(shade);
+        painter.rect_filled(r.shrink2(egui::vec2(0.5, 0.0)), 0.0, c);
+        if hover.is_some_and(|h| r.contains(h)) {
+            tip = Some(format!("{}: {:.1}% of the fuel", s.name, 100.0 * burn / total));
+        }
+        x += w;
+    }
+    if let Some(t) = tip {
+        resp.on_hover_text(t);
+    }
+}
+
+// ------------------------------------------------------------ constraints
+
+const KINDS: [(&str, &str); 8] = [
+    ("Cruise", "constraint.cruise"),
+    ("Turn", "constraint.turn"),
+    ("Climb", "constraint.climb"),
+    ("Specific excess power", "constraint.ps"),
+    ("Takeoff roll", "constraint.takeoff_roll"),
+    ("Landing roll", "constraint.landing_roll"),
+    ("Stall speed", "constraint.stall"),
+    ("", ""),
+];
+
+fn kind_index(k: &ConstraintKind) -> usize {
+    match k {
+        ConstraintKind::Cruise { .. } => 0,
+        ConstraintKind::Turn { .. } => 1,
+        ConstraintKind::Climb { .. } => 2,
+        ConstraintKind::SpecificExcessPower { .. } => 3,
+        ConstraintKind::TakeoffRoll { .. } => 4,
+        ConstraintKind::LandingRoll { .. } => 5,
+        ConstraintKind::Stall { .. } => 6,
+    }
+}
+
+pub fn new_constraint(kind: usize, n: usize) -> Constraint {
+    let k = match kind {
+        0 => ConstraintKind::Cruise { altitude: Qty(10_000.0), mach: Some(0.8), speed: None },
+        1 => ConstraintKind::Turn { altitude: Qty(3_000.0), mach: Some(0.7), speed: None, n: 3.0 },
+        2 => ConstraintKind::Climb { altitude: Qty(0.0), mach: None, speed: Some(Qty(100.0)), rate: Qty(5.08) },
+        3 => ConstraintKind::SpecificExcessPower { altitude: Qty(3_000.0), mach: Some(0.9), speed: None, n: 1.0, ps: Qty(30.0) },
+        4 => ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(1_500.0), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 3.0, obstacle_height: None },
+        5 => ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(1_200.0), decel_g: 0.4, touchdown_speed_factor: 1.15, model: Default::default(), free_roll_time: 3.0, braking_mu: 0.4, reverse_thrust: 0.0, chute_cd: 0.0 },
+        _ => ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(55.0), configuration: StallConfig::Landing },
+    };
+    Constraint { name: format!("{} {}", KINDS[kind].0, n + 1), kind: k, beta: 1.0, cdr: 0.0, delta_isa: 0.0, enabled: true }
+}
+
+fn summary(c: &Constraint, cx: &Cx) -> String {
+    let s = cx.sys;
+    let alt = |a: f64| s.fmt(Dim::Length, a).replace(".0 ", " ");
+    let ms = |_a: f64, m: &Option<f64>, v: &Option<acd_core::units::Speed>| match (m, v) {
+        (Some(m), _) => format!("M {m:.2}"),
+        (None, Some(v)) => s.fmt(Dim::Speed, v.0),
+        _ => String::new(),
+    };
+    match &c.kind {
+        ConstraintKind::Cruise { altitude, mach, speed } => format!("{} · {}", alt(altitude.0), ms(altitude.0, mach, speed)),
+        ConstraintKind::Turn { altitude, mach, speed, n } => format!("{} · {} · n {n}", alt(altitude.0), ms(altitude.0, mach, speed)),
+        ConstraintKind::Climb { altitude, mach, speed, rate } => {
+            format!("{} · {} · {} {}", alt(altitude.0), ms(altitude.0, mach, speed), super::fields::format_sig(super::fields::to_display(U::Rate, s, rate.0)), U::Rate.conv(s).1)
+        }
+        ConstraintKind::SpecificExcessPower { altitude, mach, speed, n, ps } => {
+            format!("{} · {} · n {n} · Ps {}", alt(altitude.0), ms(altitude.0, mach, speed), super::fields::format_sig(super::fields::to_display(U::Rate, s, ps.0)))
+        }
+        ConstraintKind::TakeoffRoll { distance, .. } => format!("roll {}", alt(distance.0)),
+        ConstraintKind::LandingRoll { distance, .. } => format!("roll {}", alt(distance.0)),
+        ConstraintKind::Stall { speed, configuration, .. } => format!("{} · {configuration:?}", s.fmt(Dim::Speed, speed.0)),
+    }
+}
+
+fn constraint_form(ui: &mut Ui, cx: &Cx, pfx: &str, c: &mut Constraint) -> bool {
+    let mut ch = false;
+    let alt = spec(LEN, Rule::Any).typ(-500.0, 25_000.0);
+    let nspec = spec(U::None, Rule::Pos).typ(1.0, 9.0);
+    let dist = spec(LEN, Rule::Pos);
+    let ps_ = |p: &str| format!("{pfx}/{p}");
+    grid(ui, "g_con", |ui| {
+        match &mut c.kind {
+            ConstraintKind::Cruise { altitude, mach, speed } => {
+                ch |= row(ui, "Altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
+                ch |= row(ui, "Speed", "constraint.mach", |ui| mach_or_speed(ui, cx, pfx, altitude.0, mach, speed));
+            }
+            ConstraintKind::Turn { altitude, mach, speed, n } => {
+                ch |= row(ui, "Altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
+                ch |= row(ui, "Speed", "constraint.mach", |ui| mach_or_speed(ui, cx, pfx, altitude.0, mach, speed));
+                ch |= row(ui, "Load factor n", "constraint.n", |ui| num(ui, cx, &ps_("n"), n, nspec));
+            }
+            ConstraintKind::Climb { altitude, mach, speed, rate } => {
+                ch |= row(ui, "Altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
+                ch |= row(ui, "Speed", "constraint.mach", |ui| mach_or_speed(ui, cx, pfx, altitude.0, mach, speed));
+                ch |= row(ui, "Rate of climb", "constraint.rate", |ui| num(ui, cx, &ps_("rate"), &mut rate.0, spec(U::Rate, Rule::Any)));
+            }
+            ConstraintKind::SpecificExcessPower { altitude, mach, speed, n, ps } => {
+                ch |= row(ui, "Altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
+                ch |= row(ui, "Speed", "constraint.mach", |ui| mach_or_speed(ui, cx, pfx, altitude.0, mach, speed));
+                ch |= row(ui, "Load factor n", "constraint.n", |ui| num(ui, cx, &ps_("n"), n, nspec));
+                ch |= row(ui, "Specific excess power Ps", "constraint.ps", |ui| num(ui, cx, &ps_("ps"), &mut ps.0, spec(U::Rate, Rule::Any)));
+            }
+            ConstraintKind::TakeoffRoll { altitude, distance, mu, liftoff_speed_factor, rotation_time, .. } => {
+                ch |= row(ui, "Field altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
+                ch |= row(ui, "Takeoff distance", "constraint.distance", |ui| num(ui, cx, &ps_("distance"), &mut distance.0, dist));
+                ch |= row(ui, "Rolling friction μ", "constraint.mu", |ui| num(ui, cx, &ps_("mu"), mu, spec(U::None, Rule::NonNeg).typ(0.01, 0.1)));
+                ch |= row(ui, "Liftoff speed / stall speed", "constraint.liftoff_factor", |ui| num(ui, cx, &ps_("liftoff_speed_factor"), liftoff_speed_factor, spec(U::None, Rule::Pos).typ(1.05, 1.4)));
+                ch |= row(ui, "Rotation time", "constraint.rotation_time", |ui| num(ui, cx, &ps_("rotation_time"), rotation_time, spec(U::Label("s"), Rule::NonNeg).typ(0.0, 6.0)));
+            }
+            ConstraintKind::LandingRoll { altitude, distance, decel_g, touchdown_speed_factor, .. } => {
+                ch |= row(ui, "Field altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
+                ch |= row(ui, "Landing distance", "constraint.distance", |ui| num(ui, cx, &ps_("distance"), &mut distance.0, dist));
+                ch |= row(ui, "Average deceleration", "constraint.decel", |ui| num(ui, cx, &ps_("decel_g"), decel_g, spec(U::Label("g"), Rule::Pos).typ(0.1, 1.0)));
+                ch |= row(ui, "Touchdown / stall speed", "constraint.touchdown_factor", |ui| num(ui, cx, &ps_("touchdown_speed_factor"), touchdown_speed_factor, spec(U::None, Rule::Pos).typ(1.05, 1.4)));
+            }
+            ConstraintKind::Stall { altitude, speed, configuration } => {
+                ch |= row(ui, "Altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
+                ch |= row(ui, "Stall speed", "constraint.stall_speed", |ui| num(ui, cx, &ps_("speed"), &mut speed.0, spec(SPD, Rule::Pos)));
+                ch |= row(ui, "Configuration", "constraint.stall_config", |ui| pick(ui, "stcfg", configuration, &[(StallConfig::Clean, "Clean"), (StallConfig::Takeoff, "Takeoff flaps"), (StallConfig::Landing, "Landing flaps")], 150.0));
+            }
+        }
+        ch |= row(ui, "Weight fraction β", "constraint.beta", |ui| num(ui, cx, &ps_("beta"), &mut c.beta, spec(U::None, Rule::Beta).typ(0.5, 1.0)));
+        ch |= row(ui, "Extra drag ΔCD (CDR)", "constraint.cdr", |ui| num(ui, cx, &ps_("cdr"), &mut c.cdr, spec(U::None, Rule::NonNeg).typ(0.0, 0.05)));
+    });
+    ch
+}
+
+pub fn constraints(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    let on = p.constraints.iter().filter(|c| c.enabled).count();
+    let sum = format!("{on} of {} enabled", p.constraints.len());
+    card(ui, "sec_cons", "Constraints", &sum, true, |ui| {
+        let mut ch = false;
+        let mut act = None;
+        let n = p.constraints.len();
+        for (i, c) in p.constraints.iter_mut().enumerate() {
+            let bi = cx.base.get("constraints").and_then(|m| m.as_array()).and_then(|a| a.iter().position(|o| o.get("name").and_then(|n| n.as_str()) == Some(c.name.as_str()))).unwrap_or(usize::MAX);
+            let pfx = format!("/constraints/{bi}");
+            let id = ui.make_persistent_id(("con", i));
+            let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
+            let kidx = kind_index(&c.kind);
+            let sm = summary(c, cx);
+            state
+                .show_header(ui, |ui| {
+                    if ui.checkbox(&mut c.enabled, "").on_hover_text("Enabled: disabled constraints are kept but ignored by the solver").changed() {
+                        ch = true;
+                    }
+                    let w = (ui.available_width() * 0.35).clamp(120.0, 220.0);
+                    ch |= ui.add(TextEdit::singleline(&mut c.name).desired_width(w).text_color_opt(if c.enabled { None } else { Some(ui.visuals().weak_text_color()) })).changed();
+                    ui.label(RichText::new(KINDS[kidx].0).strong().color(if c.enabled { ui.visuals().text_color() } else { ui.visuals().weak_text_color() }));
+                    help::tip(ui, KINDS[kidx].1);
+                    if ui.available_width() > 340.0 {
+                        ui.label(RichText::new(sm).weak().small());
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| act = act.take().or(row_buttons(ui, i, n)));
+                })
+                .body(|ui| {
+                    ch |= constraint_form(ui, cx, &pfx, c);
+                });
+            ui.add_space(2.0);
+        }
+        if let Some(a) = act {
+            ch |= apply_act(&mut p.constraints, a);
+        }
+        ui.horizontal(|ui| {
+            ui.menu_button("+ Add constraint", |ui| {
+                for (k, (label, topic)) in KINDS.iter().enumerate().take(7) {
+                    ui.horizontal(|ui| {
+                        if ui.button(*label).clicked() {
+                            let c = new_constraint(k, p.constraints.len());
+                            p.constraints.push(c);
+                            ch = true;
+                            ui.close();
+                        }
+                        help::tip(ui, topic);
+                    });
+                }
+            });
+            help::tip(ui, "constraint.add");
+            if on == 0 {
+                ui.label(RichText::new("At least one constraint must be enabled.").color(RED));
+            }
+        });
+        ch
+    })
+}
+
+// ------------------------------------------------------------------ sweep
+
+pub fn sweep(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    let sum = format!("W/S {} to {} · grid {} × {}", cx.sys.fmt(Dim::WingLoading, p.sweep.ws_min.0), cx.sys.fmt(Dim::WingLoading, p.sweep.ws_max.0), p.sweep.n_ws, p.sweep.n_loading);
+    let axis = if p.propulsion.is_propeller() { "W/N" } else { "" };
+    card(ui, "sec_sweep", "Sweep and grid", &sum, false, |ui| {
+        let s = &mut p.sweep;
+        let mut ch = false;
+        grid(ui, "g_sweep", |ui| {
+            ch |= row(ui, "Wing loading min", "sweep.ws_min", |ui| num(ui, cx, "/sweep/ws_min", &mut s.ws_min.0, spec(U::Dim(Dim::WingLoading), Rule::Pos)));
+            ch |= row(ui, "Wing loading max", "sweep.ws_max", |ui| {
+                let c = num(ui, cx, "/sweep/ws_max", &mut s.ws_max.0, spec(U::Dim(Dim::WingLoading), Rule::Pos));
+                if s.ws_max.0 <= s.ws_min.0 {
+                    cx.errors.set(cx.errors.get() + 1);
+                    ui.label(RichText::new("must exceed the minimum").small().color(RED));
+                }
+                c
+            });
+            ch |= row(ui, "Wing-loading points", "sweep.n_ws", |ui| count(ui, cx, "/sweep/n_ws", &mut s.n_ws, 5, 5000));
+            ch |= row(ui, "Loading axis maximum", "sweep.loading_max", |ui| opt_num_note(ui, cx, "/sweep/loading_max", &mut s.loading_max, 1.0, spec(U::Label(axis), Rule::Pos), Some("1.4 × largest requirement")));
+            ch |= row(ui, "Loading points", "sweep.n_loading", |ui| count(ui, cx, "/sweep/n_loading", &mut s.n_loading, 5, 2000));
+        });
+        hint(ui, "Larger grids give smoother surfaces but solve slower (cost grows with points × points).");
+        ch
+    })
+}
+
+// ----------------------------------------------------------- layout/weights
+
+fn overrides_ui(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    let d = p.layout.resolve(&p.propulsion);
+    let (dl, fr) = (d.deltas, d.lift_system_fraction);
+    let o = &mut p.layout.overrides;
+    let mut ch = false;
+    let f = spec(U::None, Rule::Pos);
+    grid(ui, "g_ovr", |ui| {
+        ch |= row(ui, "CD0 factor", "layout.cd0_factor", |ui| opt_num(ui, cx, "/layout/cd0_factor", &mut o.cd0_factor, dl.cd0_factor, f));
+        ch |= row(ui, "K1 factor", "layout.k1_factor", |ui| opt_num(ui, cx, "/layout/k1_factor", &mut o.k1_factor, dl.k1_factor, f));
+        ch |= row(ui, "CLmax clean factor", "layout.cl_max_factor", |ui| opt_num(ui, cx, "/layout/cl_max_clean_factor", &mut o.cl_max_clean_factor, dl.cl_max_clean_factor, f));
+        ch |= row(ui, "CLmax takeoff factor", "layout.cl_max_factor", |ui| opt_num(ui, cx, "/layout/cl_max_takeoff_factor", &mut o.cl_max_takeoff_factor, dl.cl_max_takeoff_factor, f));
+        ch |= row(ui, "CLmax landing factor", "layout.cl_max_factor", |ui| opt_num(ui, cx, "/layout/cl_max_landing_factor", &mut o.cl_max_landing_factor, dl.cl_max_landing_factor, f));
+        ch |= row(ui, "Added CD0", "layout.delta_cd0", |ui| opt_num(ui, cx, "/layout/delta_cd0", &mut o.delta_cd0, dl.delta_cd0, spec(U::None, Rule::Any)));
+        ch |= row(ui, "Fixed fraction factor", "layout.mass_factor", |ui| opt_num(ui, cx, "/layout/fixed_fraction_factor", &mut o.fixed_fraction_factor, dl.fixed_fraction_factor, f));
+        ch |= row(ui, "Wing mass factor", "layout.mass_factor", |ui| opt_num(ui, cx, "/layout/wing_mass_factor", &mut o.wing_mass_factor, dl.wing_mass_factor, f));
+        ch |= row(ui, "Empty weight factor", "layout.mass_factor", |ui| opt_num(ui, cx, "/layout/empty_weight_factor", &mut o.empty_weight_factor, dl.empty_weight_factor, f));
+        ch |= row(ui, "Lift-system mass fraction", "layout.lift_system_fraction", |ui| opt_num(ui, cx, "/layout/lift_system_fraction", &mut o.lift_system_fraction, fr, spec(U::None, Rule::NonNeg)));
+    });
+    ch
+}
+
+pub fn layout(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    let sum = format!("{} · {}", p.layout.kind.label(), match p.layout.lift_system {
+        LiftSystem::None => "no lift system",
+        l => l.label(),
+    });
+    card(ui, "sec_layout", "Layout and lift system", &sum, false, |ui| {
+        let mut ch = false;
+        grid(ui, "g_layout", |ui| {
+            ch |= row(ui, "Airframe layout", "layout.kind", |ui| pick(ui, "lk", &mut p.layout.kind, &LayoutKind::all().iter().map(|k| (*k, k.label())).collect::<Vec<_>>(), 260.0));
+            ch |= row(ui, "Lift system", "layout.lift_system", |ui| pick(ui, "ls", &mut p.layout.lift_system, &LiftSystem::all().iter().map(|k| (*k, k.label())).collect::<Vec<_>>(), 260.0));
+        });
+        hint(ui, p.layout.kind.description());
+        hint(ui, format!("Source: {}", p.layout.kind.sources()));
+        hint(ui, p.layout.lift_system.description());
+        ui.add_space(4.0);
+        let ls = p.layout.lift_system;
+        if ls != LiftSystem::None {
+            let l = &mut p.layout.lift;
+            grid(ui, "g_lift", |ui| {
+                if ls == LiftSystem::Stol {
+                    ch |= row(ui, "STOL field length", "layout.stol_distance", |ui| opt_num(ui, cx, "/layout/stol_distance", &mut l.stol_distance, layout::DEFAULT_STOL_DISTANCE, spec(LEN, Rule::Pos)));
+                }
+                ch |= row(ui, "Hover thrust margin", "layout.hover_margin", |ui| opt_num(ui, cx, "/layout/hover_margin", &mut l.hover_margin, layout::DEFAULT_HOVER_MARGIN, spec(U::None, Rule::Pos)));
+                if matches!(ls, LiftSystem::LiftPlusCruise | LiftSystem::Tiltrotor) {
+                    ch |= row(ui, "Disk loading", "layout.disk_loading", |ui| opt_num(ui, cx, "/layout/disk_loading", &mut l.disk_loading, layout::DEFAULT_DISK_LOADING, spec(U::Dim(Dim::WingLoading), Rule::Pos)));
+                    ch |= row(ui, "Figure of merit", "layout.figure_of_merit", |ui| opt_num(ui, cx, "/layout/figure_of_merit", &mut l.figure_of_merit, layout::DEFAULT_FIGURE_OF_MERIT, spec(U::None, Rule::Frac)));
+                }
+                if ls == LiftSystem::LiftPlusCruise {
+                    ch |= row(ui, "Lift unit specific power", "layout.lift_power_specific", |ui| opt_num(ui, cx, "/layout/lift_power_specific", &mut l.lift_power_specific, layout::DEFAULT_LIFT_POWER_SPECIFIC, spec(U::Label("W/kg"), Rule::Pos)));
+                }
+            });
+        }
+        egui::CollapsingHeader::new("Advanced: override the layout factors").id_salt("ovr").show(ui, |ui| {
+            hint(ui, "Enable a row to replace the layout's built-in value (shown as the default). Factors multiply the conventional baseline.");
+            ch |= overrides_ui(ui, cx, p);
+        });
+        ch
+    })
+}
+
+fn wm_kind(w: &WeightModel) -> usize {
+    match w {
+        WeightModel::Simple => 0,
+        WeightModel::Raymer { .. } => 1,
+        WeightModel::RaymerCustom { .. } => 2,
+        WeightModel::Roskam { .. } => 3,
+        WeightModel::RoskamCustom { .. } => 4,
+    }
+}
+const WM_KINDS: [&str; 5] = ["Simple (fractions and specific masses)", "Raymer, by class (Table 3.1)", "Raymer, custom A and C", "Roskam Class I, by class", "Roskam, custom A and B"];
+
+pub fn weights(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    card(ui, "sec_weights", "Weight model", WM_KINDS[wm_kind(&p.weight_model)], false, |ui| {
+        let mut ch = false;
+        grid(ui, "g_wm", |ui| {
+            ch |= row(ui, "Model", "weights.model", |ui| {
+                let before = wm_kind(&p.weight_model);
+                let mut k = before;
+                egui::ComboBox::from_id_salt("wmk").width(260.0).selected_text(WM_KINDS[k]).show_ui(ui, |ui| {
+                    for (i, l) in WM_KINDS.iter().enumerate() {
+                        ui.selectable_value(&mut k, i, *l);
+                    }
+                });
+                if k != before {
+                    let adj = p.weight_model.adjust();
+                    p.weight_model = match k {
+                        0 => WeightModel::Simple,
+                        1 => WeightModel::Raymer { class: RaymerClass::all()[0], composite: false, variable_sweep: false, adjust: adj },
+                        2 => WeightModel::RaymerCustom { a: 0.97, c: -0.06, composite: false, variable_sweep: false, adjust: adj },
+                        3 => WeightModel::Roskam { class: RoskamClass::all()[0], adjust: adj },
+                        _ => WeightModel::RoskamCustom { a: 0.2, b: 0.95, adjust: adj },
+                    };
+                }
+                k != before
+            });
+            match &mut p.weight_model {
+                WeightModel::Simple => {}
+                WeightModel::Raymer { class, composite, variable_sweep, .. } => {
+                    ch |= row(ui, "Aircraft class", "weights.class", |ui| pick(ui, "rc", class, &RaymerClass::all().iter().map(|c| (*c, c.label())).collect::<Vec<_>>(), 260.0));
+                    ch |= row(ui, "Options", "weights.options", |ui| {
+                        let a = ui.checkbox(composite, "composite structure (×0.95)").changed();
+                        a | ui.checkbox(variable_sweep, "variable sweep (×1.04)").changed()
+                    });
+                }
+                WeightModel::RaymerCustom { a, c, composite, variable_sweep, .. } => {
+                    ch |= row(ui, "A (We/W0 = A·W0^C, W0 in kg)", "weights.raymer_custom", |ui| num(ui, cx, "/weight_model/a", a, spec(U::None, Rule::Pos)));
+                    ch |= row(ui, "C (negative)", "weights.raymer_custom", |ui| num(ui, cx, "/weight_model/c", c, spec(U::None, Rule::Any).typ(-0.3, 0.0)));
+                    ch |= row(ui, "Options", "weights.options", |ui| {
+                        let x = ui.checkbox(composite, "composite structure (×0.95)").changed();
+                        x | ui.checkbox(variable_sweep, "variable sweep (×1.04)").changed()
+                    });
+                }
+                WeightModel::Roskam { class, .. } => {
+                    ch |= row(ui, "Aircraft class", "weights.class", |ui| pick(ui, "rk", class, &RoskamClass::all().iter().map(|c| (*c, c.label())).collect::<Vec<_>>(), 260.0));
+                }
+                WeightModel::RoskamCustom { a, b, .. } => {
+                    ch |= row(ui, "A (log10 We = (log10 W0 - A)/B, lb)", "weights.roskam_custom", |ui| num(ui, cx, "/weight_model/a", a, spec(U::None, Rule::Any)));
+                    ch |= row(ui, "B", "weights.roskam_custom", |ui| num(ui, cx, "/weight_model/b", b, spec(U::None, Rule::Pos).typ(0.7, 1.2)));
+                }
+            }
+            if !p.weight_model.is_simple() {
+                let adj = match &mut p.weight_model {
+                    WeightModel::Raymer { adjust, .. } | WeightModel::RaymerCustom { adjust, .. } | WeightModel::Roskam { adjust, .. } | WeightModel::RoskamCustom { adjust, .. } => adjust,
+                    WeightModel::Simple => unreachable!(),
+                };
+                let axis = if p.propulsion.is_propeller() { "W/N" } else { "" };
+                ch |= row(ui, "Reference T/W (or P/W)", "weights.reference_loading", |ui| opt_num(ui, cx, "/weight_model/reference_loading", &mut adj.reference_loading, 0.5, spec(U::Label(axis), Rule::Pos)));
+                ch |= row(ui, "Reference wing loading", "weights.reference_wing_loading", |ui| opt_num(ui, cx, "/weight_model/reference_wing_loading", &mut adj.reference_wing_loading, 3000.0, spec(U::Dim(Dim::WingLoading), Rule::Pos)));
+            }
+        });
+        if p.weight_model.is_simple() {
+            hint(ui, "The simple model uses the Masses card: fixed fraction, wing mass per area and engine specific mass.");
+        } else {
+            for (n, d) in WeightModel::all() {
+                if p.weight_model.label().to_lowercase().contains(n) {
+                    hint(ui, d);
+                }
+            }
+            if let Some(f) = p.weight_model.empty_fraction(10_000.0) {
+                hint(ui, format!("Empty-weight fraction at W0 = 10 000 kg: {f:.3}"));
+            }
+        }
+        ch
+    })
+}

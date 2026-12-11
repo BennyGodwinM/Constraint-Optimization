@@ -1,0 +1,948 @@
+//! Constraint library and the "master equation".
+//!
+//! Thrust-loading constraints solve, per Mattingly / Nicolai,
+//!
+//! ```text
+//! T_SL/W_TO = (beta/alpha) * [ q/w * ( K1 (n w/q)^2 + K2 (n w/q) + CD0 + CDR ) + Ps/V ]
+//! ```
+//!
+//! with `w = beta * W_TO/S` the current wing loading. Wing-loading constraints (stall,
+//! landing) give an upper limit on `W_TO/S`. Propeller aircraft convert the thrust
+//! loading to power loading with `P/W = (T/W) V / eta`.
+
+use crate::atmosphere::{isa_offset, Atmosphere, G0};
+use crate::propulsion::Propulsion;
+use crate::units::{Length, Speed};
+use serde::{Deserialize, Serialize};
+
+/// Aerodynamic model: parabolic polar `CD = CD0 + K1 CL^2 + K2 CL`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Aero {
+    pub cd0: f64,
+    pub k1: f64,
+    #[serde(default)]
+    pub k2: f64,
+    pub cl_max_clean: f64,
+    pub cl_max_takeoff: f64,
+    pub cl_max_landing: f64,
+    /// Extra zero-lift drag in the takeoff configuration (flaps, gear).
+    #[serde(default)]
+    pub delta_cd0_takeoff: f64,
+}
+
+/// Landing-distance model for [`ConstraintKind::LandingRoll`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LandingModel {
+    /// Free roll excluded; touchdown speed from a constant average deceleration (original model).
+    #[default]
+    Simple,
+    /// Mattingly, Heiser and Pratt Case 7: free roll plus braking roll with drag, friction,
+    /// optional reverse thrust and drag chute.
+    Mattingly,
+}
+
+impl LandingModel {
+    fn is_simple(&self) -> bool {
+        *self == LandingModel::Simple
+    }
+}
+
+/// Flap configuration used by a stall-speed constraint.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StallConfig {
+    #[default]
+    Clean,
+    Takeoff,
+    Landing,
+}
+
+impl StallConfig {
+    fn is_clean(&self) -> bool {
+        *self == StallConfig::Clean
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ConstraintKind {
+    /// Steady level flight at constant speed.
+    Cruise { altitude: Length, mach: Option<f64>, speed: Option<Speed> },
+    /// Sustained turn at load factor `n`.
+    Turn { altitude: Length, mach: Option<f64>, speed: Option<Speed>, n: f64 },
+    /// Climb at a given rate of climb (m/s, or "1000 ft/min").
+    Climb { altitude: Length, mach: Option<f64>, speed: Option<Speed>, rate: Speed },
+    /// Specific excess power `Ps` at load factor `n` (dh/dt + d(V^2/2g)/dt).
+    SpecificExcessPower {
+        altitude: Length,
+        mach: Option<f64>,
+        speed: Option<Speed>,
+        n: f64,
+        ps: Speed,
+    },
+    /// Takeoff ground roll.
+    TakeoffRoll {
+        altitude: Length,
+        distance: Length,
+        #[serde(default = "default_mu")]
+        mu: f64,
+        #[serde(default = "default_klo")]
+        liftoff_speed_factor: f64,
+        /// Rotation time (s); the rotation distance is `t_R * V_TO`.
+        #[serde(default = "default_tr")]
+        rotation_time: f64,
+        /// Obstacle height (m). `None` (default) is the book's "no obstacle" takeoff, `S_TO = S_G + S_R`.
+        /// With a height, the distance is the full Case 6 total including transition and climb over
+        /// the obstacle (Eqs. 2.26 to 2.30) and the climb angle follows from the thrust loading.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        obstacle_height: Option<Length>,
+    },
+    /// Landing ground roll. Limits wing loading.
+    LandingRoll {
+        altitude: Length,
+        distance: Length,
+        /// Average deceleration in g.
+        #[serde(default = "default_decel")]
+        decel_g: f64,
+        #[serde(default = "default_vapp")]
+        touchdown_speed_factor: f64,
+        /// `simple` (default): constant average deceleration. `mattingly`: Case 7, Eqs. 2.31 to 2.37.
+        #[serde(default, skip_serializing_if = "LandingModel::is_simple")]
+        model: LandingModel,
+        /// Mattingly model: free-roll time `t_FR` (s), distance `t_FR V_TD`.
+        #[serde(default = "default_tfr", skip_serializing_if = "is_default_tfr")]
+        free_roll_time: f64,
+        /// Mattingly model: wheel-braking friction coefficient `mu_B`.
+        #[serde(default = "default_mu_b", skip_serializing_if = "is_default_mu_b")]
+        braking_mu: f64,
+        /// Mattingly model: reverse thrust over landing weight, `(-alpha) T_SL / (beta W_TO)`.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        reverse_thrust: f64,
+        /// Mattingly model: drag-chute drag coefficient referred to the wing area (CD_chute S_chute / S).
+        #[serde(default, skip_serializing_if = "is_zero")]
+        chute_cd: f64,
+    },
+    /// Stall speed limit. Limits wing loading.
+    Stall {
+        altitude: Length,
+        speed: Speed,
+        /// Which CLmax applies: clean (default), takeoff or landing flaps.
+        #[serde(default, skip_serializing_if = "StallConfig::is_clean")]
+        configuration: StallConfig,
+    },
+}
+
+fn default_mu() -> f64 {
+    0.04
+}
+fn default_klo() -> f64 {
+    1.2
+}
+fn default_tr() -> f64 {
+    3.0
+}
+fn default_decel() -> f64 {
+    0.4
+}
+fn default_vapp() -> f64 {
+    1.15
+}
+fn default_tfr() -> f64 {
+    3.0
+}
+fn is_default_tfr(v: &f64) -> bool {
+    *v == 3.0
+}
+fn default_mu_b() -> f64 {
+    0.4
+}
+fn is_default_mu_b(v: &f64) -> bool {
+    *v == 0.4
+}
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+fn one() -> f64 {
+    1.0
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Constraint {
+    pub name: String,
+    #[serde(flatten)]
+    pub kind: ConstraintKind,
+    /// Weight fraction W/W_TO for this condition.
+    #[serde(default = "one")]
+    pub beta: f64,
+    /// Additional drag coefficient (stores, gear, trim).
+    #[serde(default)]
+    pub cdr: f64,
+    /// Temperature offset from ISA (K) for hot or cold days. The constraint altitude is then a
+    /// pressure altitude: p from ISA at that altitude, T = T_ISA + delta_isa, rho = p/(R T).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub delta_isa: f64,
+    /// Disabled constraints are kept in the project but ignored by `Project::resolve` and the solver.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub enabled: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Limit {
+    /// Needs at least this thrust (or power) loading at the given wing loading.
+    Loading(f64),
+    /// Wing loading must not exceed this value (N/m2).
+    MaxWingLoading(f64),
+    /// Condition is unreachable at this wing loading (e.g. CL beyond CLmax).
+    Impossible,
+}
+
+fn mach_speed(a: &Atmosphere, mach: Option<f64>, speed: Option<Speed>) -> (f64, f64) {
+    match (mach, speed) {
+        (Some(m), _) => (m, m * a.sound_speed),
+        (None, Some(v)) => (v.0 / a.sound_speed, v.0),
+        (None, None) => (0.0, 0.0),
+    }
+}
+
+/// Thrust-to-current-weight needed by the aerodynamics: `q/w (...) + Ps/V`.
+#[allow(clippy::too_many_arguments)]
+pub fn thrust_to_weight_inst(
+    aero: &Aero,
+    q: f64,
+    v: f64,
+    w: f64,
+    n: f64,
+    ps: f64,
+    cd_extra: f64,
+) -> f64 {
+    let cl = n * w / q;
+    q / w * (aero.k1 * cl * cl + aero.k2 * cl + aero.cd0 + cd_extra) + ps / v
+}
+
+impl Constraint {
+    /// True for constraints that cap wing loading (stall, landing roll) rather than set a thrust loading.
+    pub fn is_wing_loading_limit(&self) -> bool {
+        matches!(self.kind, ConstraintKind::Stall { .. } | ConstraintKind::LandingRoll { .. })
+    }
+
+    /// Atmosphere at pressure altitude `h` (m) on this constraint's day (`delta_isa`).
+    pub fn atmosphere(&self, h: f64) -> Atmosphere {
+        isa_offset(h, self.delta_isa)
+    }
+
+    /// Evaluate at takeoff wing loading `ws` (N/m2).
+    pub fn evaluate(&self, aero: &Aero, prop: &Propulsion, ws: f64) -> Limit {
+        let w = self.beta * ws;
+        let (h, m, v, n, ps, cl_cap) = match &self.kind {
+            ConstraintKind::Cruise { altitude, mach, speed } => {
+                let (m, v) = mach_speed(&self.atmosphere(altitude.0), *mach, *speed);
+                (altitude.0, m, v, 1.0, 0.0, aero.cl_max_clean)
+            }
+            ConstraintKind::Turn { altitude, mach, speed, n } => {
+                let (m, v) = mach_speed(&self.atmosphere(altitude.0), *mach, *speed);
+                (altitude.0, m, v, *n, 0.0, aero.cl_max_clean)
+            }
+            ConstraintKind::Climb { altitude, mach, speed, rate } => {
+                let (m, v) = mach_speed(&self.atmosphere(altitude.0), *mach, *speed);
+                (altitude.0, m, v, 1.0, rate.0, aero.cl_max_clean)
+            }
+            ConstraintKind::SpecificExcessPower { altitude, mach, speed, n, ps } => {
+                let (m, v) = mach_speed(&self.atmosphere(altitude.0), *mach, *speed);
+                (altitude.0, m, v, *n, ps.0, aero.cl_max_clean)
+            }
+            ConstraintKind::Stall { altitude, speed, configuration } => {
+                let rho = self.atmosphere(altitude.0).density;
+                let cl_max = match configuration {
+                    StallConfig::Clean => aero.cl_max_clean,
+                    StallConfig::Takeoff => aero.cl_max_takeoff,
+                    StallConfig::Landing => aero.cl_max_landing,
+                };
+                return Limit::MaxWingLoading(0.5 * rho * speed.0 * speed.0 * cl_max / self.beta);
+            }
+            ConstraintKind::LandingRoll {
+                altitude,
+                distance,
+                decel_g,
+                touchdown_speed_factor,
+                model,
+                free_roll_time,
+                braking_mu,
+                reverse_thrust,
+                chute_cd,
+            } => {
+                let rho = self.atmosphere(altitude.0).density;
+                if *model == LandingModel::Mattingly {
+                    let p = MattinglyLanding {
+                        rho,
+                        beta: self.beta,
+                        cl_max: aero.cl_max_landing,
+                        k_td: *touchdown_speed_factor,
+                        t_fr: *free_roll_time,
+                        mu_b: *braking_mu,
+                        reverse: *reverse_thrust,
+                        cd_extra: self.cdr + chute_cd,
+                    };
+                    return match p.max_wing_loading(aero, distance.0) {
+                        Some(w) => Limit::MaxWingLoading(w),
+                        None => Limit::Impossible,
+                    };
+                }
+                let v_td = (2.0 * decel_g * G0 * distance.0).sqrt();
+                let v_s = v_td / touchdown_speed_factor;
+                return Limit::MaxWingLoading(0.5 * rho * v_s * v_s * aero.cl_max_landing / self.beta);
+            }
+            ConstraintKind::TakeoffRoll {
+                altitude,
+                distance,
+                mu,
+                liftoff_speed_factor,
+                rotation_time,
+                obstacle_height,
+            } => {
+                // Mattingly, Heiser and Pratt, Aircraft Engine Design 2e, Case 6, Eqs. (2.23) to (2.26):
+                // S_TO = S_G + S_R, S_R = t_R V_TO, and the integrated ground roll
+                //   S_G = beta (W/S) / (rho g psi) ln{ 1 / (1 - psi k^2 beta / (CLmax (alpha T/W - beta mu))) }
+                // with psi = CD + CDR - mu CL, CD evaluated at CL = CLmax / k^2.
+                // alpha is evaluated at 0.7 V_TO (a representative mean, as the book assumes a constant value).
+                let a = self.atmosphere(altitude.0);
+                let k = *liftoff_speed_factor;
+                let v_s = (2.0 * w / (a.density * aero.cl_max_takeoff)).sqrt();
+                let v_to = k * v_s;
+                let m = 0.7 * v_to / a.sound_speed;
+                let cl = aero.cl_max_takeoff / (k * k);
+                let psi = aero.cd0 + aero.delta_cd0_takeoff + self.cdr + aero.k1 * cl * cl + aero.k2 * cl - mu * cl;
+                if let Some(h_obs) = obstacle_height {
+                    let t = TakeoffGeometry {
+                        rho: a.density,
+                        beta: self.beta,
+                        ws,
+                        cl_max: aero.cl_max_takeoff,
+                        k,
+                        mu: *mu,
+                        psi,
+                        t_r: *rotation_time,
+                        h_obs: h_obs.0,
+                        // thrust at the end of rotation / in the climb, V_TO
+                        alpha_g: prop.alpha_atm(&a, m),
+                        alpha_c: prop.alpha_atm(&a, v_to / a.sound_speed),
+                        cd_climb: aero.cd0 + aero.delta_cd0_takeoff + self.cdr
+                            + aero.k1 * (TRANSITION_CL_FRACTION * aero.cl_max_takeoff).powi(2)
+                            + aero.k2 * TRANSITION_CL_FRACTION * aero.cl_max_takeoff,
+                    };
+                    return match t.required_tsl_w(distance.0) {
+                        Some(t_sl) => loading_from_tsl(prop, t_sl, 0.7 * v_to),
+                        None => Limit::Impossible,
+                    };
+                }
+                let s_g = distance.0 - rotation_time * v_to;
+                if s_g <= 0.0 {
+                    return Limit::Impossible;
+                }
+                let x = psi * k * k * self.beta / aero.cl_max_takeoff;
+                let e = s_g * a.density * G0 * psi / w;
+                // A = alpha T/W - beta mu; the psi -> 0 limit is the thrust-only roll (Case 5).
+                let big_a = if e.abs() < 1e-9 {
+                    self.beta * v_to * v_to / (2.0 * G0 * s_g)
+                } else {
+                    x / -(-e).exp_m1()
+                };
+                return finish(prop, self.beta, &a, m, 0.7 * v_to, big_a / self.beta + mu);
+            }
+        };
+        let a = self.atmosphere(h);
+        let q = 0.5 * a.density * v * v;
+        if n * w / q > cl_cap {
+            return Limit::Impossible;
+        }
+        let t_w = thrust_to_weight_inst(aero, q, v, w, n, ps, self.cdr);
+        finish(prop, self.beta, &a, m, v, t_w)
+    }
+}
+
+/// CL / CLmax during rotation and transition (Mattingly, Sec. 2.2.6: "traditionally CL = 0.8 CLmax").
+pub const TRANSITION_CL_FRACTION: f64 = 0.8;
+/// Landing: the book evaluates the braking-roll drag at 0.8 of the touchdown lift coefficient.
+pub const BRAKING_CL_FRACTION: f64 = 0.8;
+
+/// Thrust-to-current-weight `t_w` at atmosphere `a`, Mach `m`, speed `v` -> required loading.
+pub(crate) fn finish(prop: &Propulsion, beta: f64, a: &Atmosphere, m: f64, v: f64, t_w: f64) -> Limit {
+    let alpha = prop.alpha_atm(a, m);
+    if alpha <= 0.0 {
+        return Limit::Impossible;
+    }
+    loading_from_tsl(prop, beta / alpha * t_w, v)
+}
+
+/// Sea-level static thrust loading to the loading the solver compares (power loading for propellers).
+fn loading_from_tsl(prop: &Propulsion, t_sl: f64, v: f64) -> Limit {
+    match prop {
+        Propulsion::Propeller { eta, .. } => Limit::Loading(t_sl * v / eta),
+        _ => Limit::Loading(t_sl),
+    }
+}
+
+/// Mattingly Case 7 landing, Eqs. (2.31) to (2.37): `S_L = S_FR + S_B` with
+/// `S_FR = t_FR V_TD`, `V_TD = k_TD V_stall`, and
+/// `S_B = beta (W/S) / (rho g psi_L) ln{ 1 + psi_L k_TD^2 / (CLmax (mu_B + T_rev/W)) }`,
+/// `psi_L = CD + CDR + CD_chute - mu_B CL` with the polar evaluated at `CL = 0.8 CLmax / k_TD^2`.
+/// The obstacle approach distance `S_A` (Eq. 2.35) is not included, as in the book's AAF example.
+struct MattinglyLanding {
+    rho: f64,
+    beta: f64,
+    cl_max: f64,
+    k_td: f64,
+    t_fr: f64,
+    mu_b: f64,
+    reverse: f64,
+    cd_extra: f64,
+}
+
+impl MattinglyLanding {
+    fn psi(&self, aero: &Aero) -> f64 {
+        let cl = BRAKING_CL_FRACTION * self.cl_max / (self.k_td * self.k_td);
+        aero.cd0 + self.cd_extra + aero.k1 * cl * cl + aero.k2 * cl - self.mu_b * cl
+    }
+
+    /// Braking roll `S_B` at landing wing loading `w = beta W_TO/S`.
+    fn braking_roll(&self, aero: &Aero, w: f64) -> Option<f64> {
+        let decel0 = self.mu_b + self.reverse;
+        if decel0 <= 0.0 {
+            return None;
+        }
+        let psi = self.psi(aero);
+        let x = psi * self.k_td * self.k_td / (self.cl_max * decel0);
+        if x <= -1.0 {
+            return None;
+        }
+        // ln(1 + x)/psi, with the psi -> 0 limit k^2 / (CLmax decel0)
+        let f = if x.abs() < 1e-9 { self.k_td * self.k_td / (self.cl_max * decel0) } else { x.ln_1p() / psi };
+        Some(w / (self.rho * G0) * f)
+    }
+
+    /// Largest `W_TO/S` that lands within `s_l` (m): solves `a ws + b sqrt(ws) = s_l`.
+    fn max_wing_loading(&self, aero: &Aero, s_l: f64) -> Option<f64> {
+        let a = self.braking_roll(aero, self.beta)?; // S_B per unit ws
+        let b = self.t_fr * self.k_td * (2.0 * self.beta / (self.rho * self.cl_max)).sqrt();
+        if a <= 0.0 || s_l <= 0.0 {
+            return None;
+        }
+        let root = (-b + (b * b + 4.0 * a * s_l).sqrt()) / (2.0 * a);
+        Some(root * root)
+    }
+}
+
+/// Takeoff with obstacle clearance, Mattingly Case 6 with Eqs. (2.26) to (2.30).
+struct TakeoffGeometry {
+    rho: f64,
+    beta: f64,
+    ws: f64,
+    cl_max: f64,
+    k: f64,
+    mu: f64,
+    psi: f64,
+    t_r: f64,
+    h_obs: f64,
+    alpha_g: f64,
+    alpha_c: f64,
+    cd_climb: f64,
+}
+
+impl TakeoffGeometry {
+    /// Total takeoff distance (m) for `T_SL/W_TO = tw`; `None` when the aircraft cannot lift off
+    /// or cannot climb.
+    fn distance(&self, tw: f64) -> Option<f64> {
+        let w = self.beta * self.ws;
+        let v_to = self.k * (2.0 * w / (self.rho * self.cl_max)).sqrt();
+        // Ground roll, Eq. (2.25)
+        let big_a = self.alpha_g * tw - self.beta * self.mu;
+        let x = self.psi * self.k * self.k * self.beta / self.cl_max;
+        if big_a <= 0.0 || (self.psi > 0.0 && x >= big_a) {
+            return None;
+        }
+        let s_g = if self.psi.abs() < 1e-12 {
+            self.beta * v_to * v_to / (2.0 * G0 * big_a)
+        } else {
+            -w / (self.rho * G0 * self.psi) * (1.0 - x / big_a).ln()
+        };
+        let s_r = self.t_r * v_to; // Eq. (2.26)
+        // Climb angle from sin(theta) = (T - D)/W at CL = 0.8 CLmax
+        let q = 0.5 * self.rho * v_to * v_to;
+        let sin_th = self.alpha_c / self.beta * tw - q * self.cd_climb / w;
+        if sin_th <= 0.0 || sin_th >= 1.0 {
+            return None;
+        }
+        let n = TRANSITION_CL_FRACTION * self.k * self.k;
+        if n <= 1.0 {
+            return None;
+        }
+        let r = v_to * v_to / (G0 * (n - 1.0));
+        let th = sin_th.asin();
+        let h_tr = r * (1.0 - th.cos()); // Eq. (2.29)
+        let s_air = if self.h_obs > h_tr {
+            r * th.sin() + (self.h_obs - h_tr) / th.tan() // Eqs. (2.27), (2.28)
+        } else {
+            let th_obs = (1.0 - self.h_obs / r).acos(); // Eq. (2.30)
+            r * th_obs.sin()
+        };
+        Some(s_g + s_r + s_air)
+    }
+
+    /// Smallest `T_SL/W_TO` giving a total distance of `s_to`: scan up from the lift-off limit to
+    /// the first loading that meets it (the distance decreases there), then bisect.
+    fn required_tsl_w(&self, s_to: f64) -> Option<f64> {
+        let meets = |tw: f64| self.distance(tw).is_some_and(|s| s <= s_to);
+        let mut lo = 0.0;
+        let mut hi = 0.02;
+        while !meets(hi) {
+            lo = hi;
+            hi *= 1.15;
+            if hi > 20.0 {
+                return None;
+            }
+        }
+        for _ in 0..80 {
+            let mid = 0.5 * (lo + hi);
+            if meets(mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        Some(hi)
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Boundary {
+    /// Required loading (T/W or P/W); `None` if some constraint is impossible at this `ws`.
+    pub required: Option<f64>,
+    pub driver: Option<String>,
+    pub per_constraint: Vec<(String, Option<f64>)>,
+}
+
+/// Wing-loading ceiling from all `MaxWingLoading` constraints (`None` limit = infinite).
+pub fn max_wing_loading(constraints: &[Constraint], aero: &Aero, prop: &Propulsion) -> (f64, Option<String>) {
+    let mut best = (f64::INFINITY, None);
+    for c in constraints {
+        if let Limit::MaxWingLoading(w) = c.evaluate(aero, prop, 1.0) {
+            if w < best.0 {
+                best = (w, Some(c.name.clone()));
+            }
+        }
+    }
+    best
+}
+
+pub fn boundary(constraints: &[Constraint], aero: &Aero, prop: &Propulsion, ws: f64) -> Boundary {
+    let mut req: Option<f64> = Some(0.0);
+    let mut driver = None;
+    let mut per = Vec::new();
+    for c in constraints {
+        match c.evaluate(aero, prop, ws) {
+            Limit::Loading(t) => {
+                per.push((c.name.clone(), Some(t)));
+                if let Some(r) = req {
+                    if t > r {
+                        req = Some(t);
+                        driver = Some(c.name.clone());
+                    }
+                }
+            }
+            Limit::Impossible => {
+                per.push((c.name.clone(), None));
+                req = None;
+            }
+            Limit::MaxWingLoading(_) => {}
+        }
+    }
+    Boundary { required: req, driver, per_constraint: per }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::atmosphere::isa;
+    use crate::units::Qty;
+
+    fn aero() -> Aero {
+        Aero { cd0: 0.02, k1: 0.12, k2: 0.0, cl_max_clean: 1.4, cl_max_takeoff: 1.8, cl_max_landing: 2.2, delta_cd0_takeoff: 0.01 }
+    }
+    fn cruise() -> Constraint {
+        Constraint {
+            name: "cruise".into(),
+            kind: ConstraintKind::Cruise { altitude: Qty(10_000.0), mach: Some(0.8), speed: None },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+        }
+    }
+
+    /// For level flight the minimum thrust loading is 2 sqrt(K CD0) and occurs where the
+    /// induced and parasite drag terms are equal.
+    #[test]
+    fn cruise_minimum_matches_theory() {
+        let a = aero();
+        let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
+        let alt = isa(10_000.0);
+        let v = 0.8 * alt.sound_speed;
+        let q = 0.5 * alt.density * v * v;
+        let ws_opt = q * (a.cd0 / a.k1).sqrt();
+        let c = cruise();
+        let alpha = p.alpha(10_000.0, 0.8);
+        let Limit::Loading(t) = c.evaluate(&a, &p, ws_opt) else { panic!() };
+        let expect = 2.0 * (a.k1 * a.cd0).sqrt() / alpha;
+        assert!((t - expect).abs() / expect < 1e-9);
+        for f in [0.7, 1.4] {
+            let Limit::Loading(o) = c.evaluate(&a, &p, ws_opt * f) else { panic!() };
+            assert!(o > t);
+        }
+    }
+
+    #[test]
+    fn stall_limit_scales_with_speed_squared() {
+        let a = aero();
+        let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
+        let mk = |v: f64| Constraint {
+            name: "s".into(),
+            kind: ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(v), configuration: StallConfig::Clean },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+        };
+        let Limit::MaxWingLoading(a1) = mk(50.0).evaluate(&a, &p, 1.0) else { panic!() };
+        let Limit::MaxWingLoading(a2) = mk(100.0).evaluate(&a, &p, 1.0) else { panic!() };
+        assert!((a2 / a1 - 4.0).abs() < 1e-9);
+        assert!((a1 - 0.5 * 1.225 * 2500.0 * 1.4).abs() < 1.0);
+    }
+
+    #[test]
+    fn takeoff_needs_more_thrust_for_shorter_runs() {
+        let a = aero();
+        let p = Propulsion::LowBypassMax { throttle_ratio: 1.0 };
+        let mk = |d: f64| Constraint {
+            name: "to".into(),
+            kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(d), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 3.0, obstacle_height: None },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+        };
+        let Limit::Loading(short) = mk(300.0).evaluate(&a, &p, 4000.0) else { panic!() };
+        let Limit::Loading(long) = mk(600.0).evaluate(&a, &p, 4000.0) else { panic!() };
+        assert!(short > long);
+    }
+
+    /// Independent check of the closed-form inversion: integrate V dV/ds numerically with the
+    /// returned thrust loading and recover the requested ground roll.
+    #[test]
+    fn takeoff_roll_inversion_matches_numeric_integration() {
+        let a = aero();
+        let p = Propulsion::LowBypassMax { throttle_ratio: 1.0 };
+        let (ws, dist, mu, k, t_r) = (3500.0, 450.0, 0.05, 1.2, 3.0);
+        let c = Constraint {
+            name: "to".into(),
+            kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(dist), mu, liftoff_speed_factor: k, rotation_time: t_r, obstacle_height: None },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+        };
+        let Limit::Loading(t_sl) = c.evaluate(&a, &p, ws) else { panic!() };
+        let atm = isa(0.0);
+        let v_s = (2.0 * ws / (atm.density * a.cl_max_takeoff)).sqrt();
+        let v_to = k * v_s;
+        let alpha = p.alpha(0.0, 0.7 * v_to / atm.sound_speed);
+        let cl = a.cl_max_takeoff / (k * k);
+        let psi = a.cd0 + a.delta_cd0_takeoff + a.k1 * cl * cl - mu * cl;
+        let (mut v, mut s) = (0.0_f64, 0.0_f64);
+        let n = 200_000;
+        let dv = v_to / n as f64;
+        for _ in 0..n {
+            let vm = v + 0.5 * dv;
+            let accel = G0 * (alpha * t_sl - mu - psi * 0.5 * atm.density * vm * vm / ws);
+            s += vm * dv / accel;
+            v += dv;
+        }
+        assert!((s + t_r * v_to - dist).abs() < 0.5, "s_G + s_R = {}", s + t_r * v_to);
+    }
+
+    #[test]
+    fn stall_configuration_selects_cl_max() {
+        let a = aero();
+        let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
+        let mk = |cfg| Constraint {
+            name: "s".into(),
+            kind: ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(60.0), configuration: cfg },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+        };
+        let w = |cfg| match mk(cfg).evaluate(&a, &p, 1.0) {
+            Limit::MaxWingLoading(w) => w,
+            _ => panic!(),
+        };
+        assert!((w(StallConfig::Landing) / w(StallConfig::Clean) - a.cl_max_landing / a.cl_max_clean).abs() < 1e-12);
+        assert!((w(StallConfig::Takeoff) / w(StallConfig::Clean) - a.cl_max_takeoff / a.cl_max_clean).abs() < 1e-12);
+    }
+
+    // ---- Mattingly, Heiser and Pratt AAF example (Sec. 2.4), converted from US units ----
+    const FT: f64 = 0.3048;
+    const LBF_FT2: f64 = 47.88026;
+
+    fn aaf_aero() -> Aero {
+        Aero { cd0: 0.014, k1: 0.18, k2: 0.0, cl_max_clean: 1.2, cl_max_takeoff: 2.0, cl_max_landing: 2.0, delta_cd0_takeoff: 0.0 }
+    }
+    /// Hot day offset for 2000 ft PA and 100 F.
+    fn aaf_delta_isa() -> f64 {
+        (100.0 - 32.0) / 1.8 + 273.15 - isa(2000.0 * FT).temperature
+    }
+    fn aaf_takeoff(distance_ft: f64, obstacle_ft: Option<f64>) -> Constraint {
+        // The book sets (CDR - mu CL) = 0 ("conservative"); cdr = mu CL does that here.
+        Constraint {
+            name: "to".into(),
+            kind: ConstraintKind::TakeoffRoll {
+                altitude: Qty(2000.0 * FT),
+                distance: Qty(distance_ft * FT),
+                mu: 0.05,
+                liftoff_speed_factor: 1.2,
+                rotation_time: 3.0,
+                obstacle_height: obstacle_ft.map(|h| Qty(h * FT)),
+            },
+            beta: 1.0,
+            cdr: 0.05 * 2.0 / 1.44,
+            delta_isa: aaf_delta_isa(),
+            enabled: true,
+        }
+    }
+
+    /// Book table for the takeoff boundary: T_SL/W_TO of 0.4, 0.8, 1.2, 1.6, 2.0 at
+    /// W/S = 15.5, 46.4, 68.7, 86.9, 103 lbf/ft2. The book uses one lapse value (0.9006, M = 0.1);
+    /// here alpha is taken at 0.7 V_TO, so a few percent of difference is expected. Checked at 3 %.
+    #[test]
+    fn aaf_takeoff_matches_book_table() {
+        let p = Propulsion::LowBypassMax { throttle_ratio: 1.07 };
+        let a = aaf_aero();
+        let c = aaf_takeoff(1500.0, None);
+        for (tw, ws) in [(0.4, 15.5), (0.8, 46.4), (1.2, 68.7), (1.6, 86.9), (2.0, 103.0)] {
+            let Limit::Loading(got) = c.evaluate(&a, &p, ws * LBF_FT2) else { panic!() };
+            assert!((got / tw - 1.0).abs() < 0.03, "ws {ws}: T/W {got} vs book {tw}");
+        }
+        // With the book's own alpha_wet = 0.9006 the equation is reproduced at its stated precision.
+        let atm = c.atmosphere(2000.0 * FT);
+        let ws = 68.7 * LBF_FT2;
+        let (rho, v_to) = (atm.density, 1.2 * (2.0 * ws / (atm.density * 2.0)).sqrt());
+        let s_g = 1500.0 * FT - 3.0 * v_to;
+        let psi = 0.014 + 0.18 * (2.0f64 / 1.44).powi(2);
+        assert!((psi - 0.3612).abs() < 1e-3);
+        let big_a = psi * 1.44 / 2.0 / (1.0 - (-s_g * rho * G0 * psi / ws).exp());
+        let tw = (big_a + 0.05) / 0.9006;
+        assert!((tw / 1.2 - 1.0).abs() < 0.01, "book-formula T/W {tw}");
+    }
+
+    /// Landing, AAF: kTD = 1.15, tFR = 3 s, mu_B = 0.18, beta = 0.56, drag chute CDRC = 0.5348,
+    /// S_L = 1500 ft: book gives W_TO/S = 70.6 lbf/ft2 with the chute and 50.8 without.
+    #[test]
+    fn aaf_landing_matches_book() {
+        let p = Propulsion::LowBypassMax { throttle_ratio: 1.07 };
+        let a = aaf_aero();
+        let mk = |chute: f64| Constraint {
+            name: "ldg".into(),
+            kind: ConstraintKind::LandingRoll {
+                altitude: Qty(2000.0 * FT),
+                distance: Qty(1500.0 * FT),
+                decel_g: 0.4,
+                touchdown_speed_factor: 1.15,
+                model: LandingModel::Mattingly,
+                free_roll_time: 3.0,
+                braking_mu: 0.18,
+                reverse_thrust: 0.0,
+                chute_cd: chute,
+            },
+            beta: 0.56,
+            cdr: 0.18 * 0.8 * 2.0 / 1.15f64.powi(2), // cancels -mu_B CL as the book assumes
+            delta_isa: aaf_delta_isa(),
+            enabled: true,
+        };
+        let Limit::MaxWingLoading(w) = mk(0.5348).evaluate(&a, &p, 1.0) else { panic!() };
+        assert!((w / LBF_FT2 - 70.6).abs() < 0.5, "with chute {}", w / LBF_FT2);
+        let Limit::MaxWingLoading(w0) = mk(0.0).evaluate(&a, &p, 1.0) else { panic!() };
+        assert!((w0 / LBF_FT2 - 50.8).abs() < 0.5, "no chute {}", w0 / LBF_FT2);
+    }
+
+    fn landing(model: LandingModel, reverse: f64, chute: f64, dist: f64) -> Constraint {
+        Constraint {
+            name: "l".into(),
+            kind: ConstraintKind::LandingRoll {
+                altitude: Qty(0.0),
+                distance: Qty(dist),
+                decel_g: 0.4,
+                touchdown_speed_factor: 1.15,
+                model,
+                free_roll_time: 3.0,
+                braking_mu: 0.4,
+                reverse_thrust: reverse,
+                chute_cd: chute,
+            },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn landing_mattingly_monotone_and_default_unchanged() {
+        let a = aero();
+        let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
+        let w = |c: Constraint| match c.evaluate(&a, &p, 1.0) {
+            Limit::MaxWingLoading(w) => w,
+            _ => panic!(),
+        };
+        let base = w(landing(LandingModel::Mattingly, 0.0, 0.0, 800.0));
+        assert!(w(landing(LandingModel::Mattingly, 0.2, 0.0, 800.0)) > base);
+        assert!(w(landing(LandingModel::Mattingly, 0.0, 0.3, 800.0)) > base);
+        assert!(w(landing(LandingModel::Mattingly, 0.0, 0.0, 1200.0)) > base);
+        // the simple model is still the default and ignores the Mattingly parameters
+        assert_eq!(LandingModel::default(), LandingModel::Simple);
+        let v_s = (2.0 * 0.4 * G0 * 800.0f64).sqrt() / 1.15;
+        assert!((w(landing(LandingModel::Simple, 0.0, 0.0, 800.0)) - 0.5 * 1.225 * v_s * v_s * 2.2).abs() < 1.0);
+        // hand check of S_FR + S_B at the returned loading
+        let ws = base;
+        let rho = 1.225;
+        let cl = 0.8 * 2.2 / 1.15f64.powi(2);
+        let psi = 0.02 + 0.12 * cl * cl - 0.4 * cl;
+        let s_b = ws / (rho * G0 * psi) * (1.0 + psi * 1.15f64.powi(2) / (2.2 * 0.4)).ln();
+        let s_fr = 3.0 * 1.15 * (2.0 * ws / (rho * 2.2)).sqrt();
+        assert!((s_b + s_fr - 800.0).abs() < 1e-3, "{}", s_b + s_fr);
+    }
+
+    #[test]
+    fn serde_defaults_do_not_serialise() {
+        let c = landing(LandingModel::Simple, 0.0, 0.0, 800.0);
+        let s = serde_json::to_string(&c).unwrap();
+        for f in ["model", "free_roll_time", "braking_mu", "reverse_thrust", "chute_cd", "delta_isa", "obstacle_height"] {
+            assert!(!s.contains(f), "{f} in {s}");
+        }
+        let c = mk_takeoff(0.0, 500.0, None);
+        assert!(!serde_json::to_string(&c).unwrap().contains("obstacle_height"));
+    }
+
+    fn mk_takeoff(delta_isa: f64, dist: f64, obstacle: Option<f64>) -> Constraint {
+        Constraint {
+            name: "to".into(),
+            kind: ConstraintKind::TakeoffRoll {
+                altitude: Qty(0.0),
+                distance: Qty(dist),
+                mu: 0.04,
+                liftoff_speed_factor: 1.2,
+                rotation_time: 3.0,
+                obstacle_height: obstacle.map(Qty),
+            },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn hot_day_needs_more_thrust_and_lowers_stall_limit() {
+        let a = aero();
+        let p = Propulsion::LowBypassMax { throttle_ratio: 1.0 };
+        let t = |d: f64| match mk_takeoff(d, 900.0, None).evaluate(&a, &p, 4000.0) {
+            Limit::Loading(t) => t,
+            _ => panic!(),
+        };
+        assert!(t(20.0) > t(0.0) && t(0.0) > t(-20.0));
+    }
+
+    /// Hand calculation of Eqs. (2.26) to (2.30) at fixed T/W, then the inverse solve.
+    #[test]
+    fn obstacle_takeoff_matches_hand_calculation() {
+        let a = aero();
+        let p = Propulsion::LowBypassMax { throttle_ratio: 1.0 };
+        let (ws, dist, h_obs) = (3500.0, 900.0, 15.24);
+        let c = mk_takeoff(0.0, dist, Some(h_obs));
+        let Limit::Loading(tw) = c.evaluate(&a, &p, ws) else { panic!() };
+        // independent reconstruction
+        let rho = 1.225;
+        let atm = isa(0.0);
+        let k = 1.2;
+        let v_to = k * (2.0 * ws / (rho * 1.8)).sqrt();
+        let alpha_g = p.alpha(0.0, 0.7 * v_to / atm.sound_speed);
+        let alpha_c = p.alpha(0.0, v_to / atm.sound_speed);
+        let cl = 1.8 / (k * k);
+        let psi = 0.02 + 0.01 + 0.12 * cl * cl - 0.04 * cl;
+        let big_a = alpha_g * tw - 0.04;
+        let s_g = ws / (rho * G0 * psi) * -(1.0 - psi * k * k / (1.8 * big_a)).ln();
+        let s_r = 3.0 * v_to;
+        let cd = 0.02 + 0.01 + 0.12 * (0.8 * 1.8f64).powi(2);
+        let sin_th = alpha_c * tw - 0.5 * rho * v_to * v_to * cd / ws;
+        let th = sin_th.asin();
+        let r = v_to * v_to / (G0 * (0.8 * k * k - 1.0));
+        let h_tr = r * (1.0 - th.cos());
+        let s_air = if h_obs > h_tr { r * th.sin() + (h_obs - h_tr) / th.tan() } else { r * (1.0 - h_obs / r).acos().sin() };
+        assert!((s_g + s_r + s_air - dist).abs() < 0.05, "total {}", s_g + s_r + s_air);
+        assert!(sin_th > 0.0);
+    }
+
+    #[test]
+    fn obstacle_takeoff_is_continuous_across_cases_a_and_b() {
+        let g = TakeoffGeometry {
+            rho: 1.225,
+            beta: 1.0,
+            ws: 3500.0,
+            cl_max: 1.8,
+            k: 1.2,
+            mu: 0.04,
+            psi: 0.05,
+            t_r: 3.0,
+            h_obs: 0.0,
+            alpha_g: 1.0,
+            alpha_c: 1.0,
+            cd_climb: 0.2,
+        };
+        let tw = 0.5;
+        let v_to = 1.2 * (2.0f64 * 3500.0 / (1.225 * 1.8)).sqrt();
+        let sin_th = tw - 0.5f64 * 1.225 * v_to * v_to * 0.2 / 3500.0;
+        let th = sin_th.asin();
+        let r = v_to * v_to / (G0 * (0.8 * 1.44 - 1.0));
+        let h_tr = r * (1.0 - th.cos());
+        let d = |h: f64| TakeoffGeometry { h_obs: h, ..g_clone(&g) }.distance(tw).unwrap();
+        assert!((d(h_tr * (1.0 - 1e-6)) - d(h_tr * (1.0 + 1e-6))).abs() < 0.01);
+        assert!(d(h_tr * 2.0) > d(h_tr * 0.5));
+    }
+    fn g_clone(g: &TakeoffGeometry) -> TakeoffGeometry {
+        TakeoffGeometry { rho: g.rho, beta: g.beta, ws: g.ws, cl_max: g.cl_max, k: g.k, mu: g.mu, psi: g.psi, t_r: g.t_r, h_obs: g.h_obs, alpha_g: g.alpha_g, alpha_c: g.alpha_c, cd_climb: g.cd_climb }
+    }
+
+    #[test]
+    fn obstacle_takeoff_monotonicity() {
+        let a = aero();
+        let p = Propulsion::LowBypassMax { throttle_ratio: 1.0 };
+        let t = |ws: f64, d: f64, h: Option<f64>| match mk_takeoff(0.0, d, h).evaluate(&a, &p, ws) {
+            Limit::Loading(t) => t,
+            _ => panic!("impossible"),
+        };
+        let none = t(3500.0, 1000.0, None);
+        let h15 = t(3500.0, 1000.0, Some(15.24));
+        let h30 = t(3500.0, 1000.0, Some(30.0));
+        assert!(none < h15 && h15 < h30, "{none} {h15} {h30}");
+        assert!(t(3500.0, 1400.0, Some(15.24)) < h15);
+        assert!(t(3000.0, 1000.0, Some(15.24)) < h15 && h15 < t(4000.0, 1000.0, Some(15.24)));
+        // an obstacle that cannot be cleared in a very short field is reported impossible
+        let c = mk_takeoff(0.0, 200.0, Some(15.24));
+        assert_eq!(c.evaluate(&a, &p, 3500.0), Limit::Impossible);
+    }
+}

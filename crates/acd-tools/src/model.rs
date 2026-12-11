@@ -1,0 +1,284 @@
+//! High-level aircraft description handed to every tool's deck generator.
+
+use crate::error::ToolError;
+use crate::settings::ModelInputs;
+use acd_core::atmosphere::G0;
+use acd_core::Solution;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct AircraftModel {
+    pub name: String,
+    /// Full span (m).
+    pub span: f64,
+    /// Reference wing area (m2).
+    pub area: f64,
+    pub aspect_ratio: f64,
+    pub taper: f64,
+    pub sweep_le_deg: f64,
+    pub root_chord: f64,
+    pub tip_chord: f64,
+    pub mac: f64,
+    pub thickness_ratio: f64,
+    pub box_width_frac: f64,
+    pub elastic_axis: f64,
+    // masses (kg)
+    pub mass_total: f64,
+    pub mass_wing: f64,
+    pub mass_fuel: f64,
+    pub mass_payload: f64,
+    pub mass_engine: f64,
+    pub mass_fixed: f64,
+    /// Estimated CG x position from the wing root leading edge (m): wing quarter-MAC.
+    pub cg_x: f64,
+    // loads / flight condition
+    pub load_factor: f64,
+    pub speed_ms: f64,
+    pub altitude_m: f64,
+    pub air_density: f64,
+    // material
+    pub youngs_modulus_pa: f64,
+    pub poisson: f64,
+    pub material_density: f64,
+    pub stiffness_factor: f64,
+    pub n_elements: usize,
+}
+
+/// One station of the half-wing beam reference line (y from the root).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Station {
+    pub y: f64,
+    pub chord: f64,
+    /// Elastic-axis x position (m, from root leading edge).
+    pub x_ea: f64,
+}
+
+impl AircraftModel {
+    /// Build from explicit numbers (span from area and aspect ratio).
+    pub fn new(
+        name: &str,
+        area: f64,
+        mass_total: f64,
+        inp: &ModelInputs,
+    ) -> Result<AircraftModel, ToolError> {
+        let bad = |m: &str| Err(ToolError::Model(m.to_string()));
+        if !(area > 0.0 && mass_total > 0.0) {
+            return bad("area and mass must be positive");
+        }
+        if inp.aspect_ratio <= 0.0 || inp.taper <= 0.0 || inp.taper > 1.5 {
+            return bad("aspect_ratio must be > 0 and taper in (0, 1.5]");
+        }
+        if inp.n_elements < 2 || inp.n_elements > 500 {
+            return bad("n_elements must be within 2..=500");
+        }
+        if inp.thickness_ratio <= 0.0 || inp.box_width_frac <= 0.0 || inp.youngs_modulus_pa <= 0.0 {
+            return bad("thickness, box width and modulus must be positive");
+        }
+        let span = (inp.aspect_ratio * area).sqrt();
+        let root_chord = 2.0 * area / (span * (1.0 + inp.taper));
+        let tip_chord = root_chord * inp.taper;
+        let l = inp.taper;
+        let mac = root_chord * 2.0 / 3.0 * (1.0 + l + l * l) / (1.0 + l);
+        let tan_le = inp.sweep_le_deg.to_radians().tan();
+        // spanwise MAC location
+        let y_mac = span / 6.0 * (1.0 + 2.0 * l) / (1.0 + l);
+        let cg_x = y_mac * tan_le + 0.25 * mac;
+        Ok(AircraftModel {
+            name: name.to_string(),
+            span,
+            area,
+            aspect_ratio: inp.aspect_ratio,
+            taper: inp.taper,
+            sweep_le_deg: inp.sweep_le_deg,
+            root_chord,
+            tip_chord,
+            mac,
+            thickness_ratio: inp.thickness_ratio,
+            box_width_frac: inp.box_width_frac,
+            elastic_axis: inp.elastic_axis,
+            mass_total,
+            mass_wing: 0.0,
+            mass_fuel: 0.0,
+            mass_payload: 0.0,
+            mass_engine: 0.0,
+            mass_fixed: 0.0,
+            cg_x,
+            load_factor: inp.load_factor,
+            speed_ms: inp.speed_ms,
+            altitude_m: inp.altitude_m,
+            air_density: isa_density(inp.altitude_m),
+            youngs_modulus_pa: inp.youngs_modulus_pa,
+            poisson: inp.poisson,
+            material_density: inp.material_density,
+            stiffness_factor: inp.stiffness_factor,
+            n_elements: inp.n_elements,
+        })
+    }
+
+    /// Build from the sizing solution's optimal design point.
+    pub fn from_solution(
+        name: &str,
+        sol: &Solution,
+        inp: &ModelInputs,
+    ) -> Result<AircraftModel, ToolError> {
+        let d = sol
+            .design
+            .as_ref()
+            .ok_or_else(|| ToolError::Model("the project has no feasible design point".into()))?;
+        let mut m = AircraftModel::new(name, d.wing_area, d.sized.w0, inp)?;
+        m.mass_wing = d.sized.wing;
+        m.mass_fuel = d.sized.fuel;
+        m.mass_payload = d.sized.payload;
+        m.mass_engine = d.sized.engine;
+        m.mass_fixed = d.sized.fixed;
+        Ok(m)
+    }
+
+    /// Total weight (N).
+    pub fn weight_n(&self) -> f64 {
+        self.mass_total * G0
+    }
+
+    pub fn chord_at(&self, y: f64) -> f64 {
+        self.root_chord * (1.0 - (1.0 - self.taper) * (2.0 * y / self.span))
+    }
+
+    /// Half-wing stations from root (y = 0) to tip (y = span/2).
+    pub fn stations(&self) -> Vec<Station> {
+        let n = self.n_elements;
+        let tan_le = self.sweep_le_deg.to_radians().tan();
+        (0..=n)
+            .map(|i| {
+                let y = 0.5 * self.span * i as f64 / n as f64;
+                let c = self.chord_at(y);
+                Station {
+                    y,
+                    chord: c,
+                    x_ea: y * tan_le + self.elastic_axis * c,
+                }
+            })
+            .collect()
+    }
+
+    /// Nodal vertical forces (N) on the half wing, proportional to the tributary chord
+    /// (area) of each station; the sum is `n * W / 2`.
+    pub fn nodal_lift(&self) -> Vec<f64> {
+        let st = self.stations();
+        let n = st.len();
+        let mut w = vec![0.0; n];
+        for i in 0..n - 1 {
+            let dy = st[i + 1].y - st[i].y;
+            let a = 0.5 * (st[i].chord + st[i + 1].chord) * dy;
+            w[i] += 0.5 * a;
+            w[i + 1] += 0.5 * a;
+        }
+        let tot: f64 = w.iter().sum();
+        let lift = self.load_factor * self.weight_n() / 2.0;
+        w.iter().map(|x| x / tot * lift).collect()
+    }
+
+    /// Equivalent solid rectangle (vertical height h, horizontal width w) of element `i`.
+    pub fn section(&self, i: usize) -> (f64, f64) {
+        let st = self.stations();
+        let c = 0.5 * (st[i].chord + st[i + 1].chord);
+        (self.thickness_ratio * c, self.box_width_frac * c)
+    }
+
+    /// Key/value table used by `{{placeholder}}` template substitution.
+    pub fn placeholders(&self) -> Vec<(&'static str, String)> {
+        let f = |x: f64| format!("{x:.6}");
+        vec![
+            ("name", self.name.clone()),
+            ("span", f(self.span)),
+            ("half_span", f(self.span / 2.0)),
+            ("area", f(self.area)),
+            ("aspect_ratio", f(self.aspect_ratio)),
+            ("taper", f(self.taper)),
+            ("sweep_le_deg", f(self.sweep_le_deg)),
+            ("root_chord", f(self.root_chord)),
+            ("tip_chord", f(self.tip_chord)),
+            ("mac", f(self.mac)),
+            ("mass_total", f(self.mass_total)),
+            ("mass_wing", f(self.mass_wing)),
+            ("mass_fuel", f(self.mass_fuel)),
+            ("mass_payload", f(self.mass_payload)),
+            ("weight_n", f(self.weight_n())),
+            ("cg_x", f(self.cg_x)),
+            ("load_factor", f(self.load_factor)),
+            ("speed", f(self.speed_ms)),
+            ("altitude", f(self.altitude_m)),
+            ("density", f(self.air_density)),
+            ("youngs_modulus", format!("{:.6e}", self.youngs_modulus_pa)),
+            ("poisson", f(self.poisson)),
+            ("material_density", f(self.material_density)),
+        ]
+    }
+
+    /// Replace `{{key}}` occurrences; unknown keys are left untouched.
+    pub fn render_template(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for (k, v) in self.placeholders() {
+            out = out.replace(&format!("{{{{{k}}}}}"), &v);
+        }
+        out
+    }
+}
+
+/// ISA density (kg/m3), troposphere and lower stratosphere (to 20 km).
+pub fn isa_density(h: f64) -> f64 {
+    let h = h.clamp(0.0, 20_000.0);
+    if h <= 11_000.0 {
+        let t = 288.15 - 0.0065 * h;
+        1.225 * (t / 288.15).powf(4.256_88)
+    } else {
+        0.363_91 * (-(h - 11_000.0) / 6_341.6).exp()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub fn sample() -> AircraftModel {
+        let mut m = AircraftModel::new(
+            "Sample",
+            16.0,
+            1200.0,
+            &ModelInputs {
+                n_elements: 4,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        m.mass_wing = 150.0;
+        m
+    }
+
+    #[test]
+    fn geometry_is_consistent() {
+        let m = sample();
+        assert!((m.span - 128f64.sqrt()).abs() < 1e-9);
+        assert!((0.5 * (m.root_chord + m.tip_chord) * m.span - m.area).abs() < 1e-9);
+        assert!((m.chord_at(m.span / 2.0) - m.tip_chord).abs() < 1e-12);
+    }
+
+    #[test]
+    fn lift_sums_to_half_weight() {
+        let m = sample();
+        let s: f64 = m.nodal_lift().iter().sum();
+        assert!((s - m.weight_n() / 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn template_substitution() {
+        let m = sample();
+        assert!(m.render_template("b={{span}} {{nope}}").contains("{{nope}}"));
+        assert!(m.render_template("{{area}}").starts_with("16.0"));
+    }
+
+    #[test]
+    fn isa() {
+        assert!((isa_density(0.0) - 1.225).abs() < 1e-3);
+        assert!((isa_density(11000.0) - 0.3639).abs() < 2e-3);
+    }
+}

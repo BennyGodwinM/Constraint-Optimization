@@ -1,0 +1,38 @@
+# Releasing
+
+## Versioning
+
+Semantic Versioning. While the major version is 0, a minor bump (`0.x.0`) may change project-file
+formats or CLI flags; patch releases (`0.x.y`) only fix bugs. The workspace version in
+`Cargo.toml` is the single source of truth, and git tags are `vMAJOR.MINOR.PATCH`.
+
+| Milestone | Version |
+| --- | --- |
+| Constraint diagram MVP | v0.1.0 |
+| Methods and mil-spec library | v0.2.0 |
+| Optimization and objectives | v0.3.0 |
+| Reports and external tools | v0.4.0 |
+| Unconventional layouts | v0.5.0 |
+| Release and docs | v1.0.0 |
+| Commercial certification (Part 23/25) | after 1.0 |
+
+## Every pull request
+
+- Add a line to `CHANGELOG.md` under **Unreleased** (Added, Changed, Fixed, Removed).
+- Update the user guide in `docs/` for any user-facing change (new option, flag, project-file key,
+  UI control, report section or method), or say why none is needed.
+- Link the issue (`Closes #n`) so the milestone fills in on merge.
+
+The `Changelog` workflow comments on pull requests that touch code but not `CHANGELOG.md`; add the
+`skip-changelog` label for internal-only changes.
+
+## Cutting a release
+
+1. Make sure the milestone's issues are closed or moved, and CI is green on `main`.
+2. Rename **Unreleased** in `CHANGELOG.md` to the new version and date, add a fresh **Unreleased**
+   heading, and update the compare links.
+3. Set `version` in the root `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, and merge.
+4. Tag `main`: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
+5. The `Release` workflow builds the Windows zip and attaches it; the `Docs` workflow attaches the
+   PDF guide. Replace the generated release notes with the matching `CHANGELOG.md` section.
+6. Close the milestone and open the next one's tracking in the roadmap issues.

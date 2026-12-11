@@ -1,0 +1,160 @@
+"""Methods, layouts and weight models: derivatives, sensitivities and behaviour, beyond the
+Rust parity checks in test_parity.py."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from acd_mdo import physics as ph
+from acd_mdo import project
+from acd_mdo.optimize import MdoError, run
+from acd_mdo.project import set_param
+
+EX = Path(__file__).parents[2] / "examples"
+QUIET = {"check_totals": False, "sensitivities": False}
+
+
+def load(name, method=None):
+    p, _ = project.load(EX / f"{name}.toml")
+    if method:
+        p["method"] = method
+    return p
+
+
+EXAMPLES = sorted(f.stem for f in EX.glob("*.toml"))
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_every_example_optimizes_with_exact_derivatives(name):
+    r = run(load(name), {"sensitivities": False})
+    assert r["status"] == "optimal", r["kkt"]
+    assert r["derivative_check"]["ok"], r["derivative_check"]
+    d = r["design"]
+    assert d["payload"] + d["fuel"] + d["empty"] == pytest.approx(d["w0"], rel=1e-9)
+
+
+@pytest.mark.parametrize("name", ["fighter", "class_transport", "weights_raymer", "weights_roskam", "layout_vtol_tiltrotor"])
+@pytest.mark.parametrize("method", ["torenbeek", "loftin"])
+def test_method_overlays_optimize_with_exact_derivatives(name, method):
+    r = run(load(name, method), {"sensitivities": False})
+    assert r["status"] == "optimal" and r["derivative_check"]["ok"]
+    assert r["model"]["method"] == method
+
+
+def test_torenbeek_cannot_meet_short_landing_field_and_says_so():
+    with pytest.raises(MdoError, match="torenbeek method cannot meet"):
+        run(load("layout_stol", "torenbeek"), {})
+
+
+def test_methods_give_different_but_consistent_answers():
+    w0 = {m: run(load("fighter", m), QUIET)["design"]["w0"] for m in ("mattingly", "torenbeek", "loftin")}
+    assert len({round(v, 3) for v in w0.values()}) == 3
+    assert all(v > 0 for v in w0.values())
+
+
+@pytest.mark.parametrize(
+    "name, param, rel_step",
+    [
+        ("weights_raymer", "masses.payload", 1e-3),
+        ("weights_raymer", "aero.cd0", 1e-3),
+        ("weights_raymer", "weight_model.reference_loading", 1e-3),
+        ("weights_roskam", "masses.engine_specific", 1e-3),
+        ("layout_flying_wing", "layout.k1_factor", 1e-3),
+        ("layout_vtol_lift_plus_cruise", "layout.disk_loading", 1e-3),
+        ("layout_vtol_tiltrotor", "layout.hover_margin", 1e-3),
+        ("layout_stol", "aero.cl_max_landing", 1e-3),
+    ],
+)
+def test_sensitivities_match_reoptimization(name, param, rel_step):
+    p = load(name)
+    base = run(p, {"check_totals": False})
+    s = next((s for s in base["sensitivities"] if s["param"] == param), None)
+    assert s is not None, f"{param} is not a parameter of {name}"
+    v = s["value"]
+    hi = run(set_param(p, param, v * (1 + rel_step)), QUIET)["design"]["w0"]
+    lo = run(set_param(p, param, v * (1 - rel_step)), QUIET)["design"]["w0"]
+    fd = (hi - lo) / (2 * rel_step * v)
+    assert s["derivative"] == pytest.approx(fd, rel=5e-3, abs=1e-6 * base["design"]["w0"])
+
+
+def test_hover_constraint_drives_the_tiltrotor():
+    r = run(load("layout_vtol_tiltrotor"), {"check_totals": False})
+    assert any(c["active"] and "Hover" in c["name"] for c in r["constraints"])
+    hm = next(s for s in r["sensitivities"] if s["param"] == "layout.hover_margin")
+    assert hm["derivative"] > 0, "a larger hover margin must make the aircraft heavier"
+
+
+def test_stol_adds_ground_roll_constraints_and_lift_system_mass():
+    p = load("layout_stol")
+    names = [c["name"] for c in p["constraints"]]
+    assert any("STOL takeoff roll" in n for n in names) and any("STOL landing roll" in n for n in names)
+    r = run(p, QUIET)
+    assert r["design"]["lift_system"] == pytest.approx(0.02 * r["design"]["w0"], rel=1e-9)
+    assert r["model"]["lift_system"] == "stol"
+
+
+def test_layout_overrides_replace_defaults():
+    base = project.normalise_layout({"kind": "canard"})[0]
+    assert base["k1_factor"] == 1.05
+    over = project.normalise_layout({"kind": "canard", "k1_factor": 1.2})[0]
+    assert over["k1_factor"] == 1.2 and over["cl_max_clean_factor"] == 0.95
+
+
+def test_statistical_weight_closure_is_exact_and_implicit():
+    """The Newton polish must reproduce the Rust fixed point and solve W0 (base - We/W0) = payload."""
+    p = load("weights_raymer")
+    ws, loading = 3500.0, 0.9
+    s = ph.size(p, ws, loading)
+    assert s["ok"]
+    m = p["masses"]
+    lay, model = p["layout"], p["weight_model"]
+    base = 1.0 - ph.fuel_fraction(p, ws)["fuel_fraction"] - ph.lift_system_fraction(lay)
+    wing_adj = m["wing_mass_per_area"] * lay["wing_mass_factor"] * ph.G0 * (1 / ws - 1 / model["reference_wing_loading"])
+    eng_adj = (loading - model["reference_loading"]) / m["engine_specific"]
+    f, _ = ph.empty_fraction(model, s["w0"])
+    assert s["w0"] * (base - wing_adj - eng_adj - f * lay["empty_weight_factor"]) == pytest.approx(m["payload"], rel=1e-12)
+
+
+def test_weight_closure_failure_is_flagged_not_hidden():
+    p = set_param(load("weights_raymer"), "masses.payload", 1.0e9)
+    s = ph.size(p, 3500.0, 0.9)
+    assert not s["ok"]
+
+
+def test_complex_step_through_the_implicit_closure_matches_finite_difference():
+    p = load("weights_roskam")
+    ws, loading, h = 3500.0, 0.9, 1e-30
+    f = lambda x: ph.size(p, ws, x)["w0"]  # noqa: E731
+    cs = np.imag(f(loading + 1j * h)) / h
+    fd = (f(loading * (1 + 1e-6)) - f(loading * (1 - 1e-6))) / (2e-6 * loading)
+    assert cs == pytest.approx(fd, rel=1e-6)
+
+
+def test_bridge_fixtures_are_rejected_when_a_future_field_appears():
+    import json
+
+    g = json.loads((Path(__file__).parent / "data" / "golden" / "fighter.json").read_text(encoding="utf-8"))
+    g["project"]["drag_model"] = {"kind": "wave_drag"}
+    with pytest.raises(project.ProjectError, match="unsupported field.*'drag_model'"):
+        project.normalise(g["project"])
+
+
+def test_stall_configuration_selects_cl_max():
+    p, _ = project.load(Path(__file__).parent / "data" / "projects" / "stall_configurations.toml")
+    aero = ph.effective_aero(p)
+    limits = {c["configuration"]: float(ph.evaluate(c, aero, p["propulsion"], 1.0).required) for c in p["constraints"] if c["type"] == "stall"}
+    assert limits["landing"] / limits["takeoff"] == pytest.approx((110 / 100) ** 2 * (0.8 / 1.0) ** -1 * aero["cl_max_landing"] / aero["cl_max_takeoff"], rel=1e-12)
+    clean = {"type": "stall", "altitude": 0.0, "speed": 56.6, "beta": 1.0, "cdr": 0.0}
+    assert float(ph.evaluate(clean, aero, p["propulsion"], 1.0).required) == pytest.approx(0.5 * 1.225 * 56.6**2 * aero["cl_max_clean"], rel=1e-4)
+    assert run(p, {"sensitivities": False})["derivative_check"]["ok"]
+
+
+def test_stall_configuration_is_validated():
+    import tomllib
+
+    raw = tomllib.loads((EX / "fighter.toml").read_text(encoding="utf-8"))
+    stall = next(c for c in raw["constraints"] if c["type"] == "stall")
+    stall["configuration"] = "gear_down"
+    with pytest.raises(project.ProjectError, match="configuration must be one of"):
+        project.normalise(raw)

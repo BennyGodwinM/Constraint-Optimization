@@ -1,0 +1,125 @@
+# CLASS: HALE UAS (high altitude, long endurance, turbofan).
+#
+# SOURCES (read): Nicolai & Carichner Vol.1 Table 1.2 (theater ISR UAV above 2000 lb: RQ-4A
+# Global Hawk); Raymer 6th ed. Table 3.3 (high-bypass turbofan 0.5 cruise / 0.4 loiter 1/h);
+# Roskam Part I Table 2.1 (business-jet row used as the nearest turbofan row: 0.990 / 0.995 /
+# 0.995 / climb 0.980 / descent 0.990 / landing 0.992).
+# NOT read: any HALE requirement document. All numbers are PLACEHOLDERS: edit them.
+name = "HALE UAS class preset (generic placeholders)"
+units = "si"
+objective = "takeoff_weight"
+
+[aero]
+cd0 = 0.018                 # PLACEHOLDER
+k1 = 0.020                  # PLACEHOLDER (AR about 25)
+cl_max_clean = 1.4          # PLACEHOLDER
+cl_max_takeoff = 1.8        # PLACEHOLDER
+cl_max_landing = 2.0        # PLACEHOLDER
+delta_cd0_takeoff = 0.010   # PLACEHOLDER
+
+[propulsion]
+kind = "high_bypass"
+throttle_ratio = 1.07
+
+[masses]
+payload = "900 kg"          # PLACEHOLDER sensors and datalink
+fixed_fraction = 0.20       # PLACEHOLDER
+wing_mass_per_area = 20.0   # PLACEHOLDER kg/m2
+engine_specific = 4.5       # PLACEHOLDER installed engine T/W
+fuel_reserve_factor = 1.08  # PLACEHOLDER
+
+[[mission]]
+type = "fixed"
+name = "Start, taxi, takeoff"
+fraction = 0.9801           # Roskam Table 2.1 business jets: 0.990 x 0.995 x 0.995
+
+[[mission]]
+type = "fixed"
+name = "Climb"
+fraction = 0.980
+
+[[mission]]
+type = "cruise"
+name = "Transit to orbit"
+range = "1000 nmi"          # PLACEHOLDER
+altitude = "55000 ft"
+mach = 0.6                  # PLACEHOLDER
+sfc = "0.5 1/h"            # Raymer Table 3.3 high-bypass turbofan
+
+[[mission]]
+type = "loiter"
+name = "On-station loiter"
+endurance = "20 h"          # PLACEHOLDER
+sfc = "0.4 1/h"            # Raymer Table 3.3 high-bypass turbofan
+
+[[mission]]
+type = "cruise"
+name = "Return"
+range = "1000 nmi"
+altitude = "55000 ft"
+mach = 0.6
+sfc = "0.5 1/h"
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing, shutdown"
+fraction = 0.9821           # Roskam Table 2.1 business jets: 0.990 x 0.992
+
+[[constraints]]
+name = "Takeoff 1800 m (PLACEHOLDER)"
+type = "takeoff_roll"
+altitude = "0 m"
+distance = "1800 m"
+beta = 1.0
+
+[[constraints]]
+name = "Landing 1500 m (PLACEHOLDER)"
+type = "landing_roll"
+altitude = "0 m"
+distance = "1500 m"
+decel_g = 0.2
+beta = 0.5
+
+[[constraints]]
+name = "Stall 80 kt (PLACEHOLDER)"
+type = "stall"
+altitude = "0 m"
+speed = "80 kt"
+beta = 1.0
+
+[[constraints]]
+name = "Cruise M0.6 at 60 kft (PLACEHOLDER)"
+type = "cruise"
+altitude = "60000 ft"
+mach = 0.6
+beta = 0.7
+
+[[constraints]]
+name = "Dash M0.65 at 50 kft (PLACEHOLDER)"
+type = "cruise"
+altitude = "50000 ft"
+mach = 0.65
+beta = 0.8
+
+[[constraints]]
+name = "Initial climb 2500 ft/min (PLACEHOLDER)"
+type = "climb"
+altitude = "0 m"
+mach = 0.25
+rate = "2500 ft/min"
+beta = 1.0
+cdr = 0.01
+
+[[constraints]]
+name = "Service ceiling 62 kft (PLACEHOLDER)"
+type = "climb"
+altitude = "62000 ft"
+mach = 0.6
+rate = "100 ft/min"
+beta = 0.65
+
+[sweep]
+ws_min = "400 N/m2"
+ws_max = "4000 N/m2"
+n_ws = 400
+n_loading = 100
