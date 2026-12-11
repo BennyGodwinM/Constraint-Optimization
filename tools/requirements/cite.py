@@ -12,11 +12,15 @@ in the source's text copy (the `local_text` file of sources.toml, found in --spe
 A citation whose quote is not found, or found on several pages with the cited one not among them,
 is reported. Run with -I if the data directory is untrusted.
 """
-import argparse, re, sys, tomllib
+import argparse
+import re
+import sys
 from pathlib import Path
 
+import tomllib
+
 ROOT = Path(__file__).resolve().parents[2] / "data" / "requirements"
-MARK = re.compile(r"^=== \[PDF PAGE (\d+)\] ===$", re.M)
+MARK = re.compile(r"^=== \[PDF PAGE (\d+)\] ===$", re.MULTILINE)
 
 
 def norm(s):

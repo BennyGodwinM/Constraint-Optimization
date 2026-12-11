@@ -1,0 +1,948 @@
+# Typical sizing values quoted verbatim from the reference books (basis = "textbook").
+# These are example or typical values from the books, not requirements from any specification.
+schema = 1
+
+[[typical]]
+id = "trainer.thrust_to_weight.1"
+class = "trainer"
+category = "thrust_to_weight"
+title = "Typical installed T/W, Jet trainer"
+basis = "textbook"
+values = { typical_tw = 0.4 }
+source = [ { doc = "raymer-ad6", para = "Table 5.1", quote = "Jet tra i ner 0.4", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.1"
+class = "fighter"
+category = "thrust_to_weight"
+title = "Typical installed T/W, Jet fighter (dogfighter)"
+basis = "textbook"
+values = { typical_tw = 0.9 }
+source = [ { doc = "raymer-ad6", para = "Table 5.1", quote = "Jet fighter (dogfighter) 0.9", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.2"
+class = "fighter"
+category = "thrust_to_weight"
+title = "Typical installed T/W, Jet fighter (other)"
+basis = "textbook"
+values = { typical_tw = 0.6 }
+source = [ { doc = "raymer-ad6", para = "Table 5.1", quote = "Jet fighter (other) 0.6", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.thrust_to_weight.1"
+class = "bomber"
+category = "thrust_to_weight"
+title = "Typical installed T/W, Military cargo/bomber"
+basis = "textbook"
+values = { typical_tw = 0.25 }
+source = [ { doc = "raymer-ad6", para = "Table 5.1", quote = "Military cargo/bomber 0.25", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.thrust_to_weight.1"
+class = "transport"
+category = "thrust_to_weight"
+title = "Typical installed T/W, Military cargo/bomber"
+basis = "textbook"
+values = { typical_tw = 0.25 }
+source = [ { doc = "raymer-ad6", para = "Table 5.1", quote = "Military cargo/bomber 0.25", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.thrust_to_weight.2"
+class = "transport"
+category = "thrust_to_weight"
+title = "Typical installed T/W, jet transport (higher value for fewer engines)"
+basis = "textbook"
+values = { min_tw = 0.25, max_tw = 0.4 }
+source = [ { doc = "raymer-ad6", para = "Table 5.1", quote = "Jet transport (higher value for fewer engines) 0 .25-0. 4", pdf_page = 0 } ]
+
+[[typical]]
+id = "trainer.thrust_to_weight.2"
+class = "trainer"
+category = "thrust_to_weight"
+title = "T/W0 = a*Mmax^C statistical fit, Jet trainer"
+basis = "textbook"
+values = { a = 0.488, C = 0.728 }
+source = [ { doc = "raymer-ad6", para = "Table 5.3", quote = "Jet tra i ner 0 .488 0 . 728", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.3"
+class = "fighter"
+category = "thrust_to_weight"
+title = "T/W0 = a*Mmax^C statistical fit, Jet fighter (dogfighter)"
+basis = "textbook"
+values = { a = 0.648, C = 0.594 }
+source = [ { doc = "raymer-ad6", para = "Table 5.3", quote = "Jet fighter (dogfighter) 0.648 0.594", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.4"
+class = "fighter"
+category = "thrust_to_weight"
+title = "T/W0 = a*Mmax^C statistical fit, Jet fighter (other)"
+basis = "textbook"
+values = { a = 0.514, C = 0.141 }
+source = [ { doc = "raymer-ad6", para = "Table 5.3", quote = "Jet fighter (other) 0 .5 1 4 0. 1 41", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.thrust_to_weight.2"
+class = "bomber"
+category = "thrust_to_weight"
+title = "T/W0 = a*Mmax^C statistical fit, Military cargo/bomber"
+basis = "textbook"
+values = { a = 0.244, C = 0.341 }
+source = [ { doc = "raymer-ad6", para = "Table 5.3", quote = "M i litary cargo/bomber 0.244 0.341", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.thrust_to_weight.3"
+class = "transport"
+category = "thrust_to_weight"
+title = "T/W0 = a*Mmax^C statistical fit, Military cargo/bomber"
+basis = "textbook"
+values = { a = 0.244, C = 0.341 }
+source = [ { doc = "raymer-ad6", para = "Table 5.3", quote = "M i litary cargo/bomber 0.244 0.341", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.thrust_to_weight.4"
+class = "transport"
+category = "thrust_to_weight"
+title = "T/W0 = a*Mmax^C statistical fit, Jet transport"
+basis = "textbook"
+values = { a = 0.267, C = 0.363 }
+source = [ { doc = "raymer-ad6", para = "Table 5.3", quote = "Jet transport 0 . 267 0 . 363", pdf_page = 0 } ]
+
+[[typical]]
+id = "trainer.wing_loading.1"
+class = "trainer"
+category = "wing_loading"
+title = "Historical wing loading, Jet trainer (lb/ft2)"
+basis = "textbook"
+values = { typical_ws_psf = 50.0 }
+source = [ { doc = "raymer-ad6", para = "Table 5.5", quote = "Jet tra iner 50 {244}", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.wing_loading.1"
+class = "fighter"
+category = "wing_loading"
+title = "Historical wing loading, Jet fighter (lb/ft2)"
+basis = "textbook"
+values = { typical_ws_psf = 70.0 }
+source = [ { doc = "raymer-ad6", para = "Table 5.5", quote = "Jet fighter 70 {342}", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.wing_loading.1"
+class = "bomber"
+category = "wing_loading"
+title = "Historical wing loading, Jet transport/bomber (lb/ft2)"
+basis = "textbook"
+values = { typical_ws_psf = 120.0 }
+source = [ { doc = "raymer-ad6", para = "Table 5.5", quote = "Jet transport/bomber 1 20 {586}", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.wing_loading.1"
+class = "transport"
+category = "wing_loading"
+title = "Historical wing loading, Jet transport/bomber (lb/ft2)"
+basis = "textbook"
+values = { typical_ws_psf = 120.0 }
+source = [ { doc = "raymer-ad6", para = "Table 5.5", quote = "Jet transport/bomber 1 20 {586}", pdf_page = 0 } ]
+
+[[typical]]
+id = "trainer.stall.1"
+class = "trainer"
+category = "stall"
+title = "Upper stall-speed limit for civilian/low-time-pilot trainer"
+basis = "textbook"
+values = { max_stall_speed = "50 kn" }
+source = [ { doc = "raymer-ad6", para = "Sec. 5.4 Stall Speed", quote = "any design specifications, a stall speed of about 50 kt would be considered", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.stall.1"
+class = "fighter"
+category = "stall"
+title = "Military approach speed multiple of stall speed"
+basis = "textbook"
+values = { min_approach_to_stall_ratio = 1.2 }
+source = [ { doc = "raymer-ad6", para = "Sec. 5.4 Stall Speed", quote = "applications, the multiple must be at least 1 .2. Approach speed might be", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.landing.1"
+class = "fighter"
+category = "landing"
+title = "Military landing distance definition typically resembles FAR 23"
+basis = "textbook"
+values = { obstacle_height = "50 ft" }
+source = [ { doc = "raymer-ad6", para = "Sec. 5.x Landing Distance", quote = "military aircraft is normally specified in a request for proposal (RFP), but", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.landing.2"
+class = "fighter"
+category = "landing"
+title = "Carrier approach speed equals touchdown speed at 1.2 times stall"
+basis = "textbook"
+values = { approach_to_stall_ratio = 1.2 }
+source = [ { doc = "raymer-ad6", para = "Sec. 5.x Landing Distance (carrier)", quote = "For carrier-based aircraft, the approach speed (1.2 times the stall speed) is", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.landing.3"
+class = "fighter"
+category = "landing"
+title = "Landing weight fraction of takeoff weight for most jets"
+basis = "textbook"
+values = { landing_weight_fraction_pct = "85 %" }
+source = [ { doc = "raymer-ad6", para = "Sec. 5.x Landing Distance", quote = "about 85% of takeoff weight. Military design requirements will frequently", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.takeoff.1"
+class = "fighter"
+category = "takeoff"
+title = "Military balanced field length retains 50-ft obstacle"
+basis = "textbook"
+values = { obstacle_height = "50 ft" }
+source = [ { doc = "raymer-ad6", para = "Sec. 5.x Takeoff Distance", quote = "For military aircraft the balanced field length retains the 50-ft { 1 5.24-m}", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.takeoff.2"
+class = "fighter"
+category = "takeoff"
+title = "Liftoff speed as multiple of stall speed"
+basis = "textbook"
+values = { liftoff_to_stall_ratio = 1.1 }
+source = [ { doc = "raymer-ad6", para = "Sec. 5.x Takeoff Distance", quote = "Normally the liftoff speed for takeoff ground roll or obstacle clearance", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.ceiling.1"
+class = "fighter"
+category = "ceiling"
+title = "Military service ceiling residual climb rate"
+basis = "textbook"
+values = { service_ceiling_climb_rate = "100 ft/min" }
+source = [ { doc = "raymer-ad6", para = "Sec. 17 Operating envelope", quote = "and 500 fpm {1 52 mpm} for jets. Military specifications require 100 fpm", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.ceiling.2"
+class = "fighter"
+category = "ceiling"
+title = "U.S. Navy service ceiling residual climb rate"
+basis = "textbook"
+values = { service_ceiling_climb_rate = "300 ft/min" }
+source = [ { doc = "raymer-ad6", para = "Sec. 17 Operating envelope", quote = "{30.5 mpm} at the service ceiling (300 fpm {91 mpm} for U.S. Navy).", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.turn.1"
+class = "fighter"
+category = "turn"
+title = "Historical fighter limit load factor at combat weight"
+basis = "textbook"
+values = { legacy_limit_g = "7.33 g", modern_limit_g = "8 g" }
+source = [ { doc = "raymer-ad6", para = "Sec. 5 Turn performance", quote = "(limit) load factor of 7.33 g at combat weight. Newer fighters use 8 g.", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.structural.1"
+class = "fighter"
+category = "structural"
+title = "Typical limit load factors, fighter"
+basis = "textbook"
+values = { min_limit_g = "6.5 g", max_limit_g = "9 g" }
+source = [ { doc = "raymer-ad6", para = "Table 14.2", quote = "Fighter 6.5 to 9 - 3 to - 6", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.structural.1"
+class = "bomber"
+category = "structural"
+title = "Typical limit load factors, strategic bomber"
+basis = "textbook"
+values = { limit_g = "3 g" }
+source = [ { doc = "raymer-ad6", para = "Table 14.2", quote = "Strategic bomber 3 -1", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.structural.2"
+class = "bomber"
+category = "structural"
+title = "Typical limit load factors, tactical bomber"
+basis = "textbook"
+values = { limit_g = "4 g" }
+source = [ { doc = "raymer-ad6", para = "Table 14.2", quote = "Tactical bomber 4 -2", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.structural.1"
+class = "transport"
+category = "structural"
+title = "Typical limit load factors, transport"
+basis = "textbook"
+values = { min_limit_g = "3 g", max_limit_g = "4 g" }
+source = [ { doc = "raymer-ad6", para = "Table 14.2", quote = "Transport 3 to 4 - 1 to - 2", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.climb.1"
+class = "fighter"
+category = "climb"
+title = "MIL-C-5011A climb requirement, all engines operating (Table F.2)"
+basis = "textbook"
+values = { climb_rate_aeo = "500 ft/min" }
+source = [ { doc = "raymer-ad6", para = "Table F.2", quote = "500 fpm @ S.L. 300 fpm @ S.L. 1 /2%@ Vrn", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.climb.2"
+class = "fighter"
+category = "climb"
+title = "MIL-C-5011A climb requirement, one engine inoperative (Table F.2)"
+basis = "textbook"
+values = { climb_rate_oei = "100 ft/min" }
+source = [ { doc = "raymer-ad6", para = "Table F.2", quote = "1 00 fpm @ S.L. 3%@ VCL (OEI) §", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.mission.1"
+class = "fighter"
+category = "mission"
+title = "U.S. Navy carrier suitability: OEI climb at intermediate thrust"
+basis = "textbook"
+values = { climb_rate_oei = "500 ft/min" }
+source = [ { doc = "raymer-ad6", para = "Table F.5", quote = "Minimum rate of climb (at design landing weight and approach speed) of 500 ft/min at", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.takeoff.3"
+class = "fighter"
+category = "takeoff"
+title = "U.S. Navy carrier suitability: catapult end acceleration"
+basis = "textbook"
+values = { min_accel = "0.065 g" }
+source = [ { doc = "raymer-ad6", para = "Table F.5", quote = "2 Minimum longitudinal acceleration at end of catapult stroke of 0.065 g (at m aximum", pdf_page = 0 } ]
+
+[[typical]]
+id = "trainer.wing_loading.2"
+class = "trainer"
+category = "wing_loading"
+title = "Typical maximum lift coefficients, Military Trainers"
+basis = "textbook"
+values = { min_clmax_col1 = 1.2, max_clmax_col1 = 1.8, min_clmax_col2 = 1.4, max_clmax_col2 = 2.0, min_clmax_col3 = 1.6, max_clmax_col3 = 2.2 }
+source = [ { doc = "roskam-1", para = "Table 3.1", quote = "8. Military Trainers 1.2 - 1.8 1.4 - 2.0 1.6 - 2.2", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.wing_loading.2"
+class = "fighter"
+category = "wing_loading"
+title = "Typical maximum lift coefficients, Fighters"
+basis = "textbook"
+values = { min_clmax_col1 = 1.2, max_clmax_col1 = 1.8, min_clmax_col2 = 1.4, max_clmax_col2 = 2.0, min_clmax_col3 = 1.6, max_clmax_col3 = 2.6 }
+source = [ { doc = "roskam-1", para = "Table 3.1", quote = "9. Fighters 1.2 - 1.8 1.4 - 2.0 1.6 - 2.6", pdf_page = 0 } ]
+
+[[typical]]
+id = "patrol.wing_loading.1"
+class = "patrol"
+category = "wing_loading"
+title = "Typical maximum lift coefficients, Mil. Patrol, Bomb and Transports"
+basis = "textbook"
+values = { min_clmax_col1 = 1.2, max_clmax_col1 = 1.8, min_clmax_col2 = 1.6, max_clmax_col2 = 2.2, min_clmax_col3 = 1.8, max_clmax_col3 = 3.0 }
+source = [ { doc = "roskam-1", para = "Table 3.1", quote = "Transports 1.2 - 1.8 1.6 - 2,2 1.8 - 3.0", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.wing_loading.2"
+class = "bomber"
+category = "wing_loading"
+title = "Typical maximum lift coefficients, Mil. Patrol, Bomb and Transports"
+basis = "textbook"
+values = { min_clmax_col1 = 1.2, max_clmax_col1 = 1.8, min_clmax_col2 = 1.6, max_clmax_col2 = 2.2, min_clmax_col3 = 1.8, max_clmax_col3 = 3.0 }
+source = [ { doc = "roskam-1", para = "Table 3.1", quote = "Transports 1.2 - 1.8 1.6 - 2,2 1.8 - 3.0", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.wing_loading.2"
+class = "transport"
+category = "wing_loading"
+title = "Typical maximum lift coefficients, Mil. Patrol, Bomb and Transports"
+basis = "textbook"
+values = { min_clmax_col1 = 1.2, max_clmax_col1 = 1.8, min_clmax_col2 = 1.6, max_clmax_col2 = 2.2, min_clmax_col3 = 1.8, max_clmax_col3 = 3.0 }
+source = [ { doc = "roskam-1", para = "Table 3.1", quote = "Transports 1.2 - 1.8 1.6 - 2,2 1.8 - 3.0", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.ceiling.3"
+class = "fighter"
+category = "ceiling"
+title = "Typical absolute ceiling, turbojet/turbofan Fighters"
+basis = "textbook"
+values = { min_absolute_ceiling = "55000 ft", max_absolute_ceiling = "75000 ft" }
+source = [ { doc = "roskam-1", para = "Table 3.7", quote = "Fighters 55-75", pdf_page = 0 } ]
+
+[[typical]]
+id = "trainer.ceiling.1"
+class = "trainer"
+category = "ceiling"
+title = "Typical absolute ceiling, turbojet/turbofan Military Trainers"
+basis = "textbook"
+values = { min_absolute_ceiling = "35000 ft", max_absolute_ceiling = "45000 ft" }
+source = [ { doc = "roskam-1", para = "Table 3.7", quote = "Military Trainers 35-45", pdf_page = 0 } ]
+
+[[typical]]
+id = "patrol.ceiling.1"
+class = "patrol"
+category = "ceiling"
+title = "Typical absolute ceiling, turbojet/turbofan Military jet"
+basis = "textbook"
+values = { min_absolute_ceiling = "40000 ft", max_absolute_ceiling = "55000 ft" }
+source = [ { doc = "roskam-1", para = "Table 3.7", quote = "Military 40-55", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.ceiling.1"
+class = "transport"
+category = "ceiling"
+title = "Typical absolute ceiling, turbojet/turbofan Military jet"
+basis = "textbook"
+values = { min_absolute_ceiling = "40000 ft", max_absolute_ceiling = "55000 ft" }
+source = [ { doc = "roskam-1", para = "Table 3.7", quote = "Military 40-55", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.ceiling.1"
+class = "bomber"
+category = "ceiling"
+title = "Typical absolute ceiling, turbojet/turbofan Military jet"
+basis = "textbook"
+values = { min_absolute_ceiling = "40000 ft", max_absolute_ceiling = "55000 ft" }
+source = [ { doc = "roskam-1", para = "Table 3.7", quote = "Military 40-55", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.ceiling.4"
+class = "fighter"
+category = "ceiling"
+title = "Service ceiling definition, military at maximum power"
+basis = "textbook"
+values = { climb_rate = "100 ft/min" }
+source = [ { doc = "roskam-1", para = "Table 3.8", quote = "Military at maximum power 100 fpm", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.ceiling.5"
+class = "fighter"
+category = "ceiling"
+title = "Combat ceiling, military subsonic at maximum power"
+basis = "textbook"
+values = { climb_rate = "500 ft/min", mach_limit = "1 mach" }
+source = [ { doc = "roskam-1", para = "Table 3.8", quote = "Military/Subsonic/maximum power 500 fpm at M<1", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.ceiling.6"
+class = "fighter"
+category = "ceiling"
+title = "Combat ceiling, military supersonic at maximum power"
+basis = "textbook"
+values = { climb_rate = "1000 ft/min" }
+source = [ { doc = "roskam-1", para = "Table 3.8", quote = "Military/Supersonic/maximum power 1,000 fpm at M>1", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.ceiling.7"
+class = "fighter"
+category = "ceiling"
+title = "Cruise ceiling, military subsonic at max. continuous power"
+basis = "textbook"
+values = { climb_rate = "300 ft/min" }
+source = [ { doc = "roskam-1", para = "Table 3.8", quote = "Military/Subsonic/max.cont. power 300 fpm at M<1", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.takeoff.4"
+class = "fighter"
+category = "takeoff"
+title = "Military take-off field length obstacle height"
+basis = "textbook"
+values = { obstacle_height = "50 ft" }
+source = [ { doc = "roskam-1", para = "Sec. 3.2.5.1", quote = "height, which is 50 ft instead of 35 ft.", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.cruise.1"
+class = "fighter"
+category = "cruise"
+title = "Example fighter spec: sea-level cruise speeds"
+basis = "textbook"
+values = { cruise_speed_external_load = "400 kn", cruise_speed_clean = "450 kn" }
+source = [ { doc = "roskam-1", para = "Table 2.19", quote = "450 kts at sealevel, clean.", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.cruise.2"
+class = "fighter"
+category = "cruise"
+title = "Example fighter spec: 40,000 ft cruise Mach"
+basis = "textbook"
+values = { cruise_mach_external_load = "0.80 mach", cruise_mach_clean = "0.85 mach", cruise_altitude = "40000 ft" }
+source = [ { doc = "roskam-1", para = "Table 2.19", quote = "M = 0.85 at 40,000 ft, clean.", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.climb.3"
+class = "fighter"
+category = "climb"
+title = "Example fighter spec: direct climb to 40,000 ft in 8 minutes"
+basis = "textbook"
+values = { climb_altitude = "40000 ft", climb_time_min = 8.0 }
+source = [ { doc = "roskam-1", para = "Table 2.19", quote = "Climb: Direct climb to 40,000 ft. at max. Wao", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.climb.4"
+class = "fighter"
+category = "climb"
+title = "Example fighter spec: one-engine climb rate"
+basis = "textbook"
+values = { climb_rate_oei = "500 ft/min" }
+source = [ { doc = "roskam-1", para = "Table 2.19", quote = "should exceed 500 fpm on a 95 F day.", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.takeoff.5"
+class = "fighter"
+category = "takeoff"
+title = "Example fighter spec: takeoff ground run"
+basis = "textbook"
+values = { max_ground_run = "2400 ft" }
+source = [ { doc = "roskam-1", para = "Table 2.19", quote = "Landing: groundrun of less than 2,400 ft at", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.cruise.1"
+class = "transport"
+category = "cruise"
+title = "Example jet transport spec: cruise Mach and altitude"
+basis = "textbook"
+values = { cruise_mach = "0.82 mach", cruise_altitude = "35000 ft" }
+source = [ { doc = "roskam-1", para = "Table 2.18", quote = "Cruise Speed: M = 0.82 at 35,000 ft.", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.takeoff.1"
+class = "transport"
+category = "takeoff"
+title = "Example jet transport spec: FAR 25 field length"
+basis = "textbook"
+values = { field_length = "5000 ft", field_altitude = "5000 ft" }
+source = [ { doc = "roskam-1", para = "Table 2.18", quote = "Landing: FAR 25 fieldlength, 5,000 ft. at an", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.mission.1"
+class = "transport"
+category = "mission"
+title = "Example jet transport spec: range"
+basis = "textbook"
+values = { design_range = "1500 nmi" }
+source = [ { doc = "roskam-1", para = "Table 2.18", quote = "Range: 1,500 nm, followed by 1 hour loiter,", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.takeoff.2"
+class = "transport"
+category = "takeoff"
+title = "Example transport sizing problem: field length at 9,000 ft altitude"
+basis = "textbook"
+values = { field_length = "7000 ft" }
+source = [ { doc = "roskam-1", para = "Ch. 3 sizing problem", quote = "fieldlength 7,000 ft. for a standard day at", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.ceiling.2"
+class = "transport"
+category = "ceiling"
+title = "Example transport sizing problem: engine-out service ceiling"
+basis = "textbook"
+values = { engine_out_service_ceiling = "16000 ft" }
+source = [ { doc = "roskam-1", para = "Ch. 3 sizing problem", quote = "engine-out service ceiling: 16,000 ft.", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.stall.1"
+class = "transport"
+category = "stall"
+title = "Example transport sizing problem: maximum approach speed"
+basis = "textbook"
+values = { max_approach_speed = "130 kn" }
+source = [ { doc = "roskam-1", para = "Ch. 3 sizing problem", quote = "Maximum approach speed less than 130 kts.", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.cruise.2"
+class = "transport"
+category = "cruise"
+title = "Example transport sizing problem: cruise Mach and altitude"
+basis = "textbook"
+values = { design_range = "1500 nmi", cruise_mach = "0.7 mach", cruise_altitude = "30000 ft" }
+source = [ { doc = "roskam-1", para = "Ch. 3 sizing problem", quote = "range 1,500 n.m. at M = 0.7 and 30,000 ft.", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.takeoff.6"
+class = "fighter"
+category = "takeoff"
+title = "AAF RFP takeoff distance (ground roll plus rotation)"
+basis = "textbook"
+values = { max_takeoff_distance = "1500 ft", field_pressure_altitude = "2000 ft" }
+source = [ { doc = "mattingly-aed", para = "Sec. 1.x Performance table", quote = "Takeoff distance a 1500 ft", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.landing.4"
+class = "fighter"
+category = "landing"
+title = "AAF RFP landing distance"
+basis = "textbook"
+values = { max_landing_distance = "1500 ft" }
+source = [ { doc = "mattingly-aed", para = "Sec. 1.x Performance table", quote = "Landing distance b 1500 ft", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.speed.1"
+class = "fighter"
+category = "speed"
+title = "AAF RFP maximum Mach number"
+basis = "textbook"
+values = { max_mach = "1.8 mach", altitude = "40000 ft" }
+source = [ { doc = "mattingly-aed", para = "Sec. 1.x Performance table", quote = "Max Mach number c 1.8M/40 kft", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.cruise.3"
+class = "fighter"
+category = "cruise"
+title = "AAF RFP supercruise requirement"
+basis = "textbook"
+values = { supercruise_mach = "1.5 mach", altitude = "30000 ft" }
+source = [ { doc = "mattingly-aed", para = "Sec. 1.x Performance table", quote = "Supercruise requirement c,d 1.5M/30 kft", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.speed.2"
+class = "fighter"
+category = "speed"
+title = "AAF RFP acceleration requirement"
+basis = "textbook"
+values = { from_mach = "0.8 mach", to_mach = "1.6 mach", altitude = "30000 ft" }
+source = [ { doc = "mattingly-aed", para = "Sec. 1.x Performance table", quote = "Accelerationc 0.8 -* 1.6M/30 kft", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.turn.2"
+class = "fighter"
+category = "turn"
+title = "AAF RFP sustained g at 1.6 Mach"
+basis = "textbook"
+values = { min_sustained_g = "5 g", mach = "1.6 mach", altitude = "30000 ft" }
+source = [ { doc = "mattingly-aed", para = "Sec. 1.x Performance table", quote = "n > 5 at 1.6M/30 kft", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.turn.3"
+class = "fighter"
+category = "turn"
+title = "AAF RFP mission combat: one 5g sustained 360 deg turn at 1.60 Mach"
+basis = "textbook"
+values = { sustained_g = "5 g", mach = "1.6 mach", altitude = "30000 ft" }
+source = [ { doc = "mattingly-aed", para = "Mission phase 7-8", quote = "Perform one 360 deg, 5g sustained turn at 30,000 ft. M = 1.60", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.turn.4"
+class = "fighter"
+category = "turn"
+title = "AAF RFP mission combat: two 5g sustained 360 deg turns at 0.90 Mach"
+basis = "textbook"
+values = { sustained_g = "5 g", mach = "0.9 mach", altitude = "30000 ft" }
+source = [ { doc = "mattingly-aed", para = "Mission phase 7-8", quote = "Perform two 360 deg, 5g sustained turns at 30,000 ft. M = 0.90", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.cruise.4"
+class = "fighter"
+category = "cruise"
+title = "AAF RFP mission: supersonic penetration at 30,000 ft"
+basis = "textbook"
+values = { mach = "1.5 mach", altitude = "30000 ft", range = "100 nmi" }
+source = [ { doc = "mattingly-aed", para = "Mission phase 6-7", quote = "6-7 Supersonic penetration at 30,000 ft and M = 1.5 to combat arena. Range =", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.cruise.5"
+class = "fighter"
+category = "cruise"
+title = "AAF RFP mission: escape dash"
+basis = "textbook"
+values = { mach = "1.5 mach", altitude = "30000 ft", range = "25 nmi" }
+source = [ { doc = "mattingly-aed", para = "Mission phase 8-9", quote = "8-9 Escape dash, at M = 1.5 and 30,000 ft for 25 n miles. Dash should be done as a", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.mission.2"
+class = "fighter"
+category = "mission"
+title = "AAF RFP mission: loiter at combat air patrol"
+basis = "textbook"
+values = { loiter_time_min = 20.0, altitude = "30000 ft" }
+source = [ { doc = "mattingly-aed", para = "Mission phase 5-6", quote = "5-6 Perform a combat air patrol (CAP) loiter for 20 min at 30,000 ft and Mach", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.5"
+class = "fighter"
+category = "thrust_to_weight"
+title = "AAF constraint-diagram design point selected in the worked example"
+basis = "textbook"
+values = { tw_sl = 1.0, ws_psf = 64.0 }
+source = [ { doc = "mattingly-aed", para = "Sec. 2.4 (Fig. 2.E2 discussion)", quote = "Fig. 2.E2, select 1.0 and 64 lbf/ft2 for our AAF thrust and wing loadings and an", pdf_page = 0 } ]
+
+[[typical]]
+id = "uas-hale.wing_loading.1"
+class = "uas-hale"
+category = "wing_loading"
+title = "Takeoff wing loading trend, High-altitude, long-endurance solar-powered ISR (Helios) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 0.5, max_ws_psf = 3.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "High-altitude, long-endurance solar-powered ISR 0.5–3.0 Helios", pdf_page = 0 } ]
+
+[[typical]]
+id = "uas-hale.wing_loading.2"
+class = "uas-hale"
+category = "wing_loading"
+title = "Takeoff wing loading trend, High-altitude, long-endurance hydrocarbon-powered ISR (RQ-4A) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 25.0, max_ws_psf = 50.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "High-altitude, long-endurance hydrocarbon-powered ISR 25–50 RQ-4A", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.wing_loading.3"
+class = "fighter"
+category = "wing_loading"
+title = "Takeoff wing loading trend, Fighter, high-altitude (F-106) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 30.0, max_ws_psf = 60.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "Fighter, high-altitude 30–60 F-106", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.wing_loading.4"
+class = "fighter"
+category = "wing_loading"
+title = "Takeoff wing loading trend, Fighter, air-to-air (F-15A) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 50.0, max_ws_psf = 80.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "Fighter, air-to-air 50–80 F-15A", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.wing_loading.5"
+class = "fighter"
+category = "wing_loading"
+title = "Takeoff wing loading trend, Fighter, close air support (A-10A) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 65.0, max_ws_psf = 90.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "Fighter, close air support 65–90 A-10A", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.wing_loading.6"
+class = "fighter"
+category = "wing_loading"
+title = "Takeoff wing loading trend, Fighter, strike interdiction (F-4E) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 90.0, max_ws_psf = 130.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "Fighter, strike interdiction 90–130 F-4E", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.wing_loading.7"
+class = "fighter"
+category = "wing_loading"
+title = "Takeoff wing loading trend, Fighter, interceptor (F-104G) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 120.0, max_ws_psf = 150.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "Fighter, interceptor 120–150 F-104G", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.wing_loading.3"
+class = "transport"
+category = "wing_loading"
+title = "Takeoff wing loading trend, STOL and utility transports (C-130) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 40.0, max_ws_psf = 90.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "STOL and utility transports 40–90 C-130", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.wing_loading.4"
+class = "transport"
+category = "wing_loading"
+title = "Takeoff wing loading trend, Short or intermediate range with moderate field length (Learjet 35) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 50.0, max_ws_psf = 90.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "Short or intermediate range with moderate field length 50–90 Learjet 35", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.wing_loading.5"
+class = "transport"
+category = "wing_loading"
+title = "Takeoff wing loading trend, Long-range transports and bombers (B 747) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 110.0, max_ws_psf = 150.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "Long-range transports and bombers (>3000 n mile) 110–150 B 747", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.wing_loading.3"
+class = "bomber"
+category = "wing_loading"
+title = "Takeoff wing loading trend, Long-range transports and bombers (B 747) (lb/ft2)"
+basis = "textbook"
+values = { min_ws_psf = 110.0, max_ws_psf = 150.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.1", quote = "Long-range transports and bombers (>3000 n mile) 110–150 B 747", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.thrust_to_weight.5"
+class = "transport"
+category = "thrust_to_weight"
+title = "(T/W)TO range uninstalled, Long range"
+basis = "textbook"
+values = { min_tw = 0.2, max_tw = 0.35 }
+source = [ { doc = "nicolai-1", para = "Table 18.1", quote = "Long range 0.2–0.35", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.thrust_to_weight.6"
+class = "transport"
+category = "thrust_to_weight"
+title = "(T/W)TO range uninstalled, Short and intermediate range with moderate field length"
+basis = "textbook"
+values = { min_tw = 0.3, max_tw = 0.45 }
+source = [ { doc = "nicolai-1", para = "Table 18.1", quote = "Short and intermediate range with moderate field length 0.3–0.45", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.thrust_to_weight.7"
+class = "transport"
+category = "thrust_to_weight"
+title = "(T/W)TO range uninstalled, STOL and utility transport"
+basis = "textbook"
+values = { min_tw = 0.4, max_tw = 0.6 }
+source = [ { doc = "nicolai-1", para = "Table 18.1", quote = "STOL and utility transport 0.4–0.6", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.thrust_to_weight.3"
+class = "bomber"
+category = "thrust_to_weight"
+title = "(T/W)TO range uninstalled, Long range"
+basis = "textbook"
+values = { min_tw = 0.2, max_tw = 0.35 }
+source = [ { doc = "nicolai-1", para = "Table 18.1", quote = "Long range 0.2–0.35", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.6"
+class = "fighter"
+category = "thrust_to_weight"
+title = "(T/W)TO range uninstalled, Fighter, close air support"
+basis = "textbook"
+values = { min_tw = 0.4, max_tw = 0.6 }
+source = [ { doc = "nicolai-1", para = "Table 18.1", quote = "Fighter—close air support 0.4–0.6", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.7"
+class = "fighter"
+category = "thrust_to_weight"
+title = "(T/W)TO range uninstalled, Fighter, strike interdiction"
+basis = "textbook"
+values = { min_tw = 0.45, max_tw = 0.7 }
+source = [ { doc = "nicolai-1", para = "Table 18.1", quote = "Fighter—strike interdiction 0.45–0.7", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.8"
+class = "fighter"
+category = "thrust_to_weight"
+title = "(T/W)TO range uninstalled, Fighter, air-to-air"
+basis = "textbook"
+values = { min_tw = 0.8, max_tw = 1.3 }
+source = [ { doc = "nicolai-1", para = "Table 18.1", quote = "Fighter—air-to-air 0.8–1.3", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.9"
+class = "fighter"
+category = "thrust_to_weight"
+title = "(T/W)TO range uninstalled, Fighter, interceptor"
+basis = "textbook"
+values = { min_tw = 0.55, max_tw = 0.8 }
+source = [ { doc = "nicolai-1", para = "Table 18.1", quote = "Fighter—interceptor 0.55–0.8", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.thrust_to_weight.10"
+class = "fighter"
+category = "thrust_to_weight"
+title = "Fighter typical takeoff T/W"
+basis = "textbook"
+values = { min_tw = 0.5 }
+source = [ { doc = "nicolai-1", para = "Sec. 9 (CLmax discussion)", quote = "Fighter aircraft usually have a high T/W (typically > 0.5) so that takeoff", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.thrust_to_weight.8"
+class = "transport"
+category = "thrust_to_weight"
+title = "Transport typical takeoff T/W"
+basis = "textbook"
+values = { max_tw = 0.35 }
+source = [ { doc = "nicolai-1", para = "Sec. 9 (CLmax discussion)", quote = "craft have lower T/W (typically <0.35) and either takeoff or landing will", pdf_page = 0 } ]
+
+[[typical]]
+id = "uas-hale.thrust_to_weight.1"
+class = "uas-hale"
+category = "thrust_to_weight"
+title = "U-2S (manned HALE reference) takeoff T/W and W/S"
+basis = "textbook"
+values = { min_tw = 0.35, max_ws_psf = 40.0 }
+source = [ { doc = "nicolai-1", para = "Sec. 9 (CLmax discussion)", quote = "The U-2S with its takeoff T/W > 0.35 and W/S < 40 psf does not need a", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.wing_loading.6"
+class = "transport"
+category = "wing_loading"
+title = "Range-dominated vehicles wing loading and optimum cruise altitude"
+basis = "textbook"
+values = { typical_ws_psf = 120.0, optimum_cruise_altitude = "36000 ft" }
+source = [ { doc = "nicolai-1", para = "Sec. 3 (cruise)", quote = "dominated vehicles will have a wing loading around 120 psf and their", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.wing_loading.4"
+class = "bomber"
+category = "wing_loading"
+title = "Takeoff wing loading, B-1B (Table 6.2, cruise-dominant)"
+basis = "textbook"
+values = { ws_psf = 244.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.2", quote = "B-1B 244 0.47", pdf_page = 0 } ]
+
+[[typical]]
+id = "bomber.wing_loading.5"
+class = "bomber"
+category = "wing_loading"
+title = "Takeoff wing loading, B-52G (Table 6.2, cruise-dominant)"
+basis = "textbook"
+values = { ws_psf = 122.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.2", quote = "B-52G 122 0.62", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.wing_loading.7"
+class = "transport"
+category = "wing_loading"
+title = "Takeoff wing loading, C-17 (Table 6.2)"
+basis = "textbook"
+values = { ws_psf = 152.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.2", quote = "C-17 152 0.34", pdf_page = 0 } ]
+
+[[typical]]
+id = "transport.wing_loading.8"
+class = "transport"
+category = "wing_loading"
+title = "Takeoff wing loading, C-5A (Table 6.2)"
+basis = "textbook"
+values = { ws_psf = 117.0 }
+source = [ { doc = "nicolai-1", para = "Table 6.2", quote = "C-5A 117 0.417", pdf_page = 0 } ]
+
+[[typical]]
+id = "uas-hale.mission.1"
+class = "uas-hale"
+category = "mission"
+title = "HAARP HALE design: 5000 nmi range requirement"
+basis = "textbook"
+values = { design_range = "5000 nmi" }
+source = [ { doc = "nicolai-1", para = "Sec. 6.6.1", quote = "have a wing loading driven by the requirement to fly 5000 n mile at", pdf_page = 0 } ]
+
+[[typical]]
+id = "uas-hale.cruise.1"
+class = "uas-hale"
+category = "cruise"
+title = "HAARP HALE design: cruise altitude and Mach"
+basis = "textbook"
+values = { cruise_altitude = "100000 ft", cruise_mach = "0.6 mach" }
+source = [ { doc = "nicolai-1", para = "Sec. 6.6.1", quote = "100,000 ft and Mach = 0.6. The aerodynamics for the HAARP are shown in", pdf_page = 0 } ]
+
+[[typical]]
+id = "uas-hale.wing_loading.3"
+class = "uas-hale"
+category = "wing_loading"
+title = "HAARP HALE design: takeoff wing loading"
+basis = "textbook"
+values = { ws_psf = 5.5 }
+source = [ { doc = "nicolai-1", para = "Sec. 6.6.1", quote = "SRef = 2884 ft2 and a takeoff W/S = 5.5 lb/ft2. With the 30% fuel fraction the", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.turn.5"
+class = "fighter"
+category = "turn"
+title = "Air-to-air fighter wing loading example at Mach 0.8, 25,000 ft, n=5"
+basis = "textbook"
+values = { mach = "0.8 mach", altitude = "25000 ft", load_factor = "5 g" }
+source = [ { doc = "nicolai-1", para = "Example 6.6", quote = "at Mach = 0.8 and 25,000 ft and for n = 5 using the aerodynamics for", pdf_page = 0 } ]
+
+[[typical]]
+id = "fighter.turn.6"
+class = "fighter"
+category = "turn"
+title = "Air-to-air fighter requires low wing loading; example result"
+basis = "textbook"
+values = { ws_psf = 27.0 }
+source = [ { doc = "nicolai-1", para = "Example 6.6", quote = "0. Using Eq. (6.8) with n = 5 gives W/S = 27 psf. Thus, the mission", pdf_page = 0 } ]
