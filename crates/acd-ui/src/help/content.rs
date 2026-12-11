@@ -652,6 +652,18 @@ pub const TOPICS: &[Topic] = &[
         doc: RB,
         ..E
     },
+    Topic {
+        key: "method.raymer",
+        title: "Raymer method",
+        summary: "Raymer's chapter 5 takeoff-parameter and landing-distance sizing.",
+        equation: "Takeoff: W/S = TOP sigma CL_TO (T/W) or (hp/W), Eqs. 5.8/5.9, TOP from Fig. 5.4, CL_TO = CLmax/1.21\nLanding: S = 5 (W/S) / (sigma CLmax) + Sa, Eq. 5.11 (metric, W/S in kg/m2), Sa = 183 m, x0.66 ground portion with reverse thrust",
+        effect: "Takeoff uses statistical curves rather than a force balance, so it ignores friction, drag and rotation inputs. Cruise, climb, turn and stall use the master equation, which is the same physics as Raymer's Eqs. 5.2, 5.3 and 5.6.",
+        pitfalls: "The Fig. 5.4 curves are straight-line fits digitised from the printed chart, good to roughly 5 to 10 percent in distance. Distances shorter than the fit's intercept are reported as impossible. The FAR balanced-field lines, catapult and arrested-landing cases are not implemented.",
+        source: "Raymer, Aircraft Design: A Conceptual Approach, 6th ed., Ch. 5, Eqs. 5.8, 5.9, 5.11 and Fig. 5.4.",
+        related: &["method.mattingly", "method.torenbeek", "method.loftin"],
+        doc: RB,
+        ..E
+    },
     // ---- Layouts ---------------------------------------------------------------------
     Topic {
         key: "layout.conventional",

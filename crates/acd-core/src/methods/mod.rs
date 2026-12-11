@@ -6,11 +6,11 @@
 //! master equation for the rest (cruise, turn, climb, Ps), so every method yields a complete
 //! diagram. See `docs/research-brief.md` for the equation numbers and the differences.
 //!
-//! Not implemented (books not readable through the Drive connector, which refuses downloads
-//! over 10 MB and truncates text extraction at 80 pages): Raymer 6th ed. ch. 5, Nicolai &
-//! Carichner Vol. 1, Roskam Part I. No coefficient from those books has been written from memory.
+//! Not yet implemented: Nicolai & Carichner Vol. 1 and Roskam Part I. No coefficient from a book
+//! is written from memory; Raymer's takeoff lines are digitised from Fig. 5.4 (see `raymer.rs`).
 
 pub mod loftin;
+pub mod raymer;
 pub mod torenbeek;
 
 use crate::constraints::{Aero, Boundary, Constraint, Limit};
@@ -27,16 +27,19 @@ pub enum Method {
     Torenbeek,
     /// Loftin (1980) statistical sizing as presented in Scholz, Aircraft Design (HAW Hamburg), ch. 5.
     Loftin,
+    /// Raymer, Aircraft Design: A Conceptual Approach (6th ed.), ch. 5.
+    Raymer,
 }
 
 impl Method {
-    pub const ALL: [Method; 3] = [Method::Mattingly, Method::Torenbeek, Method::Loftin];
+    pub const ALL: [Method; 4] = [Method::Mattingly, Method::Torenbeek, Method::Loftin, Method::Raymer];
 
     pub fn label(self) -> &'static str {
         match self {
             Method::Mattingly => "Mattingly",
             Method::Torenbeek => "Torenbeek",
             Method::Loftin => "Loftin / Scholz",
+            Method::Raymer => "Raymer",
         }
     }
 
@@ -45,6 +48,7 @@ impl Method {
             Method::Mattingly => "Mattingly, Heiser & Pratt, Aircraft Engine Design, 2nd ed., ch. 2",
             Method::Torenbeek => "Torenbeek, Advanced Aircraft Design, Wiley 2013, ch. 9",
             Method::Loftin => "Loftin 1980 via Scholz, Aircraft Design, HAW Hamburg, ch. 5",
+            Method::Raymer => "Raymer, Aircraft Design: A Conceptual Approach, 6th ed., ch. 5 (takeoff curves digitised from Fig. 5.4)",
         }
     }
 }
@@ -55,6 +59,7 @@ pub fn evaluate(method: Method, c: &Constraint, aero: &Aero, prop: &Propulsion, 
         Method::Mattingly => None,
         Method::Torenbeek => torenbeek::evaluate(c, aero, prop, ws),
         Method::Loftin => loftin::evaluate(c, aero, prop, ws),
+        Method::Raymer => raymer::evaluate(c, aero, prop, ws),
     };
     over.unwrap_or_else(|| c.evaluate(aero, prop, ws))
 }
