@@ -824,7 +824,79 @@ def size(p: dict, ws, loading, fuel_frac=None) -> dict:
     out["empty"] = out["wing"] + out["engine"] + out["fixed"] + out["lift_system"]
     out["wing_area"] = w0 * G0 / ws
     out["installed"] = loading * w0 * G0
+    out["cost"] = program_cost(p, w0, out["empty"], out["installed"], _max_mach(p))["unit"] if "propulsion" in p else 0.0 * w0
     return out
+
+
+# ---------------------------------------------------------------------------------------
+# Cost (Raymer, Aircraft Design: A Conceptual Approach, 6th ed., ch. 18, modified DAPCA IV, eqs. 18.1-18.9)
+
+COST_DEFAULTS = {
+    "quantity": 200.0,  # Q: production run (lesser of run or five years)
+    "flight_test_aircraft": 4.0,  # FTA, typically 2-6
+    "engines": 1.0,  # engines per aircraft
+    "max_speed_kt": None,  # V; None takes the fastest constraint speed
+    "cargo": False,  # QC hours 0.076 (cargo) or 0.133 of manufacturing hours
+    "material_factor": 1.0,  # hours multiplier: aluminium 1, graphite 1.1-1.8, titanium 1.1-1.8, steel 1.5-2
+    "modern_factor": 1.0,  # Raymer suggests 1.2 for modern (stealth/composite) designs
+    "wrap_rates": {"engineering": 115.0, "tooling": 118.0, "quality": 108.0, "manufacturing": 98.0},  # USD/h, 2012
+    "engine_unit_cost": None,  # USD per engine; None uses Raymer's turbojet CER (jets) or 150 USD/kW (propeller, an assumption)
+    "turbine_inlet_k": 1600.0,
+    "avionics_cost": 0.0,  # USD per aircraft (Raymer: 4000-8000 USD/lb)
+    "escalation": 1.0,  # 2012 USD to the year wanted
+}
+COST_KEYS = set(COST_DEFAULTS)
+_LB, _LBF, _KT = 2.20462262, 4.4482216, 1.0 / 0.514444
+
+
+def _max_mach(p: dict) -> float:
+    ms = [c["mach"] for c in p.get("constraints", []) if c.get("mach") is not None and c.get("enabled", True) is not False]
+    return float(max(ms)) if ms else 0.9
+
+
+def _max_speed_ms(p: dict) -> float:
+    best = 0.0
+    for c in p.get("constraints", []):
+        if c.get("enabled", True) is False:
+            continue
+        a = isa(c.get("altitude", 0.0) or 0.0).sound_speed
+        v = c["mach"] * a if c.get("mach") is not None else c.get("speed")
+        if v is not None and float(_re(v)) > best:
+            best = float(_re(v))
+    return best or 150.0
+
+
+def program_cost(p: dict, w0, empty, installed, max_mach=None) -> dict:
+    """RDT&E plus flyaway cost of the whole run, and per aircraft (USD, 2012 unless escalated)."""
+    k = {**COST_DEFAULTS, **(p.get("cost") or {})}
+    rates = {**COST_DEFAULTS["wrap_rates"], **k["wrap_rates"]}
+    we = empty * _LB
+    v = k["max_speed_kt"] if k["max_speed_kt"] is not None else _max_speed_ms(p) * _KT
+    if _re(we) <= 0.0 or _re(v) <= 0.0:  # failed weight closure in a trial step: no meaningful cost
+        return {"program": 0.0 * we, "unit": 0.0 * we, "hours": {}, "engine_unit": 0.0}
+    q, fta, ne = k["quantity"], k["flight_test_aircraft"], k["engines"]
+    hm = 7.37 * we**0.82 * v**0.484 * q**0.641
+    hours = {
+        "engineering": 4.86 * we**0.777 * v**0.894 * q**0.163,
+        "tooling": 5.99 * we**0.777 * v**0.696 * q**0.263,
+        "manufacturing": hm,
+        "quality": (0.076 if k["cargo"] else 0.133) * hm,
+    }
+    labour = sum(k["material_factor"] * k["modern_factor"] * hours[n] * rates[n] for n in hours)
+    dev_support = 91.3 * we**0.630 * v**1.3
+    flt_test = 2498.0 * we**0.325 * v**0.822 * fta**1.21
+    materials = 22.1 * we**0.921 * v**0.621 * q**0.799
+    if k["engine_unit_cost"] is not None:
+        eng = k["engine_unit_cost"]
+    elif is_propeller(p["propulsion"]):
+        eng = 150.0 * installed / ne / 1000.0
+    else:
+        t_lbf = installed / ne / _LBF
+        m = max_mach if max_mach is not None else 0.9
+        eng = 1548.0 * (0.043 * t_lbf + 243.25 * m + 0.969 * k["turbine_inlet_k"] * 1.8 - 2228.0)
+    total = labour + dev_support + flt_test + materials + (eng + k["avionics_cost"]) * ne * q
+    total = total * k["escalation"]
+    return {"program": total, "unit": total / q, "hours": hours, "engine_unit": eng}
 
 
 def objective_value(sized: dict, name: str):
@@ -834,6 +906,7 @@ def objective_value(sized: dict, name: str):
         "fuel_weight": sized["fuel"],
         "wing_area": sized["wing_area"],
         "installed": sized["installed"],
+        "cost": sized["cost"],
     }[name]
 
 
@@ -852,7 +925,7 @@ def envelope(p: dict, ws: float) -> tuple[float | None, str | None, list]:
     driver = None
     per = []
     floors = []
-    for c in p["constraints"]:
+    for c in p.get("constraints", []):
         if c["type"] == "hover_floor":
             floors.append(c)
             continue
@@ -877,7 +950,7 @@ def envelope(p: dict, ws: float) -> tuple[float | None, str | None, list]:
 def wing_loading_cap(p: dict) -> tuple[float, str | None]:
     aero = effective_aero(p)
     best = (float("inf"), None)
-    for c in p["constraints"]:
+    for c in p.get("constraints", []):
         if c["type"] in WS_TYPES:
             ev = evaluate(c, aero, p["propulsion"], 1.0, p["method"], p["layout"])
             if not ev.impossible and float(ev.required) < best[0]:
