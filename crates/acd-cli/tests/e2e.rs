@@ -7,7 +7,10 @@ fn root() -> PathBuf {
 }
 
 fn acd(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_acd")).args(args).output().expect("run acd")
+    Command::new(env!("CARGO_BIN_EXE_acd"))
+        .args(args)
+        .output()
+        .expect("run acd")
 }
 
 fn examples() -> Vec<PathBuf> {
@@ -34,16 +37,34 @@ fn every_example_checks_runs_and_writes_all_formats() {
         assert!(acd(&["check", p]).status.success(), "check failed: {p}");
         let out = tmp("all");
         let r = acd(&["run", p, "--out", out.to_str().unwrap(), "--format", "all"]);
-        assert!(r.status.success(), "run failed: {p}: {}", String::from_utf8_lossy(&r.stderr));
-        for f in ["report.html", "report.xlsx", "solution.json", "design_summary.pdf", "design_buildup.pdf"] {
-            let len = std::fs::metadata(out.join(f)).unwrap_or_else(|_| panic!("{p}: missing {f}")).len();
+        assert!(
+            r.status.success(),
+            "run failed: {p}: {}",
+            String::from_utf8_lossy(&r.stderr)
+        );
+        for f in [
+            "report.html",
+            "report.xlsx",
+            "solution.json",
+            "design_summary.pdf",
+            "design_buildup.pdf",
+        ] {
+            let len = std::fs::metadata(out.join(f))
+                .unwrap_or_else(|_| panic!("{p}: missing {f}"))
+                .len();
             assert!(len > 1000, "{p}: {f} suspiciously small ({len} B)");
         }
-        let sol: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("solution.json")).unwrap()).unwrap();
+        let sol: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(out.join("solution.json")).unwrap()).unwrap();
         let w0 = sol["design"]["sized"]["w0"].as_f64().unwrap_or(f64::NAN);
         assert!(w0.is_finite() && w0 > 0.0, "{p}: bad takeoff weight {w0}");
-        let txt = std::fs::read_to_string(out.join("report.html")).unwrap().to_lowercase();
-        assert!(!txt.contains("nan") || !txt.contains(">nan<"), "{p}: NaN in report");
+        let txt = std::fs::read_to_string(out.join("report.html"))
+            .unwrap()
+            .to_lowercase();
+        assert!(
+            !txt.contains("nan") || !txt.contains(">nan<"),
+            "{p}: NaN in report"
+        );
     }
 }
 
@@ -53,8 +74,13 @@ fn every_example_checks_runs_and_writes_all_formats() {
 fn buildup_items_are_positive() {
     for p in examples() {
         let out = tmp("pos");
-        assert!(acd(&["run", p.to_str().unwrap(), "--out", out.to_str().unwrap()]).status.success());
-        let sol: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("solution.json")).unwrap()).unwrap();
+        assert!(
+            acd(&["run", p.to_str().unwrap(), "--out", out.to_str().unwrap()])
+                .status
+                .success()
+        );
+        let sol: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(out.join("solution.json")).unwrap()).unwrap();
         for k in ["payload", "fuel", "wing", "engine", "fixed"] {
             let v = sol["design"]["sized"][k].as_f64().unwrap();
             assert!(v > 0.0, "{}: {k} = {v}", p.display());
@@ -91,28 +117,58 @@ fn bad_inputs_fail_cleanly() {
         let r = acd(&args);
         assert!(!r.status.success(), "should fail: {args:?}");
         assert_ne!(r.status.code(), Some(101), "panic on {args:?}");
-        assert!(String::from_utf8_lossy(&r.stderr).contains("error"), "no message for {args:?}");
+        assert!(
+            String::from_utf8_lossy(&r.stderr).contains("error"),
+            "no message for {args:?}"
+        );
     }
 }
 
 #[test]
 fn every_class_preset_generates_a_solvable_project() {
-    for class in ["fighter", "trainer", "transport", "bomber", "patrol", "uas-tactical", "uas-male", "uas-hale", "light"] {
+    for class in [
+        "fighter",
+        "trainer",
+        "transport",
+        "bomber",
+        "patrol",
+        "uas-tactical",
+        "uas-male",
+        "uas-hale",
+        "light",
+    ] {
         let f = tmp("new").join(format!("{class}.toml"));
-        assert!(acd(&["new", "--class", class, "--out", f.to_str().unwrap()]).status.success(), "{class}");
-        assert!(acd(&["run", f.to_str().unwrap()]).status.success(), "{class} does not solve");
+        assert!(
+            acd(&["new", "--class", class, "--out", f.to_str().unwrap()])
+                .status
+                .success(),
+            "{class}"
+        );
+        assert!(
+            acd(&["run", f.to_str().unwrap()]).status.success(),
+            "{class} does not solve"
+        );
     }
 }
 
 #[test]
 fn units_switch_changes_labels_not_physics() {
     let ex = root().join("examples/fighter.toml");
-    let si = String::from_utf8(acd(&["run", ex.to_str().unwrap(), "--units", "si"]).stdout).unwrap();
-    let im = String::from_utf8(acd(&["run", ex.to_str().unwrap(), "--units", "imperial"]).stdout).unwrap();
+    let si =
+        String::from_utf8(acd(&["run", ex.to_str().unwrap(), "--units", "si"]).stdout).unwrap();
+    let im = String::from_utf8(acd(&["run", ex.to_str().unwrap(), "--units", "imperial"]).stdout)
+        .unwrap();
     assert!(si.contains("kg") && im.contains("lb"));
     let num = |s: &str, unit: &str| -> f64 {
         let l = s.lines().find(|l| l.contains("objective")).unwrap();
-        l.split('=').nth(1).unwrap().trim().trim_end_matches(unit).trim().parse().unwrap()
+        l.split('=')
+            .nth(1)
+            .unwrap()
+            .trim()
+            .trim_end_matches(unit)
+            .trim()
+            .parse()
+            .unwrap()
     };
     let ratio = num(&im, "lb") / num(&si, "kg");
     assert!((ratio - 2.2046).abs() < 0.005, "kg/lb ratio {ratio}");
@@ -123,7 +179,9 @@ fn units_switch_changes_labels_not_physics() {
 #[ignore = "known bug: 'No feasible design point' exits 0"]
 fn infeasible_project_exits_nonzero() {
     let d = tmp("infeasible");
-    let t = std::fs::read_to_string(root().join("examples/fighter.toml")).unwrap().replace("range = \"250 nmi\"", "range = \"25000 nmi\"");
+    let t = std::fs::read_to_string(root().join("examples/fighter.toml"))
+        .unwrap()
+        .replace("range = \"250 nmi\"", "range = \"25000 nmi\"");
     let f = d.join("x.toml");
     std::fs::write(&f, t).unwrap();
     assert!(!acd(&["run", f.to_str().unwrap()]).status.success());
