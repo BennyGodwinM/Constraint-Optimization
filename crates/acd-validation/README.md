@@ -9,9 +9,11 @@ the printed numbers. Run: `cargo test -p acd-validation`.
 | `mattingly_takeoff.rs` | same, Case 5/6 takeoff pp. 42-43, 50 | book tables reproduced by closed form; engine checked on ISA day |
 | `aaf_design_point.rs` | same, Sec. 2.4.2, design point 1.25 / 64 psf | passing |
 | `sadraey_example_4_4.rs` | Sadraey, *Aircraft Design: A Systems Engineering Approach*, Ex. 4.4 stall limit | passing |
+| `raymer_asw.rs` | Raymer 6th ed. Ch. 3 ASW sizing example, Boxes 3.1-3.3 (pp. 46-49): segment fractions, W0 = 56 702 lb, range and payload trades | passing |
+| `nicolai_examples.rs` | Nicolai & Carichner Vol. 1 Example 5.1 (LWF weight sizing, pp. 134-138) and Examples 6.5/6.6 (best W/S for Ps) | passing |
 | `parallel_determinism.rs` | 1 vs 2/4/8 threads give bit-identical results | passing |
 | `torenbeek_ch9.rs` | Torenbeek 2013 ch. 9 internal relations (the chapter prints no numeric example) | passing |
-| `pending_books.rs` | Raymer ch. 5/6, Nicolai ch. 3/4, Roskam Part I/VII | `#[ignore]` stubs: the Drive connector cannot deliver those pages |
+| `pending_books.rs` | Roskam Parts I and VII (scans being OCR'd); Raymer ch. 5 has no printed numeric example | `#[ignore]` stubs: the Drive connector cannot deliver those pages |
 
 Known gaps in the engine found by this suite (not test failures): no ISA temperature offset (the
 book's takeoff and landing are 100 F hot day); the landing roll is a simplified decel model, not
