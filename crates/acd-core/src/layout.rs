@@ -36,6 +36,8 @@ pub enum LayoutKind {
     Conventional,
     Canard,
     TandemWing,
+    JoinedWing,
+    BoxWing,
     FlyingWing,
     BlendedWingBody,
     TwinBoom,
@@ -59,13 +61,15 @@ pub enum LiftSystem {
 impl LayoutKind {
     pub fn all() -> &'static [LayoutKind] {
         use LayoutKind::*;
-        &[Conventional, Canard, TandemWing, FlyingWing, BlendedWingBody, TwinBoom]
+        &[Conventional, Canard, TandemWing, JoinedWing, BoxWing, FlyingWing, BlendedWingBody, TwinBoom]
     }
     pub fn label(self) -> &'static str {
         match self {
             LayoutKind::Conventional => "Conventional (wing + aft tail)",
             LayoutKind::Canard => "Canard",
-            LayoutKind::TandemWing => "Tandem wing / joined wing",
+            LayoutKind::TandemWing => "Tandem wing",
+            LayoutKind::JoinedWing => "Joined wing (diamond)",
+            LayoutKind::BoxWing => "Box wing (closed biplane)",
             LayoutKind::FlyingWing => "Flying wing / tailless",
             LayoutKind::BlendedWingBody => "Blended wing body",
             LayoutKind::TwinBoom => "Twin boom",
@@ -76,6 +80,8 @@ impl LayoutKind {
             LayoutKind::Conventional => "Baseline. All factors are 1.0: the project's aero and mass inputs are used as given.",
             LayoutKind::Canard => "Foreplane carries positive lift: slightly higher induced drag and a trim-limited CLmax; tail mass removed, foreplane added. Mostly placeholders (qualitative in Torenbeek Sec. 6.4).",
             LayoutKind::TandemWing => "Two lifting surfaces in tandem. Trimmed clean CLmax +5.5% (Torenbeek Sec. 6.6, joined wing: +4 to 7%), less effective flaps, lower induced drag by biplane effect (placeholder).",
+            LayoutKind::JoinedWing => "Fore and aft wings joined at or inboard of the tips into a diamond. Induced drag 7% lower (tip-jointed span efficiency 1.05 to 1.10, Torenbeek Sec. 6.6), wing primary structure 20% lighter (low end of the reported 20 to 35%), trimmed CLmax +5.5%. CD0 and fixed mass are placeholders.",
+            LayoutKind::BoxWing => "Two wings joined by tip fins into a closed box. Induced drag cut to 1/1.46 (Torenbeek Fig. 6.1 theoretical optimum), more wetted area and a heavier structure (placeholders), no conventional tail.",
             LayoutKind::FlyingWing => "No fuselage or tail. CD0 and K1 derived from Torenbeek Table 5.2 (all-wing aircraft vs discrete wing and body); reduced CLmax with trim; lower structure fraction (placeholders).",
             LayoutKind::BlendedWingBody => "Lifting centre body. CD0 and K1 derived from Torenbeek Table 5.2 (blended wing body vs discrete wing and body); trim-limited CLmax; placeholders for mass factors.",
             LayoutKind::TwinBoom => "Booms carry the tail: extra wetted area and structure (placeholders), conventional lift behaviour.",
@@ -86,6 +92,8 @@ impl LayoutKind {
             LayoutKind::Conventional => "baseline",
             LayoutKind::Canard => "Torenbeek 2013 Sec. 4.3 (Fig. 4.7), Sec. 6.4.1 (qualitative); numbers are placeholders",
             LayoutKind::TandemWing => "Torenbeek 2013 Sec. 6.6 (CLmax +4 to 7%, flaps less effective), Sec. 4.3; other numbers placeholders",
+            LayoutKind::JoinedWing => "Torenbeek 2013 Sec. 6.6 and 6.6.1 (span efficiency 1.05 to 1.10, structure savings 20 to 35%, CLmax +4 to 7%); CD0 and fixed mass placeholders",
+            LayoutKind::BoxWing => "Torenbeek 2013 Fig. 6.1 (box wing span efficiency factor 1.46, theoretical optimum lift distribution); CD0, CLmax and mass factors placeholders",
             LayoutKind::FlyingWing => "Torenbeek 2013 Table 5.2 and Sec. 5.1, 4.6.1 (derived CD0/K1); mass and CLmax factors placeholders",
             LayoutKind::BlendedWingBody => "Torenbeek 2013 Table 5.2 and Sec. 5.5.3 (derived CD0/K1); mass and CLmax factors placeholders",
             LayoutKind::TwinBoom => "placeholders (no book values read)",
@@ -178,6 +186,31 @@ impl LayoutKind {
                 cl_max_landing_factor: 0.98,
                 fixed_fraction_factor: 0.97,
                 wing_mass_factor: 1.05,
+                ..one
+            },
+            // K1: tip-jointed span efficiency ratio 1.075 (midpoint of 1.05 to 1.10, Sec. 6.6) gives 1/1.075.
+            // Wing mass: Sec. 6.6.1 reports 20 to 35% primary-structure savings; the conservative end is used.
+            // Clean CLmax as for the tandem wing (Sec. 6.6). Remaining entries are placeholders.
+            LayoutKind::JoinedWing => Deltas {
+                cd0_factor: 1.03,
+                k1_factor: 0.93,
+                cl_max_clean_factor: 1.055,
+                cl_max_takeoff_factor: 0.98,
+                cl_max_landing_factor: 0.98,
+                fixed_fraction_factor: 0.97,
+                wing_mass_factor: 0.80,
+                ..one
+            },
+            // K1 = 1/1.46 from Torenbeek Fig. 6.1 (box wing, theoretical optimum lift distribution).
+            // Extra wetted area and structure, and the missing conventional tail, are placeholders.
+            LayoutKind::BoxWing => Deltas {
+                cd0_factor: 1.08,
+                k1_factor: 0.685,
+                cl_max_clean_factor: 1.0,
+                cl_max_takeoff_factor: 0.98,
+                cl_max_landing_factor: 0.98,
+                fixed_fraction_factor: 0.95,
+                wing_mass_factor: 1.10,
                 ..one
             },
             // CD0 and K1 derived from Torenbeek Table 5.2 (see `table_5_2_derived`). Others placeholders.

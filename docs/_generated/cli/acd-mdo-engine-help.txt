@@ -1,0 +1,8 @@
+Show which Python and OpenMDAO will be used
+
+Usage: acd-mdo engine [OPTIONS]
+
+Options:
+      --python <PYTHON>  
+      --engine <ENGINE>  
+  -h, --help             Print help

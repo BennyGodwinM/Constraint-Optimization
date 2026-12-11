@@ -8,13 +8,15 @@ import io
 
 from .units import fmt, show
 
-OBJ_DIM = {"takeoff_weight": "mass", "empty_weight": "mass", "fuel_weight": "mass", "wing_area": "area", "installed": None}
+OBJ_DIM = {"takeoff_weight": "mass", "empty_weight": "mass", "fuel_weight": "mass", "wing_area": "area", "installed": None, "cost": None}
 COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#76b7b2", "#edc948", "#9c755f"]
 
 
 def _obj(r: dict, key: str, value: float, u: str) -> str:
     if key == "installed":
         return f"{value / 1000:.2f} kW" if "P/W" in r["axis_label"] else f"{value / 1000:.2f} kN"
+    if key == "cost":
+        return f"${value / 1e6:,.2f} M per aircraft (2012 USD)"
     return fmt(u, OBJ_DIM[key], value)
 
 
@@ -27,7 +29,7 @@ def summary(r: dict, units: str | None = None) -> str:
         f"  model          {mdl.get('method', 'mattingly')} method, {mdl.get('layout', 'conventional')} layout"
         + (f" with {mdl['lift_system'].replace('_', ' ')} lift" if mdl.get("lift_system", "none") != "none" else "")
         + f", {mdl.get('weight_model', 'simple')} weights",
-        f"  objective      " + ", ".join(f"{k} = {_obj(r, k, v, u)}" for k, v in d["objective"].items()),
+        "  objective      " + ", ".join(f"{k} = {_obj(r, k, v, u)}" for k, v in d["objective"].items()),
         f"  W/S            {fmt(u, 'wing_loading', d['ws'])}",
         f"  {r['axis_label']:<14} {d['loading']:.4f}",
         f"  wing area      {fmt(u, 'area', d['wing_area'])}",
@@ -38,11 +40,16 @@ def summary(r: dict, units: str | None = None) -> str:
         lines.append(f"  {k:<14} {v:.5g}")
     g = d.get("geometry")
     if g:
-        lines.append(f"  geometry       AR {g['aspect_ratio']:.3g} | sweep {g['sweep']:.3g} deg | t/c {g['thickness']:.3g} | span {fmt(u, 'length', g['span'])} | CD0 {g['cd0']:.4f} | K1 {g['k1']:.4f}")
+        lines.append(
+            f"  geometry       AR {g['aspect_ratio']:.3g} | sweep {g['sweep']:.3g} deg | t/c {g['thickness']:.3g} | span {fmt(u, 'length', g['span'])} | CD0 {g['cd0']:.4f} | K1 {g['k1']:.4f}"
+        )
     act = [c for c in r["constraints"] if c["active"]]
     lines.append("  active         " + (", ".join(f"{c['name']} (λ={c['multiplier']:.4g})" for c in act) or "none (unconstrained minimum)"))
     k = r["kkt"]
-    lines.append(f"  KKT            stationarity {k['stationarity']:.2e}, max violation {k['max_violation']:.2e}" + (f", active bounds: {', '.join(b['variable'] + ' ' + b['side'] for b in k['active_bounds'])}" if k["active_bounds"] else ""))
+    lines.append(
+        f"  KKT            stationarity {k['stationarity']:.2e}, max violation {k['max_violation']:.2e}"
+        + (f", active bounds: {', '.join(b['variable'] + ' ' + b['side'] for b in k['active_bounds'])}" if k["active_bounds"] else "")
+    )
     if "derivative_check" in r:
         dc = r["derivative_check"]
         lines.append(f"  derivatives    max rel. error {dc['max_relative_error']:.1e} over {dc['pairs']} pairs ({'ok' if dc['ok'] else 'CHECK'})")
@@ -52,11 +59,22 @@ def summary(r: dict, units: str | None = None) -> str:
     if "multistart" in r:
         m = r["multistart"]
         lines.append(f"  multistart     {m['feasible']}/{m['starts']} feasible, {m['distinct_optima']} distinct optima")
+    if "baseline" in r and r["baseline"]["improvement"] is not None:
+        b = r["baseline"]["improvement"]
+        lines.append(f"  vs start geom. objective {100 * abs(b):.2f}% {'lower (better)' if b >= 0 else 'higher (worse)'} than the {r['baseline']['label']}")
     if "reference" in r and r["reference"].get("available"):
         ref = r["reference"]
         imp = ref["objective_rel_improvement"]
-        same = imp is not None and abs(imp) < 1e-6 and ref["ws_rel_diff"] < 1e-4
-        lines.append("  vs Rust        " + ("same optimum as the Rust engine (objective within 1e-6)" if same else f"objective {100 * imp:+.4f}% vs Rust, W/S differs {100 * ref['ws_rel_diff']:.3f}%"))
+        if imp is None:
+            lines.append("  vs Rust        not comparable (the geometry model replaces the fixed drag polar and wing weight the Rust engine uses)")
+        else:
+            same = abs(imp) < 1e-6 and ref["ws_rel_diff"] < 1e-4
+            txt = (
+                "same optimum as the Rust engine (objective within 1e-6)"
+                if same
+                else f"objective {100 * abs(imp):.4f}% {'lower (better)' if imp >= 0 else 'higher (worse)'} than Rust, W/S differs {100 * ref['ws_rel_diff']:.3f}%"
+            )
+            lines.append("  vs Rust        " + txt)
     lines.append(f"  time           {1000 * r['seconds']:.0f} ms")
     return "\n".join(lines)
 
@@ -88,17 +106,23 @@ def _svg_diagram(r: dict, u: str) -> str:
     for k, name in enumerate(names):
         pts = [f"{X(x):.1f},{Y(min(e['per'][k][1], y1)):.1f}" for x, e in zip(xs, env) if e["per"][k][1] is not None]
         if pts:
-            out.append(f'<polyline fill="none" stroke="{COLORS[k % len(COLORS)]}" stroke-width="2" points="{" ".join(pts)}"><title>{html.escape(name)}</title></polyline>')
+            out.append(
+                f'<polyline fill="none" stroke="{COLORS[k % len(COLORS)]}" stroke-width="2" points="{" ".join(pts)}"><title>{html.escape(name)}</title></polyline>'
+            )
     for c in r["constraints"]:
         if c["kind"] == "wing_loading" and c.get("ws_max"):
             xv = show(u, "wing_loading", c["ws_max"])[0]
             if x0 <= xv <= x1:
-                out.append(f'<line x1="{X(xv):.1f}" x2="{X(xv):.1f}" y1="14" y2="{H - B}" stroke="#555" stroke-dasharray="5 4"><title>{html.escape(c["name"])}</title></line>')
+                out.append(
+                    f'<line x1="{X(xv):.1f}" x2="{X(xv):.1f}" y1="14" y2="{H - B}" stroke="#555" stroke-dasharray="5 4"><title>{html.escape(c["name"])}</title></line>'
+                )
     dx = show(u, "wing_loading", d["ws"])[0]
     out.append(f'<circle cx="{X(dx):.1f}" cy="{Y(d["loading"]):.1f}" r="6" fill="#111"><title>optimum</title></circle>')
     _, wl = show(u, "wing_loading", 1.0)
     out.append(f'<text x="{(L + W) / 2}" y="{H - 10}" text-anchor="middle" font-size="13">W/S ({wl})</text>')
-    out.append(f'<text x="16" y="{(H - B) / 2}" font-size="13" transform="rotate(-90 16 {(H - B) / 2})" text-anchor="middle">{html.escape(r["axis_label"])}</text>')
+    out.append(
+        f'<text x="16" y="{(H - B) / 2}" font-size="13" transform="rotate(-90 16 {(H - B) / 2})" text-anchor="middle">{html.escape(r["axis_label"])}</text>'
+    )
     for t in range(5):
         v = x0 + (x1 - x0) * t / 4
         out.append(f'<text x="{X(v):.1f}" y="{H - B + 16}" text-anchor="middle" font-size="11">{v:.0f}</text>')
@@ -154,7 +178,11 @@ def html_report(r: dict, units: str | None = None) -> str:
         "<h2>Weight buildup</h2>",
         _table(
             ["Item", "Mass", "Fraction of W0"],
-            [[k.replace("_", " ").capitalize(), fmt(u, "mass", d[k]), f"{d[k] / d['w0']:.3f}"] for k in ("payload", "fuel", "wing", "engine", "fixed", "lift_system") if k != "lift_system" or d.get(k)]
+            [
+                [k.replace("_", " ").capitalize(), fmt(u, "mass", d[k]), f"{d[k] / d['w0']:.3f}"]
+                for k in ("payload", "fuel", "wing", "engine", "fixed", "lift_system")
+                if k != "lift_system" or d.get(k)
+            ]
             + [["Takeoff", fmt(u, "mass", d["w0"]), "1.000"]],
         ),
         "<h2>Mission</h2>",
@@ -186,17 +214,40 @@ def html_report(r: dict, units: str | None = None) -> str:
     )
     if "derivative_check" in r:
         dc = r["derivative_check"]
-        parts.append(f"<p>Derivative check ({dc['method']} vs. analytic/complex-step totals): max relative error {dc['max_relative_error']:.1e} over {dc['pairs']} pairs.</p>")
+        parts.append(
+            f"<p>Derivative check ({dc['method']} vs. analytic/complex-step totals): max relative error {dc['max_relative_error']:.1e} over {dc['pairs']} pairs.</p>"
+        )
     if r.get("sensitivities"):
-        parts.append("<h2>Post-optimal sensitivities</h2><p>Change in the optimum objective per unit change of each input, with re-optimisation implied (envelope theorem). Elasticity is the % change in objective per 1% change in the input. Inputs are in SI.</p>")
-        parts.append(_table(["Input", "Value (SI)", "d objective / d input", "Elasticity"], [[s["label"], _g(s["value"], 5), _g(s["derivative"]), _g(s["elasticity"], 3)] for s in r["sensitivities"] if s["elasticity"] is None or abs(s["elasticity"]) > 1e-9]))
+        parts.append(
+            "<h2>Post-optimal sensitivities</h2><p>Change in the optimum objective per unit change of each input, with re-optimisation implied (envelope theorem). Elasticity is the % change in objective per 1% change in the input. Inputs are in SI.</p>"
+        )
+        parts.append(
+            _table(
+                ["Input", "Value (SI)", "d objective / d input", "Elasticity"],
+                [
+                    [s["label"], _g(s["value"], 5), _g(s["derivative"]), _g(s["elasticity"], 3)]
+                    for s in r["sensitivities"]
+                    if s["elasticity"] is None or abs(s["elasticity"]) > 1e-9
+                ],
+            )
+        )
     if "multistart" in r:
         m = r["multistart"]
-        parts.append(f"<h2>Multistart</h2><p>{m['feasible']} of {m['starts']} Latin-hypercube starts converged to a feasible point; {m['distinct_optima']} distinct optimum value(s); spread {_g(m['spread'])}.</p>")
+        parts.append(
+            f"<h2>Multistart</h2><p>{m['feasible']} of {m['starts']} Latin-hypercube starts converged to a feasible point; {m['distinct_optima']} distinct optimum value(s); spread {_g(m['spread'])}.</p>"
+        )
     if "pareto" in r:
         a, b = r["pareto"]["objectives"]
         parts.append(f"<h2>Pareto front: {a} vs {b}</h2>")
-        parts.append(_table([a, b, "W/S", r["axis_label"], "feasible"], [[_g(q[a], 6), _g(q[b], 6), fmt(u, "wing_loading", q["ws"]), f"{q['loading']:.4f}", "yes" if q["feasible"] else "no"] for q in r["pareto"]["points"]]))
+        parts.append(
+            _table(
+                [a, b, "W/S", r["axis_label"], "feasible"],
+                [
+                    [_g(q[a], 6), _g(q[b], 6), fmt(u, "wing_loading", q["ws"]), f"{q['loading']:.4f}", "yes" if q["feasible"] else "no"]
+                    for q in r["pareto"]["points"]
+                ],
+            )
+        )
     for s in r.get("parametric", []):
         parts.append(f"<h2>Parametric study: {html.escape(s['label'])}</h2>")
         parts.append(
@@ -226,7 +277,12 @@ def html_report(r: dict, units: str | None = None) -> str:
                     ["Rust design W/S", fmt(u, "wing_loading", ref["rust"]["ws"])],
                     ["Required loading at Rust point, relative difference", _g(pp["required_loading_rel_diff"], 3)],
                     ["Objective at Rust point, relative difference", _g(pp["objective_rel_diff"], 3)],
-                    ["OpenMDAO objective improvement over Rust", f"{100 * ref['objective_rel_improvement']:+.5f} %"],
+                    [
+                        "OpenMDAO objective improvement over Rust (positive = lower objective)",
+                        "not comparable (geometry model on)"
+                        if ref["objective_rel_improvement"] is None
+                        else f"{100 * ref['objective_rel_improvement']:+.5f} %",
+                    ],
                 ],
             )
         )
@@ -268,5 +324,16 @@ def parametric_csv(r: dict) -> str:
     w.writerow(["param", "value_si", "objective", "w0", "ws", "loading", "active", "feasible"])
     for s in r.get("parametric", []):
         for q in s["rows"]:
-            w.writerow([s["param"], q["value"], ";".join(str(v) for v in q["objective"].values()), q["w0"], q["ws"], q["loading"], ";".join(q["active"]), q["feasible"]])
+            w.writerow(
+                [
+                    s["param"],
+                    q["value"],
+                    ";".join(str(v) for v in q["objective"].values()),
+                    q["w0"],
+                    q["ws"],
+                    q["loading"],
+                    ";".join(q["active"]),
+                    q["feasible"],
+                ]
+            )
     return buf.getvalue()

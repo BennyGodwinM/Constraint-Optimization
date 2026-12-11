@@ -1,0 +1,9 @@
+{% extends "!page.html" %}
+{% block extrahead %}
+{{ super() }}
+<script>
+  /* The app is dark, so the guide opens dark. Readers can still pick light or auto with the
+     header toggle; the theme remembers their choice. */
+  if (!localStorage.getItem("theme")) { localStorage.setItem("theme", "dark"); }
+</script>
+{% endblock %}

@@ -10,7 +10,6 @@ import openmdao.api as om
 import pytest
 from openmdao.utils.assert_utils import assert_check_partials
 
-from acd_mdo import project
 from acd_mdo.model import ConstraintComp, MissionComp, WeightComp
 from acd_mdo.optimize import MdoError, run
 from acd_mdo.project import ProjectError, set_param
@@ -61,7 +60,9 @@ def test_payload_elasticity_is_exactly_one(fighter_result):
     assert s["elasticity"] == pytest.approx(1.0, rel=1e-9)
 
 
-@pytest.mark.parametrize("param, rel_step", [("constraints.0.distance", 1e-3), ("aero.cd0", 1e-3), ("masses.wing_mass_per_area", 1e-3), ("constraints.0.mu", 1e-2)])
+@pytest.mark.parametrize(
+    "param, rel_step", [("constraints.0.distance", 1e-3), ("aero.cd0", 1e-3), ("masses.wing_mass_per_area", 1e-3), ("constraints.0.mu", 1e-2)]
+)
 def test_sensitivities_match_reoptimization(fighter, fighter_result, param, rel_step):
     """Envelope-theorem sensitivities must equal central differences of the re-optimized objective."""
     s = next(s for s in fighter_result["sensitivities"] if s["param"] == param)
@@ -185,7 +186,12 @@ def test_result_is_strict_json(fighter_result):
 
 def test_parallel_studies_match_serial(fighter):
     """Process-pool execution must give exactly the serial results."""
-    opts = {"multistart": 4, "check_totals": False, "sensitivities": False, "parametric": [{"param": "constraints.0.distance", "values": ["1300 ft", "1700 ft", "2100 ft"]}]}
+    opts = {
+        "multistart": 4,
+        "check_totals": False,
+        "sensitivities": False,
+        "parametric": [{"param": "constraints.0.distance", "values": ["1300 ft", "1700 ft", "2100 ft"]}],
+    }
     serial = run(fighter, dict(opts, workers=1))
     par = run(fighter, dict(opts, workers=2))
     assert par["multistart"]["workers"] == 2

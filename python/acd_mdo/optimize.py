@@ -48,6 +48,7 @@ from .model import (
 from .project import (
     ProjectError,
     input_name,
+    normalise_cost,
     normalise_geometry,
     param_dim,
     param_label,
@@ -86,11 +87,12 @@ class MdoError(RuntimeError):
 
 def resolve_options(p: dict, raw: dict) -> dict:
     o = dict(DEFAULTS)
-    unknown = set(raw) - set(DEFAULTS) - {"objective", "ws_bounds", "loading_bounds", "geometry"}
+    unknown = set(raw) - set(DEFAULTS) - {"objective", "ws_bounds", "loading_bounds", "geometry", "cost"}
     if unknown:
         raise ProjectError(f"unknown [mdo] option(s): {', '.join(sorted(unknown))}")
     o.update(raw)
     o.pop("geometry", None)
+    o.pop("cost", None)
     o["objective"] = objective_weights(raw.get("objective", p["objective"]))
     opt = str(o["optimizer"])
     if opt not in SCIPY_OPTIMIZERS + PYOPTSPARSE_OPTIMIZERS:
@@ -171,10 +173,14 @@ def check_requirements(p: dict) -> None:
     for c in p["constraints"]:
         ev = ph.evaluate(c, aero, p["propulsion"], p["sweep"]["ws_min"], p["method"], p["layout"])
         if ev.kind == "max_ws" and ev.impossible:
-            raise MdoError(f"constraint '{c['name']}': the {p['method']} method cannot meet this requirement (e.g. landing field too short for its approach-speed relation)")
+            raise MdoError(
+                f"constraint '{c['name']}': the {p['method']} method cannot meet this requirement (e.g. landing field too short for its approach-speed relation)"
+            )
         if c["type"] in ph.THRUST_TYPES and c["type"] != "takeoff_roll" and "alpha" in ev.detail:
             if float(np.real(ev.detail["alpha"])) <= 0.0:
-                raise MdoError(f"constraint '{c['name']}': the engine model gives no thrust at this altitude and Mach (lapse {float(np.real(ev.detail['alpha'])):.3g})")
+                raise MdoError(
+                    f"constraint '{c['name']}': the engine model gives no thrust at this altitude and Mach (lapse {float(np.real(ev.detail['alpha'])):.3g})"
+                )
 
 
 def starting_point(p: dict, o: dict) -> dict:
@@ -187,7 +193,7 @@ def starting_point(p: dict, o: dict) -> dict:
     best = min(ok, key=lambda q: _blend(q["sized"], o["objective"], refs))
     refs = {k: abs(ph.objective_value(best["sized"], k)) or 1.0 for k in OBJ_SOURCE}
     max_req = max(q["required"] for q in pts if q["required"] is not None)
-    return {"ws": best["ws"], "loading": best["required"], "refs": refs, "max_required": max_req, "scan": pts}
+    return {"ws": best["ws"], "loading": best["required"], "sized": best["sized"], "refs": refs, "max_required": max_req, "scan": pts}
 
 
 # ---------------------------------------------------------------------------------------
@@ -278,8 +284,20 @@ def _solve_direct(prob: om.Problem, method: str) -> dict:
     lo = np.array([float(np.ravel(dvs[n]["lower"])[0]) for n in names]) / ref
     hi = np.array([float(np.ravel(dvs[n]["upper"])[0]) for n in names]) / ref
     cnames = list(cons)
-    clo = np.concatenate([np.full(cons[c]["size"], -np.inf if cons[c]["lower"] is None or np.all(np.ravel(cons[c]["lower"]) < -1e29) else float(np.ravel(cons[c]["lower"])[0])) for c in cnames])
-    chi = np.concatenate([np.full(cons[c]["size"], np.inf if cons[c]["upper"] is None or np.all(np.ravel(cons[c]["upper"]) > 1e29) else float(np.ravel(cons[c]["upper"])[0])) for c in cnames])
+    clo = np.concatenate(
+        [
+            np.full(
+                cons[c]["size"], -np.inf if cons[c]["lower"] is None or np.all(np.ravel(cons[c]["lower"]) < -1e29) else float(np.ravel(cons[c]["lower"])[0])
+            )
+            for c in cnames
+        ]
+    )
+    chi = np.concatenate(
+        [
+            np.full(cons[c]["size"], np.inf if cons[c]["upper"] is None or np.all(np.ravel(cons[c]["upper"]) > 1e29) else float(np.ravel(cons[c]["upper"])[0]))
+            for c in cnames
+        ]
+    )
     cref = np.concatenate([np.full(cons[c]["size"], float(np.ravel(cons[c]["ref"])[0]) if cons[c]["ref"] is not None else 1.0) for c in cnames])
     cache = {}
 
@@ -344,7 +362,12 @@ def _solve_robust(prob: om.Problem, p: dict, tries: int = 2) -> dict:
         if sol["success"] and max_violation(prob, p) <= 1e-8:
             break
         again = _solve(prob)
-        sol = {**again, "iterations": sol["iterations"] + again["iterations"], "seconds": sol["seconds"] + again["seconds"], "restarts": sol.get("restarts", 0) + 1}
+        sol = {
+            **again,
+            "iterations": sol["iterations"] + again["iterations"],
+            "seconds": sol["seconds"] + again["seconds"],
+            "restarts": sol.get("restarts", 0) + 1,
+        }
     return sol
 
 
@@ -401,7 +424,16 @@ def analyse(p: dict, o: dict, prob: om.Problem, start: dict) -> dict:
     scale = np.where(scale > 0, scale, 1.0)
 
     def grad(of_name, idx, sign=1.0):
-        return sign * np.array([np.asarray(J[of_name][n]).reshape(-1, 1)[idx, 0] if np.asarray(J[of_name][n]).size > 1 else float(np.asarray(J[of_name][n]).ravel()[0]) for n in dv_names]) * scale
+        return (
+            sign
+            * np.array(
+                [
+                    np.asarray(J[of_name][n]).reshape(-1, 1)[idx, 0] if np.asarray(J[of_name][n]).size > 1 else float(np.asarray(J[of_name][n]).ravel()[0])
+                    for n in dv_names
+                ]
+            )
+            * scale
+        )
 
     gf = grad("objective", 0)
     active = [r for r in rows if r[5] > -ACTIVE_TOL]
@@ -531,7 +563,14 @@ def derivative_check(prob: om.Problem, p: dict) -> dict:
         if rel > worst_rel:
             worst_rel, worst = rel, f"d {key[0]} / d {key[1]}"
         worst_abs = max(worst_abs, err)
-    return {"method": "central finite difference", "max_relative_error": worst_rel, "max_absolute_error": worst_abs, "worst": worst, "pairs": len(data), "ok": worst_rel < 1e-4}
+    return {
+        "method": "central finite difference",
+        "max_relative_error": worst_rel,
+        "max_absolute_error": worst_abs,
+        "worst": worst,
+        "pairs": len(data),
+        "ok": worst_rel < 1e-4,
+    }
 
 
 # ---------------------------------------------------------------------------------------
@@ -553,6 +592,7 @@ def design_point(prob: om.Problem, p: dict, o: dict) -> dict:
         "empty": _val(prob, "empty"),
         "wing_area": _val(prob, "wing_area"),
         "installed": _val(prob, "installed"),
+        "cost": _val(prob, "cost"),
         "fuel_fraction": _val(prob, "fuel_fraction"),
         "design_variables": {dv["param"]: _val(prob, input_name(dv["param"])) for dv in o["design_variables"]},
     }
@@ -562,9 +602,14 @@ def design_point(prob: om.Problem, p: dict, o: dict) -> dict:
         q = with_params(p, {k: float(v) for k, v in d["design_variables"].items()})
         g, ae = q["geometry"], ph.effective_aero(q)
         d["geometry"] = {
-            "aspect_ratio": g["aspect_ratio"], "sweep": g["sweep"], "thickness": g["thickness"],
-            "wing_area": d["wing_area"], "span": math.sqrt(g["aspect_ratio"] * d["wing_area"]),
-            "cd0": float(np.real(ae["cd0"])), "k1": float(np.real(ae["k1"])), "cl_max_clean": float(np.real(ae["cl_max_clean"])),
+            "aspect_ratio": g["aspect_ratio"],
+            "sweep": g["sweep"],
+            "thickness": g["thickness"],
+            "wing_area": d["wing_area"],
+            "span": math.sqrt(g["aspect_ratio"] * d["wing_area"]),
+            "cd0": float(np.real(ae["cd0"])),
+            "k1": float(np.real(ae["k1"])),
+            "cl_max_clean": float(np.real(ae["cl_max_clean"])),
             "wing_mass_factor": float(np.real(ph.wing_mass_factor(q))),
         }
     segs = []
@@ -754,14 +799,18 @@ def compare_reference(p: dict, design: dict, reference: dict | None) -> dict | N
     rust_obj = reference.get("objective")
     py_at_rust = float(ph.objective_value(sized, obj_name))
     ours = float(ph.objective_value({**design, "w0": design["w0"]}, obj_name))
+    # With the geometry model on, drag polar and wing weight come from the geometry, which the Rust
+    # reference (fixed CD0/K) does not model, so the two objectives are not like for like.
+    comparable = not p.get("geometry")
     return {
         "available": True,
+        "comparable": comparable,
         "rust": {"ws": ws_r, "loading": l_r, "objective": rust_obj},
         "physics_parity": {
             "required_loading_rel_diff": abs(req - l_r) / l_r if req else None,
             "objective_rel_diff": abs(py_at_rust - rust_obj) / abs(rust_obj) if rust_obj else None,
         },
-        "objective_rel_improvement": (rust_obj - ours) / abs(rust_obj) if rust_obj else None,
+        "objective_rel_improvement": (rust_obj - ours) / abs(rust_obj) if rust_obj and comparable else None,
         "ws_rel_diff": abs(design["ws"] - ws_r) / ws_r,
     }
 
@@ -770,6 +819,8 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
     t0 = time.perf_counter()
     if raw_options and raw_options.get("geometry") is not None:
         p = {**p, "geometry": normalise_geometry(raw_options["geometry"])}
+    if raw_options and raw_options.get("cost") is not None:
+        p = {**p, "cost": normalise_cost(raw_options["cost"])}
     o = resolve_options(p, raw_options or {})
     start = starting_point(p, o)
     prob = build(p, o, start)
@@ -798,7 +849,8 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
         "constraints": analysis["constraints"],
         "kkt": analysis["kkt"],
         "sensitivities": analysis.get("sensitivities", []),
-        "design_variables": [{"param": "ws"}, {"param": "loading"}] + [{"param": d["param"], "lower": d["lower"], "upper": d["upper"]} for d in o["design_variables"]],
+        "design_variables": [{"param": "ws"}, {"param": "loading"}]
+        + [{"param": d["param"], "lower": d["lower"], "upper": d["upper"]} for d in o["design_variables"]],
         "envelope": [{"ws": q["ws"], "required": q["required"], "driver": q["driver"], "per": q["per"]} for q in start["scan"]],
         "wing_loading_cap": ph.wing_loading_cap(_project_at(p, prob, o))[0],
     }
@@ -813,6 +865,10 @@ def run(p: dict, raw_options: dict | None = None, reference: dict | None = None)
     ref = compare_reference(p, design, reference)
     if ref is not None:
         result["reference"] = ref
+    if p.get("geometry"):
+        b = float(ph.objective_value(start["sized"], p["objective"]))
+        ours = float(ph.objective_value(design, p["objective"]))
+        result["baseline"] = {"label": "start geometry at its best wing loading", "objective": b, "improvement": (b - ours) / abs(b) if b else None}
     result["seconds"] = time.perf_counter() - t0
     return _clean(result)
 

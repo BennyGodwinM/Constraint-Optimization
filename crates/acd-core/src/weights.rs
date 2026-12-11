@@ -29,6 +29,7 @@ pub const KG_TO_LB: f64 = 2.204_622_621_848_776;
 
 /// Optional corrections that tie the statistical empty weight to the design point.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Adjust {
     /// Reference T/W (or P/W) already contained in the regression. When set, empty weight changes
     /// by `W0 (loading - ref) / engine_specific`.
@@ -199,6 +200,7 @@ impl RoskamClass {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WeightModel {
     /// Original closure from `Masses` (`fixed_fraction`, `wing_mass_per_area`, `engine_specific`).
