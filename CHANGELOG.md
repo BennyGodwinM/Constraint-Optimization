@@ -9,6 +9,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Added
+- Cost objective for trade studies: Raymer's modified DAPCA IV (Ch. 18, Eqs. 18.1 to 18.9) as `acd pareto --objectives w0,cost` and a Cost choice on the Trade study tab, with a `[cost]` project section (quantity, flight-test aircraft, material factor, engines, avionics, wrap rates). The cost is a ranking number in 2012 dollars. Not yet an MDO objective in the Python engine.
+
 ### Fixed
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
   a stray empty `scipy` wheel or `__pycache__` folders (#75).

@@ -44,6 +44,9 @@ pub struct Project {
     /// Weight model; default `simple` keeps the original closure.
     #[serde(default)]
     pub weight_model: WeightModel,
+    /// Acquisition cost inputs for the cost objective (Raymer DAPCA IV); all defaulted.
+    #[serde(default)]
+    pub cost: crate::cost::CostInputs,
     /// Configuration layout (airframe arrangement and lift system); default conventional.
     #[serde(default)]
     pub layout: Layout,
@@ -84,7 +87,7 @@ impl Project {
         if let Ok(toml::Value::Table(t)) = toml::from_str::<toml::Value>(text) {
             const KNOWN: &[&str] = &[
                 "name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model",
-                "layout", "mission", "constraints", "sweep", "mdo", "tools",
+                "layout", "mission", "constraints", "sweep", "mdo", "tools", "cost",
             ];
             if let Some(k) = t.keys().find(|k| !KNOWN.contains(&k.as_str())) {
                 return Err(ProjectError::Invalid(format!("unknown top-level key `{k}` (expected one of: {})", KNOWN.join(", "))));
