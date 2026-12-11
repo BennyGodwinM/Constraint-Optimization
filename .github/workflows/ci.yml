@@ -3,15 +3,84 @@ on:
   pull_request:
   push:
     branches: [main]
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Oldest Rust the workspace is expected to build with. Raise it deliberately, never by accident.
+  MSRV: "1.82"
 jobs:
   test:
+    name: test (Windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace
-      - run: cargo build --release --workspace
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --workspace --locked
+
+  # fmt, clippy, MSRV and ruff currently REPORT without blocking (continue-on-error): the app code
+  # predates these checks. Once the app thread has cleaned them up, delete the continue-on-error line
+  # of each job (and add the job names to branch protection) to make them gates.
+  fmt:
+    name: rustfmt (report only)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    name: clippy (report only)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  msrv:
+    name: MSRV (report only)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.MSRV }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --locked
+
+  locked:
+    name: Cargo.lock is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo metadata --locked --format-version 1 > /dev/null
+
+  ruff:
+    name: ruff (report only)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+        with:
+          args: check python
+      - uses: astral-sh/ruff-action@v3
+        with:
+          args: format --check python
+
   ui-smoke:
     runs-on: ubuntu-latest
     steps:
@@ -19,6 +88,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: sudo apt-get update && sudo apt-get install -y xvfb libxkbcommon-x11-0 libgl1-mesa-dri libegl1
-      - run: cargo build -p acd-ui
+      - run: cargo build -p acd-ui --locked
       - name: Visit every tab under software GL
         run: LIBGL_ALWAYS_SOFTWARE=1 ACD_UI_SELFTEST=1 xvfb-run -a -s "-screen 0 1400x850x24" ./target/debug/acd-ui
