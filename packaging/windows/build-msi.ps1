@@ -23,9 +23,10 @@ $esc = $lic -replace '\\', '\\\\' -replace '\{', '\{' -replace '\}', '\}' -repla
 $rtf = Join-Path $here "license.generated.rtf"
 "{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\f0\fs20 $esc}" | Set-Content $rtf -Encoding ascii
 
+$icon = Join-Path $here "acd.ico"
 wix build (Join-Path $here "acd.wxs") `
     -arch x64 -ext WixToolset.UI.wixext `
-    -d Version=$num -d Source=$Source -d Icon=(Join-Path $here "acd.ico") -d LicenseRtf=$rtf `
+    -d "Version=$num" -d "Source=$Source" -d "Icon=$icon" -d "LicenseRtf=$rtf" `
     -o $Out
 if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
 Write-Host "Built $Out"
