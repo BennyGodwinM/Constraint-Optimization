@@ -16,7 +16,13 @@ fi
 if [[ "$what" == all || "$what" == pdf ]]; then
   python3 -m sphinx -b latex -j auto . "$out/latex"
   # latexmk handles the repeated XeLaTeX runs, the index and the bibliography.
-  make -C "$out/latex" LATEXMKOPTS="-interaction=nonstopmode -halt-on-error" >/dev/null
+  # The bibliography is rendered by sphinxcontrib-bibtex, so latexmk must not run bibtex itself.
+  if ! make -C "$out/latex" LATEXMKOPTS="-interaction=nonstopmode -halt-on-error -bibtex-" >"$out/latex/make.out" 2>&1; then
+    echo "latexmk failed; tail of make output and log:" >&2
+    tail -40 "$out/latex/make.out" >&2
+    tail -60 "$out/latex/acd-user-guide.log" >&2 || true
+    exit 1
+  fi
   mkdir -p "$out/pdf"
   cp "$out/latex/acd-user-guide.pdf" "$out/pdf/"
   # LaTeX sources as a zip (sources, figures, fonts, style files; no build products).
