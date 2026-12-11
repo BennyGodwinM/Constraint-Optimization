@@ -1,0 +1,114 @@
+use acd_core::pareto::{pareto_front, Metric};
+use acd_core::units::UnitSystem;
+use acd_core::{solve, Project};
+use acd_report::*;
+use calamine::{open_workbook_from_rs, Data, Reader, Xlsx};
+use std::io::Cursor;
+
+const EXAMPLE: &str = include_str!("../../../examples/fighter.toml");
+
+fn setup() -> (Project, acd_core::Solution) {
+    let p = Project::from_toml(EXAMPLE).unwrap();
+    let s = solve(&p);
+    (p, s)
+}
+
+fn count(hay: &[u8], needle: &str) -> usize {
+    let n = needle.as_bytes();
+    hay.windows(n.len()).filter(|w| *w == n).count()
+}
+
+#[test]
+fn summary_pdf_is_one_page_with_expected_content() {
+    let (p, s) = setup();
+    let r = ReportInput::new(&p, &s, UnitSystem::Imperial);
+    let pdf = summary_pdf(&r);
+    assert!(pdf.starts_with(b"%PDF-1.4"));
+    assert!(pdf.ends_with(b"%%EOF\n"));
+    assert_eq!(count(&pdf, "/Type /Page "), 1);
+    for t in ["Lightweight fighter", "Takeoff 1500 ft", "Weight buildup".to_uppercase().as_str(), "Mission", "lb", "psf"] {
+        assert!(count(&pdf, t) > 0, "missing {t}");
+    }
+    assert_eq!(pdf, summary_pdf(&r), "deterministic");
+    let si = summary_pdf(&ReportInput::new(&p, &s, UnitSystem::Si));
+    assert!(count(&si, "kg") > 0 && count(&si, "psf") == 0);
+}
+
+#[test]
+fn buildup_pdf_is_multi_page_and_includes_pareto() {
+    let (p, s) = setup();
+    let pr = pareto_front(&p, &s, &[Metric::TakeoffWeight, Metric::FuelWeight], Some(&[0.5, 0.5]));
+    let r = ReportInput::new(&p, &s, UnitSystem::Si).with_pareto(&pr);
+    let pdf = buildup_pdf(&r);
+    assert!(count(&pdf, "/Type /Page ") >= 4);
+    assert!(count(&pdf, "TRADE STUDY") > 0);
+    assert_eq!(pdf, buildup_pdf(&r));
+    let plain = buildup_pdf(&ReportInput::new(&p, &s, UnitSystem::Si));
+    assert!(count(&plain, "TRADE STUDY") == 0);
+}
+
+#[test]
+fn xlsx_has_sheets_values_and_chart() {
+    let (p, s) = setup();
+    let pr = pareto_front(&p, &s, &[Metric::TakeoffWeight, Metric::InstalledPower], None);
+    let r = ReportInput::new(&p, &s, UnitSystem::Imperial).with_pareto(&pr);
+    let bytes = xlsx(&r).unwrap();
+    assert!(count(&bytes, "xl/charts/chart1.xml") > 0, "embedded chart");
+    assert_eq!(bytes, xlsx(&r).unwrap(), "deterministic");
+    let mut wb: Xlsx<_> = open_workbook_from_rs(Cursor::new(bytes)).unwrap();
+    let names = wb.sheet_names();
+    for n in ["Inputs", "Constraint curves", "Design point", "Weight buildup", "Mission", "Surface grid", "Pareto"] {
+        assert!(names.iter().any(|x| x == n), "sheet {n} in {names:?}");
+    }
+    let d = s.design.as_ref().unwrap();
+    // Design point: first quantity is takeoff weight in lb.
+    let dp = wb.worksheet_range("Design point").unwrap();
+    assert_eq!(dp.get((3, 0)), Some(&Data::String("Takeoff weight".into())));
+    let Some(Data::Float(w0)) = dp.get((3, 1)) else { panic!("w0 cell") };
+    assert!((w0 - d.sized.w0 / 0.45359237).abs() < 1e-6);
+    assert_eq!(dp.get((3, 2)), Some(&Data::String("lb".into())));
+    // Weight buildup fractions sum to one.
+    let wbs = wb.worksheet_range("Weight buildup").unwrap();
+    let total: f64 = (3..8).map(|r| match wbs.get((r, 1)) { Some(Data::Float(v)) => *v, other => panic!("{other:?}") }).sum();
+    assert!((total - d.sized.w0 / 0.45359237).abs() < 1e-6);
+    // Curves: header plus one row per sample.
+    let cc = wb.worksheet_range("Constraint curves").unwrap();
+    assert_eq!(cc.height() as usize, s.curve.len() + 1);
+    // Surface grid dimensions.
+    let sg = wb.worksheet_range("Surface grid").unwrap();
+    assert_eq!(sg.height() as usize, s.surface.loading.len() + 2);
+    // Mission rows.
+    let ms = wb.worksheet_range("Mission").unwrap();
+    assert!(ms.height() as usize >= d.sized.mission.segments.len() + 3);
+    // Pareto sheet has every front point.
+    let ps = wb.worksheet_range("Pareto").unwrap();
+    assert_eq!(ps.height() as usize, pr.front.len() + 3);
+    // Inputs include the project name path.
+    let inp = wb.worksheet_range("Inputs").unwrap();
+    assert!(inp.rows().any(|row| row[0] == Data::String("aero.cd0".into())));
+}
+
+#[test]
+fn infeasible_design_still_produces_files() {
+    let (mut p, _) = setup();
+    p.masses.fixed_fraction = 0.99;
+    let s = solve(&p);
+    assert!(s.design.is_none());
+    let r = ReportInput::new(&p, &s, UnitSystem::Si);
+    assert!(count(&summary_pdf(&r), "No feasible design point") > 0);
+    assert!(buildup_pdf(&r).starts_with(b"%PDF"));
+    assert!(xlsx(&r).unwrap().len() > 1000);
+}
+
+#[test]
+fn write_all_creates_requested_files() {
+    let (p, s) = setup();
+    let r = ReportInput::new(&p, &s, UnitSystem::Si);
+    let dir = std::env::temp_dir().join(format!("acd-report-test-{}", std::process::id()));
+    let formats = Format::parse_list("pdf,xlsx,html,json,csv").unwrap();
+    let files = write_all(&r, &formats, &dir).unwrap();
+    assert_eq!(files.len(), 7);
+    assert!(files.iter().all(|f| f.metadata().unwrap().len() > 100));
+    assert!(Format::parse_list("pdf,doc").is_err());
+    let _ = std::fs::remove_dir_all(dir);
+}

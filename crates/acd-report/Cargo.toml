@@ -1,0 +1,15 @@
+[package]
+name = "acd-report"
+description = "PDF, Excel, HTML, CSV and JSON reports for acd designs (pure Rust)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+acd-core = { path = "../acd-core" }
+rust_xlsxwriter = "0.79"
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+calamine = "0.34"

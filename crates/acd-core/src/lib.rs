@@ -4,6 +4,7 @@ pub mod constraints;
 pub mod layout;
 pub mod methods;
 pub mod mission;
+pub mod pareto;
 pub mod project;
 pub mod propulsion;
 pub mod report;
