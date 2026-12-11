@@ -3,7 +3,11 @@ use clap::{Parser, Subcommand};
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(name = "acd-mdo", version, about = "OpenMDAO optimization and constraint analysis for acd projects")]
+#[command(
+    name = "acd-mdo",
+    version,
+    about = "OpenMDAO optimization and constraint analysis for acd projects"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,

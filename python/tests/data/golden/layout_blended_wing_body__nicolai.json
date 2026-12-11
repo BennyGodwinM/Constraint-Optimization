@@ -10,6 +10,7 @@
    "k1": 0.045,
    "k2": 0.0
   },
+  "aero_buildup": null,
   "constraints": [
    {
     "altitude": 0.0,
@@ -121,7 +122,7 @@
   "loading": 0.24487670477004359,
   "objective": 65425.25273017891,
   "w0": 65425.25273017891,
-  "empty": 32852.44827512408,
+  "empty": 32852.44827512407,
   "fuel": 12572.804455574047,
   "active": [
    "Top of climb 300 ft/min at 35k"

@@ -148,12 +148,39 @@ pub fn buildup(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem)
             theme::card_frame(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 theme::card_title(ui, "Methods compared");
-                for (m, s) in results {
-                    match &s.design {
-                        Some(d) => ui.label(format!("{}: {} at W/S {}, {} {:.3}", m.label(), u.fmt(Dim::Mass, d.objective), u.fmt(Dim::WingLoading, d.ws), s.axis_label, d.loading)),
-                        None => ui.label(format!("{}: no feasible design", m.label())),
-                    };
-                }
+                let base = results.first().and_then(|(_, s)| s.design.as_ref()).map(|d| d.objective);
+                let max = results.iter().filter_map(|(_, s)| s.design.as_ref()).map(|d| d.objective).fold(1e-9, f64::max);
+                egui::Grid::new("methods_cmp").striped(true).num_columns(6).spacing([14.0, 6.0]).show(ui, |ui| {
+                    for h in ["Method", "Objective", "", "vs primary", "W/S", &s.axis_label] {
+                        ui.label(egui::RichText::new(h).color(p.dim));
+                    }
+                    ui.end_row();
+                    for (m, s) in results {
+                        ui.label(m.label());
+                        match &s.design {
+                            Some(d) => {
+                                ui.label(egui::RichText::new(u.fmt(Dim::Mass, d.objective)).strong());
+                                let (r, _) = ui.allocate_exact_size(egui::vec2(160.0, 12.0), egui::Sense::hover());
+                                ui.painter().rect_filled(r, 3.0, p.dim.gamma_multiply(0.2));
+                                let f = (d.objective / max) as f32;
+                                ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(r.width() * f, r.height())), 3.0, p.accent);
+                                match base {
+                                    Some(b0) if b0 > 0.0 => ui.label(format!("{:+.1}%", 100.0 * (d.objective - b0) / b0)),
+                                    _ => ui.label(""),
+                                };
+                                ui.label(u.fmt(Dim::WingLoading, d.ws));
+                                ui.label(format!("{:.3}", d.loading));
+                            }
+                            None => {
+                                ui.colored_label(p.bad, "no feasible design");
+                                for _ in 0..4 {
+                                    ui.label("");
+                                }
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
             });
         }
     });

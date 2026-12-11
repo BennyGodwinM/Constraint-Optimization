@@ -313,6 +313,30 @@ pub const TOPICS: &[Topic] = &[
         ..E
     },
     Topic {
+        key: "constraint.climb_gradient",
+        title: "Climb gradient constraint (FAR 25)",
+        summary: "Thrust needed to climb at a required gradient, flown at a multiple of the stall speed of a flap configuration, as the FAR 25 climb rules are written.",
+        equation: "T/W = (beta/alpha) (gamma + CD/CL),  CL = CLmax / k^2\none engine out: multiply by N/(N-1)",
+        symbols: &[("gamma", "required gradient (0.024 = 2.4 percent)"), ("k", "speed over stall speed (1.2 second segment, 1.3 landing climb)"), ("N", "engines installed")],
+        effect: "Because speed follows the stall speed, the required thrust loading does not depend on wing loading: it draws as a horizontal line. More flap lift (CLmax) lowers it; landing gear drag (CDR) raises it. Set the engine count in the constraint's engines_total for one-engine-inoperative cases.",
+        pitfalls: "Ground effect is ignored. The gradient limit values depend on the number of engines (FAR 25.121 second segment: 2.4, 2.7, 3.0 percent for 2, 3, 4 engines).",
+        source: "Roskam, Airplane Design Part I, Sec. 3.4.6 and Eq. 3.31; Raymer 6th ed., Eq. 5.27.",
+        related: &["constraint.climb", "constraint.master_equation"],
+        ..E
+    },
+    Topic {
+        key: "constraint.requirements",
+        title: "MIL-STD-3013 definitions",
+        summary: "Replaces your takeoff, landing, ceiling, maximum-speed and turn cases by the military specification's definitions of those cases.",
+        equation: "takeoff: total distance over a 50 ft obstacle, liftoff at 1.10 Vs\nceilings: rate of climb 100 / 300 / 500 ft/min\nmax speed: Ps = 500 ft/min margin",
+        symbols: &[("Vs", "stall speed")],
+        effect: "Your distances, altitudes and Mach numbers are kept; the definition behind each number changes, so the case is usually harder than a plain ground roll. Cases the class has no requirement for are left alone.",
+        pitfalls: "A takeoff distance written for a plain ground roll can become infeasible over a 50 ft obstacle. The editor then says what distance first works. The set is the class's, e.g. fighter, trainer, transport.",
+        source: "MIL-STD-3013 (2003), definitions of the cases; see the requirements library for paragraph citations.",
+        related: &["constraint.takeoff_roll", "constraint.landing_roll", "constraint.specific_excess_power"],
+        ..E
+    },
+    Topic {
         key: "constraint.takeoff_roll",
         title: "Takeoff roll constraint",
         summary: "Thrust needed to leave the ground within a given ground distance.",
