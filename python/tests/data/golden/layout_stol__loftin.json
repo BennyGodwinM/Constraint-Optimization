@@ -1,0 +1,224 @@
+{
+ "source": "layout_stol.toml with method = loftin",
+ "project": {
+  "aero": {
+   "cd0": 0.03,
+   "cl_max_clean": 1.5,
+   "cl_max_landing": 2.0,
+   "cl_max_takeoff": 1.8,
+   "delta_cd0_takeoff": 0.0,
+   "k1": 0.06,
+   "k2": 0.0
+  },
+  "aero_buildup": null,
+  "constraints": [
+   {
+    "altitude": 3048.0,
+    "beta": 0.9,
+    "cdr": 0.0,
+    "mach": null,
+    "name": "Cruise 180 kt at 10k",
+    "speed": 92.60000000000001,
+    "type": "cruise"
+   },
+   {
+    "altitude": 1524.0,
+    "beta": 0.95,
+    "cdr": 0.0,
+    "mach": null,
+    "name": "Climb 1500 ft/min at 5k",
+    "rate": 7.62,
+    "speed": 72.02222222222223,
+    "type": "climb"
+   },
+   {
+    "altitude": 0.0,
+    "beta": 0.9,
+    "cdr": 0.0,
+    "name": "Stall 60 kt",
+    "speed": 30.866666666666667,
+    "type": "stall"
+   }
+  ],
+  "layout": {
+   "kind": "conventional",
+   "lift_system": "stol",
+   "stol_distance": 250.0
+  },
+  "masses": {
+   "engine_specific": 300.0,
+   "fixed_fraction": 0.28,
+   "fuel_reserve_factor": 1.1,
+   "payload": 1200.0,
+   "wing_mass_per_area": 25.0
+  },
+  "method": "loftin",
+  "mission": [
+   {
+    "fraction": 0.97,
+    "name": "Takeoff, climb",
+    "type": "fixed"
+   },
+   {
+    "altitude": 3048.0,
+    "mach": null,
+    "name": "Cruise",
+    "range": 555600.0,
+    "sfc": 0.0001388888888888889,
+    "speed": 92.60000000000001,
+    "type": "cruise"
+   },
+   {
+    "fraction": 0.995,
+    "name": "Descent, landing",
+    "type": "fixed"
+   }
+  ],
+  "name": "STOL utility (layout example)",
+  "objective": "takeoff_weight",
+  "propulsion": {
+   "eta": 0.8,
+   "kind": "propeller",
+   "lapse": "pressure_ratio"
+  },
+  "sweep": {
+   "loading_max": null,
+   "n_loading": 100,
+   "n_ws": 200,
+   "ws_max": 4500.0,
+   "ws_min": 400.0
+  },
+  "units": "imperial",
+  "weight_model": {
+   "kind": "simple"
+  }
+ },
+ "design": {
+  "ws": 682.0525175911965,
+  "loading": 32.15503812721974,
+  "objective": 48165.27191060396,
+  "w0": 48165.27191060396,
+  "empty": 36925.283684074726,
+  "fuel": 10039.988226529242,
+  "active": [
+   "Cruise 180 kt at 10k"
+  ]
+ },
+ "constraint_names": [
+  "Cruise 180 kt at 10k",
+  "Climb 1500 ft/min at 5k",
+  "STOL takeoff roll 250 m (layout)"
+ ],
+ "wing_loading_limits": [
+  [
+   "Stall 60 kt",
+   972.6001069825387
+  ],
+  [
+   "STOL landing roll 250 m (layout)",
+   682.0525175911965
+  ]
+ ],
+ "curve": [
+  {
+   "ws": 400.0,
+   "required": 53.305825600490344,
+   "per_constraint": [
+    53.305825600490344,
+    35.735747665788224,
+    3.0484810165379685
+   ],
+   "objective": null
+  },
+  {
+   "ws": 428.34698669258256,
+   "required": 49.887575756216535,
+   "per_constraint": [
+    49.887575756216535,
+    34.181237707712064,
+    3.267190269164589
+   ],
+   "objective": null
+  },
+  {
+   "ws": 456.6939733851651,
+   "required": 46.90069035959594,
+   "per_constraint": [
+    46.90069035959594,
+    32.82699623284028,
+    3.4911843496272024
+   ],
+   "objective": null
+  },
+  {
+   "ws": 485.04096007774774,
+   "required": 44.26953941277033,
+   "per_constraint": [
+    44.26953941277033,
+    31.63791069298254,
+    3.720408452391078
+   ],
+   "objective": null
+  },
+  {
+   "ws": 513.3879467703302,
+   "required": 41.93519671902316,
+   "per_constraint": [
+    41.93519671902316,
+    30.586623571538603,
+    3.9548084600519484
+   ],
+   "objective": null
+  },
+  {
+   "ws": 541.7349334629129,
+   "required": 39.85106964191606,
+   "per_constraint": [
+    39.85106964191606,
+    29.651503422804577,
+    4.194331477891973
+   ],
+   "objective": null
+  },
+  {
+   "ws": 570.0819201554955,
+   "required": 37.97983271029621,
+   "per_constraint": [
+    37.97983271029621,
+    28.81522124451026,
+    4.43892613183105
+   ],
+   "objective": null
+  },
+  {
+   "ws": 598.428906848078,
+   "required": 36.29123273592998,
+   "per_constraint": [
+    36.29123273592998,
+    28.063731465323542,
+    4.688542722950397
+   ],
+   "objective": null
+  },
+  {
+   "ws": 626.7758935406605,
+   "required": 34.76048953446343,
+   "per_constraint": [
+    34.76048953446343,
+    27.385529451607876,
+    4.943133293759667
+   ],
+   "objective": null
+  },
+  {
+   "ws": 655.1228802332431,
+   "required": 33.36711184856577,
+   "per_constraint": [
+    33.36711184856577,
+    26.771101779049047,
+    5.2026516397343086
+   ],
+   "objective": null
+  }
+ ]
+}

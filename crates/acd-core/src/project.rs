@@ -98,7 +98,7 @@ impl Project {
         if let Ok(toml::Value::Table(t)) = toml::from_str::<toml::Value>(text) {
             const KNOWN: &[&str] = &[
                 "name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model",
-                "layout", "mission", "constraints", "sweep", "mdo", "tools",
+                "layout", "mission", "constraints", "sweep", "mdo", "tools", "aero_buildup",
             ];
             if let Some(k) = t.keys().find(|k| !KNOWN.contains(&k.as_str())) {
                 return Err(ProjectError::Invalid(format!("unknown top-level key `{k}` (expected one of: {})", KNOWN.join(", "))));
