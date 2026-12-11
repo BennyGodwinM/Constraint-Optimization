@@ -137,8 +137,9 @@ pub fn candidates(p: &Project, s: &Solution) -> Vec<Candidate> {
     let vmax = crate::cost::max_speed_kmh(&p.constraints);
     let mmax = crate::cost::max_mach(&p.constraints);
     let propeller = p.propulsion.is_propeller();
+    let aero = p.effective_aero();
     let eval = |ws: f64, l: f64, on_boundary: bool| -> Option<Candidate> {
-        let z = size(&p.masses, &p.mission, &p.aero, ws, l)?;
+        let z = size(&p.masses, &p.mission, &aero, ws, l)?;
         let w_n = z.w0 * G0;
         Some(Candidate { ws, loading: l, w0: z.w0, empty: z.empty, fuel: z.fuel, wing_area: w_n / ws, installed: l * w_n, cost: crate::cost::estimate(&cost_in, z.empty, vmax, mmax, l * w_n, propeller).per_aircraft, on_boundary })
     };

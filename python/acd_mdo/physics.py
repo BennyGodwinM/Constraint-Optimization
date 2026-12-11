@@ -201,7 +201,23 @@ def _finish(prop, beta, a, m, v, t_w, ev: ConstraintEval, track_lapse: bool = Fa
     return ev
 
 
+def thrust_available_factor(c: dict) -> float:
+    """``Constraint::thrust_available_factor``: part-throttle factor times (n - 1) / n with one engine out."""
+    n = c.get("engines_total")
+    oei = (n - 1) / n if n is not None and n >= 2 else 1.0
+    return c.get("thrust_factor", 1.0) * oei
+
+
 def evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", layout: dict | None = None) -> ConstraintEval:
+    """Evaluate ``c`` (see ``_evaluate``) and apply the constraint's available-thrust factor to loading results."""
+    ev = _evaluate(c, aero, prop, ws, method, layout)
+    f = thrust_available_factor(c)
+    if f != 1.0 and ev.kind == "loading" and not ev.impossible:
+        ev.required = ev.required / f
+    return ev
+
+
+def _evaluate(c: dict, aero: dict, prop: dict, ws, method: str = "mattingly", layout: dict | None = None) -> ConstraintEval:
     """Evaluate constraint ``c`` at takeoff wing loading ``ws`` (N/m2) under ``method``.
 
     Mirrors ``acd_core::methods::evaluate``: Torenbeek and Loftin override only the takeoff and
@@ -570,9 +586,16 @@ def _nicolai(c: dict, aero: dict, prop: dict, ws) -> ConstraintEval | None:
 def effective_aero(p: dict) -> dict:
     """``ResolvedLayout::apply_aero``: the user's polar with the layout deltas applied."""
     a, d = p["aero"], p["layout"]
+    cd0, k1 = a["cd0"], a["k1"]
+    if p.get("aero_buildup"):
+        from . import aero_buildup as ab
+
+        b = p["aero_buildup"]
+        cd0 = ab.parasite(b, 1.0, b["mach"], b["altitude"])["cd0"]
+        k1 = ab.k1(b["aspect_ratio"], b["le_sweep_deg"])
     out = {
-        "cd0": a["cd0"] * d["cd0_factor"] + d["delta_cd0"],
-        "k1": a["k1"] * d["k1_factor"],
+        "cd0": cd0 * d["cd0_factor"] + d["delta_cd0"],
+        "k1": k1 * d["k1_factor"],
         "k2": a["k2"],
         "cl_max_clean": a["cl_max_clean"] * d["cl_max_clean_factor"],
         "cl_max_takeoff": a["cl_max_takeoff"] * d["cl_max_takeoff_factor"],

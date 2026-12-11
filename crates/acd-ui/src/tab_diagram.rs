@@ -113,6 +113,10 @@ pub fn buildup(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem)
                 }
             });
         });
+        if let Some(b) = &s.component_weights {
+            ui.add_space(8.0);
+            component_card(ui, b, d.sized.empty, &p);
+        }
         ui.add_space(8.0);
         theme::card_frame(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -144,13 +148,80 @@ pub fn buildup(ui: &mut egui::Ui, results: &[(Method, Solution)], u: UnitSystem)
             theme::card_frame(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 theme::card_title(ui, "Methods compared");
-                for (m, s) in results {
-                    match &s.design {
-                        Some(d) => ui.label(format!("{}: {} at W/S {}, {} {:.3}", m.label(), u.fmt(Dim::Mass, d.objective), u.fmt(Dim::WingLoading, d.ws), s.axis_label, d.loading)),
-                        None => ui.label(format!("{}: no feasible design", m.label())),
-                    };
-                }
+                let base = results.first().and_then(|(_, s)| s.design.as_ref()).map(|d| d.objective);
+                let max = results.iter().filter_map(|(_, s)| s.design.as_ref()).map(|d| d.objective).fold(1e-9, f64::max);
+                egui::Grid::new("methods_cmp").striped(true).num_columns(6).spacing([14.0, 6.0]).show(ui, |ui| {
+                    for h in ["Method", "Objective", "", "vs primary", "W/S", &s.axis_label] {
+                        ui.label(egui::RichText::new(h).color(p.dim));
+                    }
+                    ui.end_row();
+                    for (m, s) in results {
+                        ui.label(m.label());
+                        match &s.design {
+                            Some(d) => {
+                                ui.label(egui::RichText::new(u.fmt(Dim::Mass, d.objective)).strong());
+                                let (r, _) = ui.allocate_exact_size(egui::vec2(160.0, 12.0), egui::Sense::hover());
+                                ui.painter().rect_filled(r, 3.0, p.dim.gamma_multiply(0.2));
+                                let f = (d.objective / max) as f32;
+                                ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(r.width() * f, r.height())), 3.0, p.accent);
+                                match base {
+                                    Some(b0) if b0 > 0.0 => ui.label(format!("{:+.1}%", 100.0 * (d.objective - b0) / b0)),
+                                    _ => ui.label(""),
+                                };
+                                ui.label(u.fmt(Dim::WingLoading, d.ws));
+                                ui.label(format!("{:.3}", d.loading));
+                            }
+                            None => {
+                                ui.colored_label(p.bad, "no feasible design");
+                                for _ in 0..4 {
+                                    ui.label("");
+                                }
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
             });
         }
     });
+}
+
+/// Grouped component weight table with horizontal share bars (lb, the books' unit).
+fn component_card(ui: &mut egui::Ui, b: &acd_core::component_weights::Buildup, empty_kg: f64, p: &theme::Pal) {
+    let total = b.total_lb().max(1e-9);
+    theme::card_frame(ui.ctx()).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        theme::card_title(ui, &format!("Component weight buildup ({})", b.method));
+        theme::caption(ui, "Class II component lines; reported only, not used in sizing.", "buildup.components");
+        egui::Grid::new("components").num_columns(4).spacing([16.0, 5.0]).show(ui, |ui| {
+            for g in b.grouped() {
+                ui.label(egui::RichText::new(g.label).strong());
+                ui.label(egui::RichText::new(format!("{:.1} lb", g.lb)).strong());
+                bar(ui, (g.lb / total) as f32, p.accent, p);
+                ui.label(egui::RichText::new(format!("{:.1}%", g.pct)).strong());
+                ui.end_row();
+                for c in g.rows {
+                    ui.label(format!("   {}", c.name)).on_hover_text(&c.source);
+                    ui.label(format!("{:.1} lb", c.lb));
+                    bar(ui, (c.lb / total).clamp(0.0, 1.0) as f32, p.dim, p);
+                    ui.label(format!("{:.1}%", 100.0 * c.lb / total));
+                    ui.end_row();
+                }
+            }
+            ui.label(egui::RichText::new("Total").strong());
+            ui.label(egui::RichText::new(format!("{total:.1} lb")).strong());
+            ui.end_row();
+        });
+        let e = empty_kg / 0.453_592_37;
+        if e > 0.0 {
+            ui.add_space(4.0);
+            ui.label(format!("Sized empty weight {e:.1} lb: the buildup is {:+.1}% of it.", 100.0 * (total / e - 1.0)));
+        }
+    });
+}
+
+fn bar(ui: &mut egui::Ui, f: f32, c: egui::Color32, p: &theme::Pal) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(220.0, 12.0), egui::Sense::hover());
+    ui.painter().rect_filled(r, 3.0, p.dim.gamma_multiply(0.2));
+    ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(r.width() * f.clamp(0.0, 1.0), r.height())), 3.0, c);
 }

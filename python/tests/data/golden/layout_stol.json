@@ -10,6 +10,7 @@
    "k1": 0.06,
    "k2": 0.0
   },
+  "aero_buildup": null,
   "constraints": [
    {
     "altitude": 3048.0,

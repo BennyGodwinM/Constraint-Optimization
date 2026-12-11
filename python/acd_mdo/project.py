@@ -120,7 +120,24 @@ def _fill(where: str, raw: dict, spec: dict, dims: dict) -> dict:
 # must fail loudly with its name, never be ignored (a silently ignored field gives a result
 # that differs from the Rust one without warning).
 
-TOP_LEVEL = {"name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model", "layout", "mission", "constraints", "sweep", "mdo"}
+# `component_weights` is a Rust-side report-only buildup; it never affects sizing, so it is accepted and ignored.
+TOP_LEVEL = {
+    "name",
+    "units",
+    "objective",
+    "method",
+    "aero",
+    "propulsion",
+    "masses",
+    "weight_model",
+    "layout",
+    "mission",
+    "constraints",
+    "sweep",
+    "mdo",
+    "aero_buildup",
+    "component_weights",
+}
 METHODS = ("mattingly", "torenbeek", "loftin", "raymer", "nicolai")
 STALL_CONFIGS = ("clean", "takeoff", "landing")
 LANDING_MODELS = ("simple", "mattingly")
@@ -412,6 +429,8 @@ def normalise(raw: dict) -> dict:
     if aero["cd0"] <= 0 or aero["k1"] <= 0:
         raise ProjectError("aero.cd0 and aero.k1 must be positive")
     p["aero"] = aero
+    if raw.get("aero_buildup") is not None:
+        p["aero_buildup"] = normalise_aero_buildup(raw["aero_buildup"])
 
     prop_raw = raw.get("propulsion") or {}
     kind = prop_raw.get("kind")
@@ -470,6 +489,8 @@ def normalise(raw: dict) -> dict:
                 "cdr",
                 "delta_isa",
                 "enabled",
+                "thrust_factor",
+                "engines_total",
                 *CONSTRAINT_FIELDS[t],
                 *(("configuration",) if t == "stall" else ()),
                 *(("model",) if t == "landing_roll" else ()),
@@ -489,6 +510,12 @@ def normalise(raw: dict) -> dict:
                 raise ProjectError(f"constraints[{i}].model must be one of {list(LANDING_MODELS)}")
         if "delta_isa" in c:
             con["delta_isa"] = _num(f"constraints[{i}]", "delta_isa", c["delta_isa"], None)
+        if "thrust_factor" in c:
+            con["thrust_factor"] = _num(f"constraints[{i}]", "thrust_factor", c["thrust_factor"], None)
+            if not con["thrust_factor"] > 0:
+                raise ProjectError(f"constraint '{con['name']}' needs thrust_factor > 0")
+        if "engines_total" in c:
+            con["engines_total"] = int(_num(f"constraints[{i}]", "engines_total", c["engines_total"], None))
         con["beta"] = _num(f"constraints[{i}]", "beta", c.get("beta", 1.0), None)
         con["cdr"] = _num(f"constraints[{i}]", "cdr", c.get("cdr", 0.0), None)
         if not (0 < con["beta"] <= 1.2):
@@ -568,6 +595,46 @@ GEOMETRY_KEYS = {
     "ar_exponent",
     "xcm",
 }
+
+
+AERO_BUILDUP_KEYS = {"components", "misc_d_over_q", "leakage_fraction", "roughness", "mach", "altitude_m", "aspect_ratio", "le_sweep_deg"}
+COMPONENT_KEYS = {"name", "form", "s_wet", "length", "q", "laminar", "tc", "xc_max", "sweep_max_t_deg", "fineness", "legacy_form_factor"}
+
+
+def normalise_aero_buildup(raw: dict) -> dict:
+    """``[aero_buildup]``: component drag buildup that replaces aero.cd0 and aero.k1 (see acd_core::aero_buildup).
+
+    The Rust bridge sends ``shape`` as a nested table (``form`` inside it); the TOML form is flat.
+    """
+    if not isinstance(raw, dict):
+        raise ProjectError("[aero_buildup] must be a table")
+    _strict("aero_buildup", raw, AERO_BUILDUP_KEYS)
+    for k in ("mach", "aspect_ratio", "components"):
+        if k not in raw:
+            raise ProjectError(f"aero_buildup is missing '{k}'")
+    comps = []
+    for i, c in enumerate(raw["components"]):
+        flat = {**{k: v for k, v in c.items() if k != "shape"}, **dict(c.get("shape", {}))}
+        _strict(f"aero_buildup.components[{i}]", flat, COMPONENT_KEYS)
+        if flat.get("form") not in ("lifting", "fuselage", "nacelle"):
+            raise ProjectError(f"aero_buildup.components[{i}].form must be lifting, fuselage or nacelle")
+        out = {k: (v if isinstance(v, (str, bool)) else float(v)) for k, v in flat.items()}
+        out.setdefault("q", 1.0)
+        out.setdefault("laminar", 0.0)
+        if out["form"] == "fuselage":
+            out.setdefault("legacy_form_factor", False)
+        comps.append(out)
+    rough = raw.get("roughness")
+    return {
+        "components": comps,
+        "misc_d_over_q": float(raw.get("misc_d_over_q", 0.0)),
+        "leakage_fraction": float(raw.get("leakage_fraction", 0.0)),
+        "roughness": None if rough is None else float(rough[0] if isinstance(rough, list) else rough),
+        "mach": float(raw["mach"]),
+        "altitude": float(raw.get("altitude_m", 0.0)),
+        "aspect_ratio": float(raw["aspect_ratio"]),
+        "le_sweep_deg": float(raw.get("le_sweep_deg", 0.0)),
+    }
 
 
 def normalise_cost(raw: dict) -> dict:
@@ -673,6 +740,8 @@ def with_params(p: dict, values: dict) -> dict:
     }
     if p.get("geometry"):
         q["geometry"] = dict(p["geometry"])
+    if p.get("aero_buildup"):
+        q["aero_buildup"] = p["aero_buildup"]
     if p.get("cost"):
         q["cost"] = dict(p["cost"])
     for path, v in values.items():
