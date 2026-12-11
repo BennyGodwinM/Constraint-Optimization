@@ -9,18 +9,20 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+## [0.2.1] - Live optimizer, cost model and FAR 25 groundwork
+
+### Added
+- The OpenMDAO tab and the top-bar Optimize button run the engine live: stage, job count, objective trace and the design point found so far appear while it works, and Cancel stops the engine instead of ignoring its answer.
+- Climb-gradient constraint (`type = "climb_gradient"`) for the FAR 25 climb rules (second segment, approach climb, landing climb): gradient flown at a multiple of the configuration's stall speed, with `engines_total` for one-engine-out cases. Editor form, help topic and Python parity included; the tactical airlifter example carries the three FAR 25 cases (Roskam Part I Sec. 3.4.6).
+
+### Changed
+- CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
+
 ### Fixed
 - OpenMDAO `cost` objective: the jet engine cost coefficient is 3112 as printed in Raymer Eq. 18.8 (p. 697), not 1548; Python now agrees with the Rust cost model (#20).
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
   a stray empty `scipy` wheel or `__pycache__` folders (#75).
 - The bundled engine no longer writes `__pycache__` into the install folder, so uninstalling the MSI removes it completely.
-### Changed
-- CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
-### Added
-- The OpenMDAO tab and the top-bar Optimize button run the engine live: stage, job count, objective trace and the design point found so far appear while it works, and Cancel stops the engine instead of ignoring its answer.
-- Climb-gradient constraint (`type = "climb_gradient"`) for the FAR 25 climb rules (second segment, approach climb, landing climb): gradient flown at a multiple of the configuration's stall speed, with `engines_total` for one-engine-out cases. Editor form, help topic and Python parity included; the tactical airlifter example carries the three FAR 25 cases (Roskam Part I Sec. 3.4.6).
-
-### Fixed (v0.2.0)
 - Physically invalid inputs are rejected at load with the field name, in Rust and the Python engine: fixed mission fraction outside (0, 1], `fuel_reserve_factor` below 1, non-positive `wing_mass_per_area`, propeller `eta` outside (0, 1], CLmax above 10, non-positive sfc (#95).
 - Statistical weight models (Raymer, Roskam, BWB) no longer report negative engine or tiny wing masses: the regression empty weight is split into plain wing and engine estimates (kept positive) plus "other" (#70).
 - Unknown keys in project files are rejected by name (#71).
@@ -28,6 +30,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - Sidebar sliders show their full labels above a full-width track; the Buildup tab now has a stacked mass bar, per-item share bars and margin bars (#73).
 - `acd run` validates `--format` and `--pareto` before solving; the thread count honours RAYON_NUM_THREADS (#75).
 - `acd pareto | head` exits quietly on a closed pipe (#74).
+
 ## [0.2.0] - Methods, requirements library and component weights
 
 ### Added
@@ -122,7 +125,8 @@ First release: Windows only, free and open source (MIT).
 - Windows release pipeline that bundles a private Python/OpenMDAO runtime.
 - Release management: changelog, versioning policy (`RELEASING.md`), pull request template.
 
-[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/BennyGodwinM/Constraint-Optimization/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BennyGodwinM/Constraint-Optimization/releases/tag/v0.1.0
