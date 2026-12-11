@@ -9,6 +9,10 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Added
+- Raymer method overlay (Aircraft Design: A Conceptual Approach, 6th ed., ch. 5): takeoff by the takeoff
+  parameter (curves digitised from Fig. 5.4) and landing by Eq. 5.11. Select it as `method = "raymer"`.
+
 ### Fixed
 - Windows release: the bundled Python could not import the engine (the embeddable build ignores
   `PYTHONPATH`), which failed the packaging step. The engine folder is now listed in the `._pth` file.
