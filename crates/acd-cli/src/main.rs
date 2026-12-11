@@ -76,6 +76,10 @@ enum Cmd {
     },
     /// Detect and run external analysis tools (ASWING, DUST, MBDyn, MYSTRAN, CalculiX).
     Tools(tools_cmd::ToolsArgs),
+    /// Gradient-based optimization with the OpenMDAO engine (needs Python; see `acd engine`).
+    Mdo(acd_mdo::cli::MdoArgs),
+    /// Show which Python and OpenMDAO the optimizer would use.
+    Engine(acd_mdo::cli::EngineArgs),
 }
 
 fn load(path: &PathBuf) -> Result<Project, String> {
@@ -130,6 +134,8 @@ fn run(cli: Cli) -> Result<(), String> {
         }
         Cmd::Pareto(a) => pareto_cmd::run(a),
         Cmd::Tools(a) => tools_cmd::run(a),
+        Cmd::Mdo(a) => acd_mdo::cli::run_mdo(a),
+        Cmd::Engine(a) => acd_mdo::cli::run_engine(a),
         Cmd::Check { project } => {
             let p = load(&project)?;
             println!("ok: '{}' with {} constraints and {} mission segments", p.name, p.constraints.len(), p.mission.len());
