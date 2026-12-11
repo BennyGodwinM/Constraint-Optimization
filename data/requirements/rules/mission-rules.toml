@@ -1,0 +1,123 @@
+# MIL-STD-3013 (2003) cruise, loiter, descent, reserve and mission ground rules.
+schema = 1
+
+[[rule]]
+id = "cruise.altitude_limits"
+topic = "cruise"
+title = "Cruise altitude limits"
+statement = "Unpressurized aircraft cruise at most 10,000 ft (pressure altitude) without oxygen masks and 25,000 ft with masks; a pressure suit is needed for extended periods above 50,000 ft in a pressurized vehicle. Cruise altitude never exceeds the cruise ceiling."
+basis = "spec"
+values = { max_no_oxygen = "10000 ft", max_oxygen_mask = "25000 ft", pressure_suit_above = "50000 ft" }
+source = [
+  { doc = "mil-std-3013", para = "3.5.1", quote = "the cruise altitude without oxygen masks will not exceed 10,000 ft", pdf_page = 35 },
+  { doc = "mil-std-3013", para = "3.5.1", quote = "A pressure suit is required for extended periods above", pdf_page = 35 },
+]
+
+[[rule]]
+id = "cruise.speed_definitions"
+topic = "cruise"
+title = "Cruise speed definitions"
+statement = "Long-range cruise is the higher of the two speeds giving 99% of maximum nmi per pound of fuel. Maximum cruise speed is the highest level speed at Maximum Continuous (Intermediate if augmented) thrust. The specified maximum speed should sit slightly below the thrust-equals-drag speed, for example where the maximum steady rate of climb is 500 ft/min, because the aircraft only approaches the limit asymptotically."
+basis = "spec"
+values = { long_range_fraction_of_max_sr = 0.99, level_speed_rate_of_climb_margin = "500 ft/min" }
+source = [
+  { doc = "mil-std-3013", para = "3.5.7", quote = "99-percent (99%) of the maximum nautical miles per pound of fuel", pdf_page = 35 },
+  { doc = "mil-std-3013", para = "3.5.16.1", quote = "the speed at which the maximum steady-state rate-of-climb potential is 500 ft per minute", pdf_page = 37 },
+]
+
+[[rule]]
+id = "cruise.mission_ground_rules"
+topic = "cruise"
+title = "Mission cruise ground rules"
+statement = "Unless specified, cruise is a cruise climb at optimum long-range speed (maximum-range speed for fighter and attack), not above the cruise ceiling. Climb to cruise is at Intermediate (jets) or Maximum Continuous (propeller) thrust. All fuel-consumption data not based on flight test is increased 5%; engine bleed and accessory losses are applied in every phase."
+basis = "spec"
+values = { fuel_consumption_tolerance = "5 %", fighter_attack_cruise_speed = "text: maximum range", other_cruise_speed = "text: long range" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.3", quote = "all cruise segments shall be performed in a cruise climb", pdf_page = 56 },
+  { doc = "mil-std-3013", para = "4.1.13", quote = "shall be increased by 5-percent (5%)", pdf_page = 54 },
+  { doc = "mil-std-3013", para = "4.2.2.2.2", quote = "Intermediate (Military) thrust (power) shall be used for", pdf_page = 56 },
+]
+
+[[rule]]
+id = "loiter.ground_rules"
+topic = "loiter"
+title = "Loiter ground rules"
+statement = "Loiter is 1 g level flight at maximum endurance speed and altitude away from the combat area, and at or slightly below corner speed in or near the combat area. Specialized tasks (banked orbits, search, patrol) add fuel."
+basis = "spec"
+values = { load_factor = "1 g", speed_far_from_combat = "text: maximum endurance", speed_near_combat = "text: at or below corner speed" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.6", quote = "loiter segments shall consist of 1G, level flight at maximum endurance", pdf_page = 57 },
+  { doc = "mil-std-3013", para = "3.6.3.1", quote = "at or slightly below corner speed", pdf_page = 37 },
+]
+
+[[rule]]
+id = "descent.ground_rules"
+topic = "descent"
+title = "Descent ground rules"
+statement = "No time, distance or fuel is credited for descent from a subsonic segment; descent from a supersonic segment is credited. A realistic descent is at flight idle with a speed schedule of 2.5 nmi per 1000 ft of altitude change, or the lesser of cruise speed and 250 KCAS, or maximum L/D speed."
+basis = "spec"
+values = { descent_slope = "text: 2.5 nmi/1000 ft", descent_speed_limit = "250 kcas" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.8", quote = "the speed for a descent starting at a point 2.5 nm/1000 ft of altitude change", pdf_page = 58 },
+  { doc = "mil-std-3013", para = "4.2.8", quote = "cruise speed or 250 KCAS, whichever is less", pdf_page = 58 },
+]
+
+[[rule]]
+id = "reserves.land_fuel"
+topic = "reserves"
+title = "Landing reserves, land operations"
+statement = "Reserve is a percentage of total initial fuel plus a loiter at maximum endurance speed: common pairs are 5% + 20 min at sea level (fighter, attack, trainer profiles), 5% + 30 min at sea level (bomber, transport, tanker, AWACS profiles), 5% + 20 min at 10,000 ft, 5% + 10 min, and 10% + 0 min. Alternative: fuel for 10% more mission time or 20 min, whichever is greater, at maximum endurance speed at 10,000 ft (turbine) or cruise altitude (piston). Third: a missed approach plus flight to an alternate with 30 min final reserve."
+basis = "spec"
+values = { initial_fuel_fraction = "5 %", loiter_time_fighter_attack_trainer = "20 min", loiter_time_bomber_transport_tanker = "30 min", loiter_altitude = "0 ft", alt_extra_time_fraction = "10 %", alt_min_time = "20 min", alt_altitude_turbine = "10000 ft", final_reserve_time = "30 min" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.9.1", quote = "One measure is a specified percentage of total initial fuel plus fuel consumed for a specified time, at maximum", pdf_page = 59 },
+  { doc = "mil-std-3013", para = "4.2.9.1", quote = "increase the mission time by 10-percent (10%) or", pdf_page = 59 },
+  { doc = "mil-std-3013", para = "4.2.9.1", quote = "Fuel for flight to an alternate field", pdf_page = 10 },
+]
+
+[[rule]]
+id = "reserves.carrier"
+topic = "reserves"
+title = "Landing reserves, carrier operations"
+statement = "Carrier reserves are calculated for an 89.8 F tropical day. A VFR pass: Intermediate climb 63 to 600 ft and 180 deg turn at 20 deg bank at 120% Vpa, 1 nmi downwind at 600 ft, 180 deg turn at Vpa, then 1 nmi final at 300 ft. An IFR pass: climb 75 to 1200 ft, 3 nmi downwind at 1200 ft, 4 nmi final at 600 ft. 100 nmi BINGO: climb to best altitude, cruise, idle descent to 10,000 ft at 250 KCAS, 10 min loiter at 10,000 ft. Or a fixed quantity (typically 3000 or 4000 lb)."
+basis = "spec"
+values = { temperature = "89.8 degF", vfr_pattern_altitude = "600 ft", ifr_pattern_altitude = "1200 ft", bingo_range = "100 nmi", bingo_loiter = "10 min", bingo_loiter_altitude = "10000 ft", pattern_speed_factor = 1.2, turn_bank = "20 deg", fixed_reserve_low = "3000 lb", fixed_reserve_high = "4000 lb" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.9.2", quote = "carrier operations landing reserves are to be calculated for an 89.8", pdf_page = 60 },
+  { doc = "mil-std-3013", para = "4.2.9.2.3", quote = "A 100 nautical mile BINGO landing reserve fuel allowance is defined as follows", pdf_page = 61 },
+  { doc = "mil-std-3013", para = "4.2.9.2.4", quote = "A landing reserve is a specified quantity of fuel (typically 3000 or 4000 lb).", pdf_page = 62 },
+]
+
+[[rule]]
+id = "reserves.vertical_landing"
+topic = "reserves"
+title = "Landing reserves, vertical landing (STOVL)"
+statement = "Loiter 10 min at maximum endurance speed at sea level standard day (89.8 F for carrier) plus 5% of total fuel onboard at takeoff, or a number of vertical landing passes at mission landing weight, or a 100 nmi BINGO profile."
+basis = "spec"
+values = { loiter_time = "10 min", fuel_fraction = "5 %" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.9.3", quote = "fuel required for 10 minutes of loiter at maximum endurance speed at sea level, standard day", pdf_page = 62 },
+]
+
+[[rule]]
+id = "mission.refuel_time"
+topic = "mission"
+title = "Air refueling time allowances"
+statement = "Time allowances for refueling segments: 15 min for fighter and attack receivers; 30 min for transports, strategic bombers and tanker/receiver pairs; 60 min for a tanker off-loading fuel. Rendezvous and refuel distance is credited only for bombers and cargo/transports; for buddy refuel the distance is credited."
+basis = "spec"
+values = { fighter_attack_receiver = "15 min", transport_bomber = "30 min", tanker_offload = "60 min" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.7", quote = "15 minutes for fighter and attack receiver air vehicles", pdf_page = 58 },
+  { doc = "mil-std-3013", para = "4.2.7", quote = "60 minutes for tanker air vehicle off-loading fuel", pdf_page = 58 },
+]
+
+[[rule]]
+id = "mission.mission_definitions"
+topic = "mission"
+title = "Combat weight, non-mission-based"
+statement = "Without a specified mission, combat weight is the weight with 50% of the initial fuel consumed; fighters and attack aircraft are presented at ingress and withdrawal conditions (fighters withdraw with half the air-to-air missiles expended, attack aircraft with all air-to-ground stores expended). Mission-based combat weight follows the profile."
+basis = "spec"
+values = { nonmission_combat_fuel_consumed = "50 %" }
+source = [
+  { doc = "mil-std-3013", para = "3.10.12.2", quote = "condition will be presented with 50-percent (50%) of total initial fuel consumed", pdf_page = 47 },
+]
