@@ -116,21 +116,19 @@ pub fn solve_with(p: &Project, method: Method) -> Solution {
     let max_req = curve.iter().filter_map(|c| c.required).fold(0.0_f64, f64::max);
     let l_max = p.sweep.loading_max.unwrap_or(if max_req > 0.0 { 1.4 * max_req } else { 1.0 });
     let l_grid = linspace(l_max / p.sweep.n_loading as f64, l_max, p.sweep.n_loading);
-    let rows: Vec<Vec<Option<f64>>> = l_grid
-        .par_iter()
-        .map(|&l| {
-            ws_grid
-                .iter()
-                .zip(&curve)
-                .zip(&fuel_fracs)
-                .map(|((&ws, c), &ff)| match c.required {
-                    Some(r) if l >= r => crate::sizing::size_core(&p.masses, &p.weight_model, lay, ff, aero, ws, l).map(|s| s.objective(p.objective)),
-                    _ => None,
-                })
-                .collect()
-        })
-        .collect();
-    let surface = Surface { ws: ws_grid.clone(), loading: l_grid, objective: rows.into_iter().flatten().collect() };
+    // Fill the grid in place, one row of the surface per task: no per-row allocation or flatten copy.
+    let nx = ws_grid.len();
+    let mut grid: Vec<Option<f64>> = vec![None; nx * l_grid.len()];
+    grid.par_chunks_mut(nx).zip(l_grid.par_iter()).for_each(|(row, &l)| {
+        for (j, cell) in row.iter_mut().enumerate() {
+            if let Some(r) = curve[j].required {
+                if l >= r {
+                    *cell = crate::sizing::size_core(&p.masses, &p.weight_model, lay, fuel_fracs[j], aero, ws_grid[j], l).map(|s| s.objective(p.objective));
+                }
+            }
+        }
+    });
+    let surface = Surface { ws: ws_grid.clone(), loading: l_grid, objective: grid };
 
     // Minimum along the boundary, refined with golden-section search.
     let f = |ws: f64| -> f64 {

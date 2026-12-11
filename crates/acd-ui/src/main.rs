@@ -319,24 +319,24 @@ impl App {
         });
         egui::CollapsingHeader::new("Aerodynamics").default_open(true).show(ui, |ui| {
             let a = &mut self.project.aero;
-            ch |= ui.add(egui::Slider::new(&mut a.cd0, 0.008..=0.05).text("CD0")).changed();
-            ch |= ui.add(egui::Slider::new(&mut a.k1, 0.03..=0.25).text("K1")).changed();
-            ch |= ui.add(egui::Slider::new(&mut a.cl_max_clean, 0.8..=2.2).text("CLmax clean")).changed();
-            ch |= ui.add(egui::Slider::new(&mut a.cl_max_takeoff, 1.0..=3.0).text("CLmax takeoff")).changed();
-            ch |= ui.add(egui::Slider::new(&mut a.cl_max_landing, 1.0..=3.5).text("CLmax landing")).changed();
+            ch |= ui.add(egui::Slider::new(&mut a.cd0, 0.008..=0.05).clamping(egui::SliderClamping::Never).text("CD0")).changed();
+            ch |= ui.add(egui::Slider::new(&mut a.k1, 0.03..=0.25).clamping(egui::SliderClamping::Never).text("K1")).changed();
+            ch |= ui.add(egui::Slider::new(&mut a.cl_max_clean, 0.8..=2.2).clamping(egui::SliderClamping::Never).text("CLmax clean")).changed();
+            ch |= ui.add(egui::Slider::new(&mut a.cl_max_takeoff, 1.0..=3.0).clamping(egui::SliderClamping::Never).text("CLmax takeoff")).changed();
+            ch |= ui.add(egui::Slider::new(&mut a.cl_max_landing, 1.0..=3.5).clamping(egui::SliderClamping::Never).text("CLmax landing")).changed();
         });
         egui::CollapsingHeader::new("Weights").default_open(true).show(ui, |ui| {
             let m = &mut self.project.masses;
             let scale = self.units.show(Dim::Mass, 1.0).0;
             let unit = self.units.show(Dim::Mass, 1.0).1;
             let mut payload = m.payload.0 * scale;
-            if ui.add(egui::Slider::new(&mut payload, 100.0 * scale..=60000.0 * scale).logarithmic(true).text(format!("payload ({unit})"))).changed() {
+            if ui.add(egui::Slider::new(&mut payload, 100.0 * scale..=60000.0 * scale).logarithmic(true).clamping(egui::SliderClamping::Never).text(format!("payload ({unit})"))).changed() {
                 m.payload.0 = payload / scale;
                 ch = true;
             }
-            ch |= ui.add(egui::Slider::new(&mut m.fixed_fraction, 0.05..=0.45).text("fixed fraction")).changed();
-            ch |= ui.add(egui::Slider::new(&mut m.wing_mass_per_area, 5.0..=80.0).text("wing kg/m²")).changed();
-            ch |= ui.add(egui::Slider::new(&mut m.engine_specific, 2.0..=15.0).text("engine T/W")).changed();
+            ch |= ui.add(egui::Slider::new(&mut m.fixed_fraction, 0.05..=0.45).clamping(egui::SliderClamping::Never).text("fixed fraction")).changed();
+            ch |= ui.add(egui::Slider::new(&mut m.wing_mass_per_area, 5.0..=80.0).clamping(egui::SliderClamping::Never).text("wing kg/m²")).changed();
+            ch |= ui.add(egui::Slider::new(&mut m.engine_specific, 2.0..=15.0).clamping(egui::SliderClamping::Never).text("engine T/W")).changed();
         });
         if ch {
             self.dirty = true;
