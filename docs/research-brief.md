@@ -67,14 +67,74 @@ replacing it. Relevant for the later commercial (FAR/CS 25) mode:
 Planned: `Method::Torenbeek` for takeoff and OEI constraints, once equations are
 transcribed and checked page by page.
 
+## 3a. Layouts and component weight models
+
+Implemented in `crates/acd-core/src/{layout,weights,sizing}.rs`. Project files gain two
+additive, defaulted fields; omitting both reproduces the original results exactly.
+
+```toml
+layout = "canard"                      # or a [layout] table with kind, lift_system, overrides
+[weight_model]                         # default kind = "simple"
+kind = "roskam"
+class = "transport_jet"
+reference_loading = 0.3                # optional: keep T/W and W/S sensitivity
+reference_wing_loading = 5500.0
+```
+
+**Weight models.** `simple` is the original closure. `raymer` implements Raymer 6th ed.
+Table 3.1 (`We/W0 = A W0^C Kvs`; the copy read numbers this chapter 3; metric `A` for kg, composite
+0.95, variable sweep 1.04), all 16 classes. `roskam` implements Roskam Part I Eq. (2.16) and
+Table 2.15 (`log10 WE = (log10 WTO - A)/B`, lb): twin-engine propeller, business jet, regional
+turboprop, transport jet, trainers (piston, turboprop), fighters (jet clean / with external
+load), flying boat, supersonic cruise. The twin-engine row reproduces the book's Example 1
+(7,900 lb -> about 4,900 lb). `raymer_custom` / `roskam_custom` take user constants. Regressions
+do not depend on `W/S` or `T/W`, so optional `reference_*` fields add the wing and engine mass
+difference from a reference point. The closure `W0 = Wpay / (1 - f_fuel - f_lift - We/W0(W0))`
+is a scalar fixed-point iteration: closed form per surface cell, parallel over the grid.
+
+*Not implemented, with reason:* Raymer's component ("advanced") regressions and Roskam
+Part V (the Drive connector text stopped inside Chapter 4 / first pages; PDFs over 10 MB cannot
+be downloaded); Roskam Table 2.15 rows for homebuilt, single-engine piston, agricultural and
+military patrol/bomb/transport (text layer scrambled, assignment of A/B not reliable). Use the
+custom variants with constants from the printed table.
+
+**Layouts.** `LayoutKind` x `LiftSystem`, each a set of explicit deltas on the user's
+conventional baseline (`Deltas`: CD0 and K1 factors, CLmax clean/takeoff/landing factors with
+trim loss, additive CD0, tail-removed fixed-fraction factor, wing-mass factor, statistical
+empty-weight factor) plus a lift-system mass fraction and added constraints. Every delta can be
+overridden in the `[layout]` table.
+
+| Item | Value | Provenance |
+|---|---|---|
+| Flying wing CD0, K1 | x0.41, x1.57 | derived, Torenbeek 2013 Table 5.2 (AWA vs DWB: CL*, (L/D)max; `CD0 = CL*/(2 L/D)`, `K = CD0/CL*^2`), transport class |
+| BWB CD0, K1 | x0.47, x1.32 | derived, Torenbeek Table 5.2 (BWB vs DWB) |
+| Tandem clean CLmax | x1.055 | Torenbeek Sec. 6.6 (joined wing, trimmed CLmax +4 to 7%) |
+| Tandem flap effectiveness | x0.98 | direction from Torenbeek Sec. 6.6; value placeholder |
+| Canard K1, CLmax trim loss | x1.05, x0.95 to 0.97 | direction from Torenbeek Sec. 4.3, 6.4.1; values placeholder |
+| Hover power loading | `margin sqrt(DL/2rho)/FM` | actuator-disk momentum theory (textbook, not from the library) |
+| All tail/structure mass factors | see `LayoutKind::deltas` | placeholder (Torenbeek gives direction only: Sec. 5.1 flying wing, Sec. 6.7 twin-fuselage bending moment at least 50% lower) |
+| STOL: CLmax x1.30, +0.004 CD0, 0.02 mass, 300 m rolls | | placeholder |
+| VTOL: hover margin 1.2, DL 500 N/m2, FM 0.7, lift units 2000 W/kg, tilt mass 0.06, vectored mass 0.03, added CD0 | | placeholder |
+
+Raymer ch. 4 to 6 and Roskam Part II could not be read in full, so no coefficient was taken
+from them. Replace the placeholders as you obtain book or program data.
+
+Constraints added by layouts: STOL adds takeoff-roll and landing-roll constraints at
+`stol_distance`; tiltrotor / vectored thrust add a hover floor on the installed loading
+(propeller: power loading from momentum theory; jet: thrust-to-weight >= margin); lift + cruise
+carries the hover requirement as a lift-unit mass fraction. Use `Project::resolve()` for the
+effective aero model and constraint list (reports should call it so they show what was solved).
+
+Examples: `examples/layout_*.toml` (canard, tandem, flying wing, twin boom, BWB transport,
+STOL, VTOL tiltrotor, VTOL lift+cruise, V/STOL vectored) and `examples/weights_*.toml`.
+
 ## 3. Roadmap and open items
 
 1. Method overlay: Mattingly/Nicolai (done), Raymer, Torenbeek, Gudmundsson, each selectable
    and overlaid on one diagram. Needs the books.
 2. Military requirement library (MIL-STD-1797 style flying-qualities and performance cases),
    one aircraft class at a time.
-3. Unconventional layouts as weight/aero model plug-ins (canard, flying wing, BWB, tandem,
-   twin boom, VTOL/STOL), one by one.
+3. Unconventional layouts: first version done (section 3a); replace placeholders with book data.
 4. OpenMDAO bridge: ship a bundled Python runtime, run the solver as a child process, and
    exchange the project and results as JSON over stdio. The Rust engine stays the default;
    OpenMDAO is used when gradient-based multi-variable optimization is requested.
