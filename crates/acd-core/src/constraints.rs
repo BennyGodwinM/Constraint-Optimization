@@ -82,6 +82,18 @@ pub enum ConstraintKind {
         n: f64,
         ps: Speed,
     },
+    /// Climb gradient flown at a multiple of the stall speed of a configuration, as the FAR 25
+    /// climb requirements are written (FAR 25.111, 25.119, 25.121). `T/W = (beta/alpha)(gamma + CD/CL)`
+    /// at `CL = CLmax / k^2`, so the thrust loading does not depend on wing loading. Use
+    /// `engines_total` for the one-engine-inoperative cases and `cdr` for landing gear.
+    ClimbGradient {
+        altitude: Length,
+        /// Required gradient (rise over run, e.g. 0.024 for 2.4 percent).
+        gradient: f64,
+        /// Speed as a multiple of the stall speed of `configuration` (1.2 second segment, 1.3 landing climb).
+        speed_factor: f64,
+        configuration: StallConfig,
+    },
     /// Takeoff ground roll.
     TakeoffRoll {
         altitude: Length,
@@ -279,6 +291,19 @@ impl Constraint {
             ConstraintKind::SpecificExcessPower { altitude, mach, speed, n, ps } => {
                 let (m, v) = mach_speed(&self.atmosphere(altitude.0), *mach, *speed);
                 (altitude.0, m, v, *n, ps.0, aero.cl_max_clean)
+            }
+            ConstraintKind::ClimbGradient { altitude, gradient, speed_factor, configuration } => {
+                let a = self.atmosphere(altitude.0);
+                let (cl_max, extra) = match configuration {
+                    StallConfig::Clean => (aero.cl_max_clean, 0.0),
+                    StallConfig::Takeoff => (aero.cl_max_takeoff, aero.delta_cd0_takeoff),
+                    StallConfig::Landing => (aero.cl_max_landing, 0.0),
+                };
+                let k = *speed_factor;
+                let v = k * (2.0 * w / (a.density * cl_max)).sqrt();
+                let cl = cl_max / (k * k);
+                let cd = aero.cd0 + extra + self.cdr + aero.k1 * cl * cl + aero.k2 * cl;
+                return finish(prop, self.beta, &a, v / a.sound_speed, v, gradient + cd / cl);
             }
             ConstraintKind::Stall { altitude, speed, configuration } => {
                 let rho = self.atmosphere(altitude.0).density;
@@ -629,6 +654,38 @@ mod tests {
             let Limit::Loading(o) = c.evaluate(&a, &p, ws_opt * f) else { panic!() };
             assert!(o > t);
         }
+    }
+
+    /// FAR 25 style gradient: T/W = (beta/alpha)(gamma + CD/CL) at CL = CLmax/k^2, independent of W/S;
+    /// with one of two engines out the loading needed from the installed thrust doubles in the
+    /// `thrust_available_factor` sense (checked by the caller), here only the raw value is hand-checked.
+    #[test]
+    fn climb_gradient_matches_hand_calculation() {
+        let a = aero();
+        let p = Propulsion::HighBypass { throttle_ratio: 1.07 };
+        let c = Constraint {
+            name: "second segment".into(),
+            kind: ConstraintKind::ClimbGradient { altitude: Qty(0.0), gradient: 0.024, speed_factor: 1.2, configuration: StallConfig::Takeoff },
+            beta: 1.0,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+            thrust_factor: 1.0,
+            engines_total: Some(2),
+        };
+        let cl = a.cl_max_takeoff / 1.44;
+        let cd = a.cd0 + a.delta_cd0_takeoff + a.k1 * cl * cl;
+        let mut last = None;
+        for ws in [2000.0, 4000.0, 6000.0] {
+            let v = 1.2 * (2.0 * ws / (isa(0.0).density * a.cl_max_takeoff)).sqrt();
+            let alpha = p.alpha(0.0, v / isa(0.0).sound_speed);
+            let expect = (0.024 + cd / cl) / alpha;
+            let Limit::Loading(t) = c.evaluate(&a, &p, ws) else { panic!() };
+            assert!((t - expect).abs() / expect < 1e-9);
+            last = Some(t);
+        }
+        assert!(last.unwrap() > 0.024);
+        assert!((c.thrust_available_factor() - 0.5).abs() < 1e-12);
     }
 
     #[test]

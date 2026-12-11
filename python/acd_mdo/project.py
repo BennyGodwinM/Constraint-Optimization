@@ -52,6 +52,7 @@ CONSTRAINT_FIELDS = {
         "chute_cd": 0.0,
     },
     "stall": {"altitude": None, "speed": None},
+    "climb_gradient": {"altitude": None, "gradient": None, "speed_factor": None},
 }
 SEGMENT_FIELDS = {
     "fixed": {"fraction": None},
@@ -492,7 +493,7 @@ def normalise(raw: dict) -> dict:
                 "thrust_factor",
                 "engines_total",
                 *CONSTRAINT_FIELDS[t],
-                *(("configuration",) if t == "stall" else ()),
+                *(("configuration",) if t in ("stall", "climb_gradient") else ()),
                 *(("model",) if t == "landing_roll" else ()),
             },
         )
@@ -500,7 +501,7 @@ def normalise(raw: dict) -> dict:
             continue
         con = {"type": t, "name": str(c.get("name", f"constraint {i}"))}
         con.update(_fill(f"constraints[{i}]", c, CONSTRAINT_FIELDS[t], CONSTRAINT_DIMS))
-        if t == "stall":
+        if t in ("stall", "climb_gradient"):
             con["configuration"] = c.get("configuration", "clean")
             if con["configuration"] not in STALL_CONFIGS:
                 raise ProjectError(f"constraints[{i}].configuration must be one of {list(STALL_CONFIGS)}")

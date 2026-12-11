@@ -27,6 +27,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - `acd pareto | head` exits quietly on a closed pipe (#74).
 
 ### Added
+- Climb-gradient constraint (`type = "climb_gradient"`) for the FAR 25 climb rules (second segment, approach climb, landing climb): gradient flown at a multiple of the configuration's stall speed, with `engines_total` for one-engine-out cases. Editor form, help topic and Python parity included; the tactical airlifter example carries the three FAR 25 cases (Roskam Part I Sec. 3.4.6).
 - Tier 2 drag polar buildup module (`acd_core::aero_buildup`, Python mirror `acd_mdo.aero_buildup`): component skin
   friction and form factors (Raymer Eqs. 12.26 to 12.33), rough-skin cutoff Reynolds number, wing wetted area, Oswald
   efficiency (Eqs. 12.47 to 12.49) and Korn/Lock wave drag. Optional `[aero_buildup]` project table replaces `aero.cd0` and `aero.k1` (areas as ratios to wing area; example `aero_buildup_fighter.toml`), mirrored in the OpenMDAO engine (#18).
