@@ -1,0 +1,108 @@
+# MIL-STD-3013 (2003) climb, ceiling and maneuver definitions with ground rules.
+schema = 1
+
+[[rule]]
+id = "climb.engine_out"
+topic = "climb"
+title = "One-engine-inoperative rate of climb conditions"
+statement = "Engine-out climb is with the engine most critical to control inoperative, constant heading, up to 5 deg of bank into the failed engine; the failure condition (stopped, windmilling, feathered) is stated and the failed engine and trim drag included. Carrier alternate criteria: 200 ft/min at catapult emergency end speed (catapult minimum end speed + 10 kn) with gear and takeoff flaps down, and 500 ft/min on the carrier approach (landing flaps, gear down, 4 deg glide slope)."
+basis = "spec"
+values = { max_bank = "5 deg", carrier_catapult_min_roc = "200 ft/min", carrier_approach_min_roc = "500 ft/min", carrier_approach_glide_slope = "4 deg" }
+source = [
+  { doc = "mil-std-3013", para = "3.3.1.4", quote = "constant heading with up to 5 degrees", pdf_page = 33 },
+  { doc = "mil-std-3013", para = "3.3.1.4.1", quote = "The minimum rate-of-climb which is considered perceptible to the pilot and can provide a safe", pdf_page = 33 },
+  { doc = "mil-std-3013", para = "3.3.1.4.1", quote = "minimum rate-of-climb considered adequate to arrest the glide slope sink and", pdf_page = 33 },
+]
+
+[[rule]]
+id = "climb.gradient_definition"
+topic = "climb"
+title = "Climb gradient and steady rate of climb"
+statement = "Climb gradient (percent) is 100 tan(gamma), the altitude gained per horizontal distance; steady-state rate of climb is 101.27 Vtas (Fn - D)/W in ft/min with Vtas in knots. The dynamic rate of climb divides by the acceleration factor 1 + (Vtas/g)(dVtas/dh)."
+basis = "derived"
+values = { rate_constant = 101.27 }
+source = [
+  { doc = "mil-std-3013", para = "3.3.2", quote = "Climb gradient is the change in altitude per unit of horizontal distance", pdf_page = 34 },
+  { doc = "mil-std-3013", para = "3.3.1.3", quote = "Steady-state rate-of-climb is defined as the rate-of-climb for which the", pdf_page = 33 },
+]
+
+[[rule]]
+id = "ceiling.absolute"
+topic = "ceiling"
+title = "Absolute ceiling"
+statement = "Absolute ceiling is the altitude at which the maximum steady-state rate of climb is 0 ft/min (Ps = 0.0000 ft/s in level flight) for the specified configuration, weight and speed at the specified thrust. Use it as a rate-of-climb or Ps constraint at that altitude."
+basis = "spec"
+values = { rate_of_climb = "0 ft/min", ps = "0.0 ft/s" }
+source = [
+  { doc = "mil-std-3013", para = "3.4.1", quote = "potential is 0 ft per minute", pdf_page = 34 },
+]
+
+[[rule]]
+id = "ceiling.service"
+topic = "ceiling"
+title = "Service ceiling"
+statement = "Service ceiling is the altitude at which the maximum steady-state rate of climb is 100 ft/min (Ps = 1.6667 ft/s in level flight) for the specified configuration, weight and speed at the specified thrust. Use it as a rate-of-climb or Ps constraint at that altitude."
+basis = "spec"
+values = { rate_of_climb = "100 ft/min", ps = "1.6667 ft/s" }
+source = [
+  { doc = "mil-std-3013", para = "3.4.2", quote = "potential is 100 ft per minute for a specified configuration", pdf_page = 35 },
+]
+
+[[rule]]
+id = "ceiling.cruise"
+topic = "ceiling"
+title = "Cruise ceiling"
+statement = "Cruise ceiling is the altitude at which the maximum steady-state rate of climb is 300 ft/min (Ps = 5.0000 ft/s in level flight) for the specified configuration, weight and speed at Maximum Continuous (Intermediate if augmented) thrust. Use it as a rate-of-climb or Ps constraint at that altitude."
+basis = "spec"
+values = { rate_of_climb = "300 ft/min", ps = "5.0 ft/s" }
+source = [
+  { doc = "mil-std-3013", para = "3.4.3", quote = "potential is 300 ft per minute at Maximum Continuous", pdf_page = 35 },
+]
+
+[[rule]]
+id = "ceiling.combat"
+topic = "ceiling"
+title = "Combat ceiling"
+statement = "Combat ceiling is the altitude at which the maximum steady-state rate of climb is 500 ft/min (Ps = 8.3333 ft/s in level flight) for the specified configuration, weight and speed at the specified thrust. Use it as a rate-of-climb or Ps constraint at that altitude."
+basis = "spec"
+values = { rate_of_climb = "500 ft/min", ps = "8.3333 ft/s" }
+source = [
+  { doc = "mil-std-3013", para = "3.4.4", quote = "potential is 500 ft per minute for a specified configuration", pdf_page = 35 },
+]
+
+[[rule]]
+id = "maneuver.load_factor_definitions"
+topic = "maneuver"
+title = "Sustained and instantaneous load factor"
+statement = "Sustained load factor is the g attainable at Ps = 0 in steady flight for a given configuration, weight, altitude, speed and thrust. Instantaneous load factor is attainable with the energy state allowed to change, at maximum usable lift coefficient unless structure limits. Maneuver capability uses wind-axis load factor; structural limits use body-axis load factor."
+basis = "derived"
+values = { sustained_ps = "0 ft/s" }
+source = [
+  { doc = "mil-std-3013", para = "3.9.2.2.1", quote = "Sustained load factor is defined as the number of G", pdf_page = 44 },
+  { doc = "mil-std-3013", para = "3.9.2.2.2", quote = "Instantaneous load factor is defined as the number of G", pdf_page = 44 },
+]
+
+[[rule]]
+id = "maneuver.combat_fuel"
+topic = "maneuver"
+title = "Combat allowance (mission combat segment)"
+statement = "Combat fuel for mission sizing is one of: one 540 deg turn at maximum sustained load factor at the specified Mach and thrust at combat altitude; fuel for a 40,000 ft change in specific energy at Mach 0.9, 10,000 ft, standard day (fuel = dEs * fuel flow / Ps); or 5 min at Intermediate thrust at the specified Mach and altitude. Combat fuel is computed with weight credit for fuel burned and before stores are expended."
+basis = "spec"
+values = { turn_angle = "540 deg", energy_change_ft = 40000, energy_change_mach = 0.9, energy_change_altitude = "10000 ft", intermediate_time = "5 min" }
+source = [
+  { doc = "mil-std-3013", para = "4.2.5", quote = "40,000 ft change in specific energy, at .9 Mach, 10 000 ft, standard day", pdf_page = 57 },
+  { doc = "mil-std-3013", para = "4.2.5", quote = "5 minutes at Intermediate-rated thrust (power) at the specified Mach number and altitude", pdf_page = 57 },
+]
+
+[[rule]]
+id = "maneuver.ordnance_expenditure"
+topic = "maneuver"
+title = "Ordnance expenditure rules"
+statement = "Air-to-air missions expend half the ammunition and half of each missile type at the end of combat. Air-to-ground missions expend all air-to-ground ordnance at the end of combat and keep air-to-air missiles and ammunition. External tanks are retained unless specified; pylons and racks are always retained."
+basis = "spec"
+values = { air_to_air_expended_fraction = 0.5, air_to_ground_expended_fraction = 1.0 }
+source = [
+  { doc = "mil-std-3013", para = "4.1.5", quote = "Expend half of the ammunition and half of each type of onboard missile at the end of the combat segment", pdf_page = 53 },
+  { doc = "mil-std-3013", para = "4.1.5", quote = "Expend all air-to-ground ordnance at the end of combat", pdf_page = 53 },
+  { doc = "mil-std-3013", para = "4.1.7", quote = "Pylons, bomb racks, etc., shall always be retained when the external stores are dropped", pdf_page = 53 },
+]

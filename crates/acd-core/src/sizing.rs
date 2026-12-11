@@ -26,6 +26,7 @@ use crate::weights::WeightModel;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Masses {
     /// Payload plus crew (kg), carried the whole mission.
     pub payload: crate::units::Mass,
@@ -205,9 +206,18 @@ pub fn size_core(
             return None;
         }
         let w0 = payload / denom;
-        // Express the regression empty weight (net of corrections) as the "fixed" part.
-        let fixed = frac(w0)?;
-        (wing_adj, eng_adj, fixed, w0)
+        // The regression gives only the total empty weight (net of the optional corrections).
+        // Split it for reporting using the plain wing and engine estimates (never negative);
+        // the remainder is "other empty". If the plain estimates exceed 90 percent of the total
+        // they are scaled down so every item stays positive. The total is unchanged.
+        let total = frac(w0)? + wing_adj + eng_adj;
+        let (mut wf, mut ef) = (wing_frac.max(0.0), engine_frac.max(0.0));
+        if wf + ef > 0.9 * total {
+            let k = 0.9 * total / (wf + ef);
+            wf *= k;
+            ef *= k;
+        }
+        (wf, ef, total - wf - ef, w0)
     };
     let fuel = w0 * mission.fuel_fraction;
     let wing = w0 * wing_frac;

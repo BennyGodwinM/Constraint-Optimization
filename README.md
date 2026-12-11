@@ -3,7 +3,7 @@
 Open-source aircraft constraint analysis and sizing for Windows, written in Rust. Fast and
 multi-threaded; a CLI and a desktop UI share one engine.
 
-**Status: v0.1, early.** It sizes a fixed-wing aircraft from a constraint diagram and finds the
+**Status: early (see CHANGELOG.md for the current version).** It sizes a fixed-wing aircraft from a constraint diagram and finds the
 minimum-weight design point. See `docs/research-brief.md` for what is implemented, what is
 still to be verified against the textbooks, and the roadmap.
 
@@ -24,9 +24,13 @@ still to be verified against the textbooks, and the roadmap.
   of the optimum to every input, multistart, Pareto fronts, parametric studies, extra design
   variables, parallel studies, and the same textbook methods, layouts and weight models as the Rust engine (unsupported fields are rejected by name). See `python/README.md`.
 
-Not done yet: ASWING/DUST/MBDyn/MYSTRAN/CalculiX hooks, PDF/Excel export,
-Raymer/Torenbeek method overlays, military requirement library beyond the generic cases,
-unconventional-layout models.
+Also shipped: PDF, Excel, HTML, JSON and CSV reports; ASWING, DUST, MBDyn, MYSTRAN and CalculiX
+adapters (`acd tools`); Mattingly, Torenbeek, Loftin, Raymer and Nicolai constraint methods;
+class templates with a military requirement library; and conventional plus unconventional layouts.
+
+Not done yet: more layouts and requirement sets (see the open issues and milestones), the
+commercial FAR/CS Part 23 and 25 cases, and the user guide site (in review). Flight dynamics is
+out of scope; this is a design tool.
 
 ## Use
 
@@ -35,8 +39,9 @@ unconventional-layout models.
     cargo run --release -p acd-ui            # desktop app with live sliders
     cargo run --release -p acd-mdo -- run examples/turboprop_trainer.toml --out out   # OpenMDAO
 
-`acd example` prints the example project. Windows builds are attached to GitHub releases
-(push a `v*` tag).
+`acd example` prints the example project. Windows builds (portable zip, MSI installer and checksums) are attached to each
+[GitHub release](https://github.com/BennyGodwinM/Constraint-Optimization/releases); a version bump
+merged to `main` publishes one automatically (see `RELEASING.md`).
 
 ## Layout
 

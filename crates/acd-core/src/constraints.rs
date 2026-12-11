@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 /// Aerodynamic model: parabolic polar `CD = CD0 + K1 CL^2 + K2 CL`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Aero {
     pub cd0: f64,
     pub k1: f64,

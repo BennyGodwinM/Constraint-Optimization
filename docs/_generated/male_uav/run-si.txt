@@ -1,0 +1,7 @@
+MALE ISR UAV (example)  (solved in 1.1 ms on 4 threads)
+  objective      minimum takeoff weight = 3498.3 kg
+  W/S            958.8 N/m²
+  P/W (W/N)      16.242
+  wing area      35.8 m²
+  active         Climb 500 ft/min at 25k
+  buildup        payload 250.0 kg | fuel 1111.4 kg | wing 500.9 kg | engine 516.5 kg | other 1119.5 kg

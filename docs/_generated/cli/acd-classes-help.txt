@@ -1,0 +1,7 @@
+List the aircraft-class requirement presets
+
+Usage: acd classes [OPTIONS]
+
+Options:
+      --sources  Also print the source notes (read from a book / placeholder) for every class
+  -h, --help     Print help
