@@ -6,7 +6,7 @@ schema = 1
 id = "fighter"
 label = "Fighter / attack"
 summary = "Spec-defined criteria for fighter and attack aircraft, land- and carrier-based. Magnitudes the specification leaves to the program (distances, altitudes, Mach numbers, load factors) are marked program-defined; the class presets in the app supply typical numbers."
-profiles = ["cap", "intercept_subsonic", "intercept_supersonic", "fighter_sweep_medium", "cas_long", "cas_short", "interdiction_lo_lo_lo_lo", "interdiction_hi_lo_lo_hi", "interdiction_hi_med_med_hi", "ferry"]
+profiles = ["cap", "intercept_subsonic", "intercept_supersonic", "fighter_sweep_medium", "cas_long", "cas_short", "interdiction_lo_lo_lo_lo", "interdiction_hi_lo_lo_hi", "interdiction_hi_med_med_hi", "interdiction_lo_lo_lo_hi", "interdiction_hi_hi_hi_hi", "interdiction_self_escort", "sucap", "sead", "fighter_sweep_high", "recon_low_level", "recon_high_level", "ferry"]
 
   [[class.requirement]]
   id = "takeoff_total_distance"
@@ -212,7 +212,7 @@ profiles = ["cap", "intercept_subsonic", "intercept_supersonic", "fighter_sweep_
 id = "trainer"
 label = "Military jet trainer"
 summary = "Basic and advanced trainer criteria (the standard applies the Appendix B trainer profiles to basic and advanced trainers; combat trainers fly the parent type profile)."
-profiles = ["trainer_basic_familiarization", "trainer_basic_low_navigation", "trainer_basic_high_navigation", "trainer_advanced_weapons", "trainer_advanced_acm", "fac", "ferry"]
+profiles = ["trainer_basic_familiarization", "trainer_basic_low_navigation", "trainer_basic_high_navigation", "trainer_advanced_weapons", "trainer_advanced_acm", "trainer_basic_task_familiarization", "fac", "ferry"]
 
   [[class.requirement]]
   id = "takeoff_total_distance"
@@ -393,7 +393,7 @@ profiles = ["trainer_basic_familiarization", "trainer_basic_low_navigation", "tr
 id = "transport"
 label = "Transport / tanker / cargo"
 summary = "Cargo, tanker and AWACS criteria: critical field length, one-engine-out gradients, 30 min reserves, refuel allowances."
-profiles = ["transport_range", "transport_air_drop", "awacs", "tanker_rendezvous", "tanker_buddy", "ferry"]
+profiles = ["transport_range", "transport_radius", "transport_air_drop", "awacs", "electronics_corps", "electronics_division", "tanker_rendezvous", "tanker_buddy", "tanker_navy_rendezvous", "ferry"]
 
   [[class.requirement]]
   id = "takeoff_total_distance"
@@ -562,7 +562,7 @@ profiles = ["transport_range", "transport_air_drop", "awacs", "tanker_rendezvous
 id = "bomber"
 label = "Bomber / strike"
 summary = "Bomber criteria: high, medium and low-level profiles with 30 min reserves, critical field length, engine-out gradients."
-profiles = ["bomber_high_level", "bomber_medium_level", "bomber_low_level", "minelaying", "ferry"]
+profiles = ["bomber_high_level", "bomber_medium_level", "bomber_low_level", "bomber_high_level_penetration", "minelaying", "ferry"]
 
   [[class.requirement]]
   id = "takeoff_total_distance"
