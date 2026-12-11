@@ -1,0 +1,51 @@
+name: Auto release
+
+# When a version bump reaches main, publish the matching tag and GitHub Release (notes come from
+# the CHANGELOG.md section for that version), then run the Release workflow on the new tag so it
+# builds and attaches the Windows zip. Tags created with GITHUB_TOKEN do not trigger the tag-push
+# trigger of other workflows, so the Release workflow is dispatched explicitly.
+on:
+  push:
+    branches: [main]
+    paths: ["Cargo.toml", "CHANGELOG.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  tag-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version and check the tag
+        id: v
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "([^"]+)"/\1/')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
+            echo "Tag v$version already exists; nothing to release."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Extract release notes from CHANGELOG.md
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          awk -v h="## [$v]" 'index($0,h)==1{f=1;next} f&&/^## \[/{exit} f' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then echo "No CHANGELOG section for $v; add one before bumping the version." >&2; exit 1; fi
+          printf '\nWindows x64 build: acd-v%s-windows-x64.zip is attached by the Release workflow.\n' "$v" >> notes.md
+      - name: Create tag and release
+        if: steps.v.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="v${{ steps.v.outputs.version }}"
+          gh release create "$v" --target "$GITHUB_SHA" --title "$v" --notes-file notes.md
+          gh workflow run release.yml --ref "$v"

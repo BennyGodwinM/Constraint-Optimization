@@ -32,7 +32,8 @@ The `Changelog` workflow comments on pull requests that touch code but not `CHAN
 2. Rename **Unreleased** in `CHANGELOG.md` to the new version and date, add a fresh **Unreleased**
    heading, and update the compare links.
 3. Set `version` in the root `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, and merge.
-4. Tag `main`: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
-5. The `Release` workflow builds the Windows zip and attaches it; the `Docs` workflow attaches the
-   PDF guide. Replace the generated release notes with the matching `CHANGELOG.md` section.
-6. Close the milestone and open the next one's tracking in the roadmap issues.
+4. Merging the bump to `main` is the release: the `Auto release` workflow creates tag `vX.Y.Z` and
+   the GitHub Release (notes = the `CHANGELOG.md` section) and dispatches the `Release` workflow,
+   which builds the Windows zip and attaches it. The `Docs` workflow attaches the PDF guide.
+   (Manual fallback: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`.)
+5. Close the milestone and open the next one's tracking in the roadmap issues.
