@@ -8,6 +8,7 @@ pub mod mission;
 pub mod pareto;
 pub mod project;
 pub mod propulsion;
+pub mod requirements;
 pub mod report;
 pub mod sizing;
 pub mod solve;

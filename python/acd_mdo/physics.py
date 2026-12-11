@@ -358,10 +358,13 @@ def _obstacle_distance(g: dict, tw):
     sin_th = g["alpha_c"] / g["beta"] * tw - q * g["cd_climb"] / w
     if _re(sin_th) <= 0.0 or _re(sin_th) >= 1.0:
         return None
-    n = TRANSITION_CL_FRACTION * g["k"] ** 2
+    # Transition flown at no less than 1.15 Vs (mirrors acd-core MIN_TRANSITION_SPEED_FACTOR)
+    k_tr = max(g["k"], 1.15)
+    v_tr = v_to * k_tr / g["k"]
+    n = TRANSITION_CL_FRACTION * k_tr**2
     if _re(n) <= 1.0:
         return None
-    r = v_to * v_to / (G0 * (n - 1.0))
+    r = v_tr * v_tr / (G0 * (n - 1.0))
     th = np.arcsin(sin_th)
     h_tr = r * (1.0 - np.cos(th))
     if _re(g["h_obs"]) > _re(h_tr):
