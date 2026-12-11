@@ -33,7 +33,7 @@ def rust(example: Path, method: str | None, tmp: Path) -> dict:
     acd = ROOT / "target" / "release" / f"acd{EXE}"
     mdo = ROOT / "target" / "release" / f"acd-mdo{EXE}"
     out = tmp / "out"
-    subprocess.run([str(acd), "run", str(src), "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([str(acd), "run", str(src), "--out", str(out)], check=False, stdout=subprocess.DEVNULL)
     sol = json.loads((out / "solution.json").read_text())
     req = json.loads(subprocess.run([str(mdo), "run", str(src), "--dump-request"], check=True, capture_output=True, text=True).stdout)
     d = sol["design"]

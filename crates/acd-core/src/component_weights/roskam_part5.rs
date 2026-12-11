@@ -68,6 +68,7 @@ pub enum GearType {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[serde(default)]
 pub struct Inputs {
     pub class: Class,

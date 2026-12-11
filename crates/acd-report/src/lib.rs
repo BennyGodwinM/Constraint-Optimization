@@ -105,6 +105,21 @@ pub fn surface_csv(r: &ReportInput) -> String {
     acd_core::report::surface_csv(r.solution)
 }
 
+/// Component weight buildup as CSV, or `None` when the project has no `[component_weights]`.
+pub fn component_weights_csv(r: &ReportInput) -> Option<String> {
+    let b = r.solution.component_weights.as_ref()?;
+    let total = b.total_lb();
+    let mut s = String::from("group,component,lb,percent_of_total,source\n");
+    let q = |t: &str| format!("\"{}\"", t.replace('"', "\"\""));
+    for g in b.grouped() {
+        for c in g.rows {
+            s += &format!("{},{},{:.3},{:.2},{}\n", g.label, q(&c.name), c.lb, if total > 0.0 { 100.0 * c.lb / total } else { 0.0 }, q(&c.source));
+        }
+    }
+    s += &format!("Total,,{total:.3},100.00,\n");
+    Some(s)
+}
+
 /// Write the requested formats into `dir` (created if needed); returns the files written.
 pub fn write_all(r: &ReportInput, formats: &[Format], dir: &Path) -> Result<Vec<PathBuf>, ReportError> {
     std::fs::create_dir_all(dir)?;
@@ -127,6 +142,9 @@ pub fn write_all(r: &ReportInput, formats: &[Format], dir: &Path) -> Result<Vec<
             Format::Csv => {
                 put("curve.csv", curve_csv(r).as_bytes())?;
                 put("surface.csv", surface_csv(r).as_bytes())?;
+                if let Some(c) = component_weights_csv(r) {
+                    put("component_weights.csv", c.as_bytes())?;
+                }
             }
         }
     }
