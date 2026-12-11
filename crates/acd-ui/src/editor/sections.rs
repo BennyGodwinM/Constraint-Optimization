@@ -1396,6 +1396,184 @@ pub fn sweep(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
     })
 }
 
+// -------------------------------------------------------------------- cost
+
+/// `[mdo.cost]`: inputs of the Raymer DAPCA IV program-cost estimate (Ch. 18).
+pub fn cost(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
+    let mut c = match p.cost_inputs() {
+        Ok(c) => c,
+        Err(e) => {
+            return card(ui, "sec_cost", "Program cost", "invalid", false, |ui| {
+                ui.label(RichText::new(e.to_string()).color(RED));
+                false
+            });
+        }
+    };
+    let sum = format!(
+        "{} aircraft · {} flight-test",
+        c.quantity.round(),
+        c.flight_test_aircraft.round()
+    );
+    let before = c.clone();
+    card(ui, "sec_cost", "Program cost", &sum, false, |ui| {
+        let ch = &mut false;
+        let none = U::None;
+        let usd = U::Label("USD");
+        grid(ui, "g_cost", |ui| {
+            *ch |= row(ui, "Production quantity", "cost.quantity", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/quantity",
+                    &mut c.quantity,
+                    spec(none, Rule::Pos),
+                )
+            });
+            *ch |= row(
+                ui,
+                "Flight-test aircraft",
+                "cost.flight_test_aircraft",
+                |ui| {
+                    num(
+                        ui,
+                        cx,
+                        "/mdo/cost/flight_test_aircraft",
+                        &mut c.flight_test_aircraft,
+                        spec(none, Rule::NonNeg).typ(2.0, 6.0),
+                    )
+                },
+            );
+            *ch |= row(ui, "Engines per aircraft", "cost.engines", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/engines",
+                    &mut c.engines,
+                    spec(none, Rule::Pos),
+                )
+            });
+            *ch |= row(ui, "Maximum speed", "cost.max_speed_kt", |ui| {
+                opt_num_note(
+                    ui,
+                    cx,
+                    "/mdo/cost/max_speed_kt",
+                    &mut c.max_speed_kt,
+                    400.0,
+                    spec(U::Label("kt"), Rule::Pos),
+                    Some("fastest enabled constraint"),
+                )
+            });
+            *ch |= row(ui, "Cargo airplane", "cost.cargo", |ui| {
+                ui.checkbox(&mut c.cargo, "quality-control factor 0.076")
+                    .changed()
+            });
+            *ch |= row(ui, "Material factor", "cost.material_factor", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/material_factor",
+                    &mut c.material_factor,
+                    spec(none, Rule::Pos).typ(1.0, 2.0),
+                )
+            });
+            *ch |= row(ui, "Modern-design factor", "cost.modern_factor", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/modern_factor",
+                    &mut c.modern_factor,
+                    spec(none, Rule::Pos).typ(1.0, 1.5),
+                )
+            });
+            let w = &mut c.wrap_rates;
+            *ch |= row(ui, "Engineering wrap rate", "", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/wrap_rates/engineering",
+                    &mut w.engineering,
+                    spec(U::Label("USD/h"), Rule::Pos),
+                )
+            });
+            *ch |= row(ui, "Tooling wrap rate", "", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/wrap_rates/tooling",
+                    &mut w.tooling,
+                    spec(U::Label("USD/h"), Rule::Pos),
+                )
+            });
+            *ch |= row(ui, "Quality wrap rate", "", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/wrap_rates/quality",
+                    &mut w.quality,
+                    spec(U::Label("USD/h"), Rule::Pos),
+                )
+            });
+            *ch |= row(ui, "Manufacturing wrap rate", "", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/wrap_rates/manufacturing",
+                    &mut w.manufacturing,
+                    spec(U::Label("USD/h"), Rule::Pos),
+                )
+            });
+            *ch |= row(ui, "Engine unit cost", "cost.engine_unit_cost", |ui| {
+                opt_num_note(
+                    ui,
+                    cx,
+                    "/mdo/cost/engine_unit_cost",
+                    &mut c.engine_unit_cost,
+                    2.0e6,
+                    spec(usd, Rule::Pos),
+                    Some("Raymer jet equation, 150 USD/kW for propellers"),
+                )
+            });
+            *ch |= row(ui, "Turbine inlet temperature", "", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/turbine_inlet_k",
+                    &mut c.turbine_inlet_k,
+                    spec(U::Label("K"), Rule::Pos),
+                )
+            });
+            *ch |= row(ui, "Avionics per aircraft", "", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/avionics_cost",
+                    &mut c.avionics_cost,
+                    spec(usd, Rule::NonNeg),
+                )
+            });
+            *ch |= row(ui, "Escalation from 2012", "", |ui| {
+                num(
+                    ui,
+                    cx,
+                    "/mdo/cost/escalation",
+                    &mut c.escalation,
+                    spec(none, Rule::Pos),
+                )
+            });
+        });
+        hint(
+            ui,
+            "Used by the cost objective and the report. Raymer Ch. 18 (DAPCA IV), 2012 dollars. Stored as [mdo.cost], read by the OpenMDAO engine too.",
+        );
+        *ch
+    });
+    if c != before {
+        let _ = p.set_cost_inputs(&c);
+        return true;
+    }
+    false
+}
+
 // ----------------------------------------------------------- layout/weights
 
 fn overrides_ui(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {

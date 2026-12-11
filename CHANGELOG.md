@@ -9,6 +9,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Added
+- Editor section "Program cost" for the `[mdo.cost]` inputs (quantity, flight-test aircraft, wrap rates, engine and avionics cost, factors), so the cost objective no longer needs hand-edited TOML.
+
 ### Changed
 - Code is formatted with rustfmt and clean under clippy `-D warnings`; the rustfmt, clippy and MSRV CI jobs are now gates (MSRV is 1.89, set by the dependencies).
 
