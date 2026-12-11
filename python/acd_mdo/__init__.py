@@ -9,5 +9,5 @@ stdio. It can also be used on its own::
 from .optimize import MdoError, run
 from .project import ProjectError, load, normalise, parameters
 
-__all__ = ["run", "load", "normalise", "parameters", "MdoError", "ProjectError"]
+__all__ = ["MdoError", "ProjectError", "load", "normalise", "parameters", "run"]
 __version__ = "0.1.0"
