@@ -374,7 +374,7 @@ fn fuel_bar(ui: &mut Ui, res: &acd_core::mission::MissionResult, _sys: acd_core:
 
 // ------------------------------------------------------------ constraints
 
-const KINDS: [(&str, &str); 8] = [
+const KINDS: [(&str, &str); 9] = [
     ("Cruise", "constraint.cruise"),
     ("Turn", "constraint.turn"),
     ("Climb", "constraint.climb"),
@@ -382,6 +382,7 @@ const KINDS: [(&str, &str); 8] = [
     ("Takeoff roll", "constraint.takeoff_roll"),
     ("Landing roll", "constraint.landing_roll"),
     ("Stall speed", "constraint.stall"),
+    ("Climb gradient (FAR)", "constraint.climb_gradient"),
     ("", ""),
 ];
 
@@ -394,6 +395,7 @@ fn kind_index(k: &ConstraintKind) -> usize {
         ConstraintKind::TakeoffRoll { .. } => 4,
         ConstraintKind::LandingRoll { .. } => 5,
         ConstraintKind::Stall { .. } => 6,
+        ConstraintKind::ClimbGradient { .. } => 7,
     }
 }
 
@@ -405,7 +407,8 @@ pub fn new_constraint(kind: usize, n: usize) -> Constraint {
         3 => ConstraintKind::SpecificExcessPower { altitude: Qty(3_000.0), mach: Some(0.9), speed: None, n: 1.0, ps: Qty(30.0) },
         4 => ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(1_500.0), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 3.0, obstacle_height: None },
         5 => ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(1_200.0), decel_g: 0.4, touchdown_speed_factor: 1.15, model: Default::default(), free_roll_time: 3.0, braking_mu: 0.4, reverse_thrust: 0.0, chute_cd: 0.0 },
-        _ => ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(55.0), configuration: StallConfig::Landing },
+        6 => ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(55.0), configuration: StallConfig::Landing },
+        _ => ConstraintKind::ClimbGradient { altitude: Qty(0.0), gradient: 0.024, speed_factor: 1.2, configuration: StallConfig::Takeoff },
     };
     Constraint { name: format!("{} {}", KINDS[kind].0, n + 1), kind: k, beta: 1.0, cdr: 0.0, delta_isa: 0.0, enabled: true, thrust_factor: 1.0, engines_total: None }
 }
@@ -430,6 +433,7 @@ fn summary(c: &Constraint, cx: &Cx) -> String {
         ConstraintKind::TakeoffRoll { distance, .. } => format!("roll {}", alt(distance.0)),
         ConstraintKind::LandingRoll { distance, .. } => format!("roll {}", alt(distance.0)),
         ConstraintKind::Stall { speed, configuration, .. } => format!("{} · {configuration:?}", s.fmt(Dim::Speed, speed.0)),
+        ConstraintKind::ClimbGradient { gradient, speed_factor, configuration, .. } => format!("{:.1} % at {speed_factor} Vs · {configuration:?}", gradient * 100.0),
     }
 }
 
@@ -473,6 +477,12 @@ fn constraint_form(ui: &mut Ui, cx: &Cx, pfx: &str, c: &mut Constraint) -> bool 
                 ch |= row(ui, "Landing distance", "constraint.distance", |ui| num(ui, cx, &ps_("distance"), &mut distance.0, dist));
                 ch |= row(ui, "Average deceleration", "constraint.decel", |ui| num(ui, cx, &ps_("decel_g"), decel_g, spec(U::Label("g"), Rule::Pos).typ(0.1, 1.0)));
                 ch |= row(ui, "Touchdown / stall speed", "constraint.touchdown_factor", |ui| num(ui, cx, &ps_("touchdown_speed_factor"), touchdown_speed_factor, spec(U::None, Rule::Pos).typ(1.05, 1.4)));
+            }
+            ConstraintKind::ClimbGradient { altitude, gradient, speed_factor, configuration } => {
+                ch |= row(ui, "Altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
+                ch |= row(ui, "Climb gradient", "constraint.climb_gradient", |ui| num(ui, cx, &ps_("gradient"), gradient, spec(U::None, Rule::Pos).typ(0.0, 0.1)));
+                ch |= row(ui, "Speed / stall speed", "constraint.climb_gradient", |ui| num(ui, cx, &ps_("speed_factor"), speed_factor, spec(U::None, Rule::Pos).typ(1.1, 1.5)));
+                ch |= row(ui, "Configuration", "constraint.stall_config", |ui| pick(ui, "cgcfg", configuration, &[(StallConfig::Clean, "Clean"), (StallConfig::Takeoff, "Takeoff flaps"), (StallConfig::Landing, "Landing flaps")], 150.0));
             }
             ConstraintKind::Stall { altitude, speed, configuration } => {
                 ch |= row(ui, "Altitude", "constraint.altitude", |ui| num(ui, cx, &ps_("altitude"), &mut altitude.0, alt));
@@ -524,7 +534,7 @@ pub fn constraints(ui: &mut Ui, cx: &Cx, p: &mut Project) -> bool {
         }
         ui.horizontal(|ui| {
             ui.menu_button("+ Add constraint", |ui| {
-                for (k, (label, topic)) in KINDS.iter().enumerate().take(7) {
+                for (k, (label, topic)) in KINDS.iter().enumerate().take(8) {
                     ui.horizontal(|ui| {
                         if ui.button(*label).clicked() {
                             let c = new_constraint(k, p.constraints.len());
