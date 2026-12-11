@@ -407,7 +407,7 @@ pub fn new_constraint(kind: usize, n: usize) -> Constraint {
         5 => ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(1_200.0), decel_g: 0.4, touchdown_speed_factor: 1.15, model: Default::default(), free_roll_time: 3.0, braking_mu: 0.4, reverse_thrust: 0.0, chute_cd: 0.0 },
         _ => ConstraintKind::Stall { altitude: Qty(0.0), speed: Qty(55.0), configuration: StallConfig::Landing },
     };
-    Constraint { name: format!("{} {}", KINDS[kind].0, n + 1), kind: k, beta: 1.0, cdr: 0.0, delta_isa: 0.0, enabled: true }
+    Constraint { name: format!("{} {}", KINDS[kind].0, n + 1), kind: k, beta: 1.0, cdr: 0.0, delta_isa: 0.0, enabled: true, thrust_factor: 1.0, engines_total: None }
 }
 
 fn summary(c: &Constraint, cx: &Cx) -> String {

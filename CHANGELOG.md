@@ -9,6 +9,8 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Added (v0.2.0)
+- Optional `[component_weights]` project section (`method`, `from_sizing`, `[component_weights.inputs]`) wires the Tier 2 component buildups (Raymer GA, transport, fighter, Roskam Part V, Torenbeek, Nicolai) into the solve: grouped table in `acd run`, a "Component weight buildup" section in the html, pdf, xlsx, csv and json reports, a Buildup tab card and a help topic. Example: `examples/component_weights_gaa.toml`. The Python engine accepts and ignores the key.
 ### Fixed
 - Release package: ships the current README, CHANGELOG.md and the `docs/` folder, and no longer includes
   a stray empty `scipy` wheel or `__pycache__` folders (#75).
@@ -27,6 +29,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ### Added
 - Buildup tab: methods-compared table with objective bars and deltas against the primary method (#14, v0.2.0).
 
+- Per-constraint `thrust_factor` (part throttle, e.g. military vs maximum power) and `engines_total` (one engine inoperative: the surviving engines give (n-1)/n of the thrust), in Rust and the Python engine, with example `fighter_oei.toml` (v0.2.0).
 - Military requirements library (`acd-requirements`, `data/requirements/`): 40+ sourced rules from MIL-STD-3013 and JSSG-2001B (takeoff, landing, climb, ceilings, maneuver, reserves, atmospheres, fuels, weights, carrier criteria), 37 Appendix B mission profiles and per-class requirement sets, with page-and-quote citations verified by tests. See `docs/military-requirements.md`. (v0.2.0)
 - OpenMDAO `cost` objective: unit cost per aircraft (RDT&E plus flyaway over the production run) from Raymer's modified
   DAPCA IV (ch. 18, Eqs. 18.1 to 18.9), optionally blended with other objectives. Options in `[mdo.cost]`: quantity,
