@@ -49,6 +49,30 @@ pub fn isa(h: f64) -> Atmosphere {
     }
 }
 
+/// Atmosphere at pressure altitude `h` (m) on a day `delta_isa` kelvin warmer than ISA.
+///
+/// Pressure is the ISA pressure at `h` (that is what a pressure altitude means); temperature is
+/// `T_ISA(h) + delta_isa`; density follows from the ideal gas law, `rho = p / (R T)`. `theta`
+/// and `sigma` are referred to sea-level ISA, as in Mattingly (theta = T/T_sl, sigma = rho/rho_sl).
+/// For `delta_isa == 0` this is exactly [`isa`].
+pub fn isa_offset(h: f64, delta_isa: f64) -> Atmosphere {
+    let a = isa(h);
+    if delta_isa == 0.0 {
+        return a;
+    }
+    let t = a.temperature + delta_isa;
+    let rho = a.pressure / (R_AIR * t);
+    Atmosphere {
+        temperature: t,
+        pressure: a.pressure,
+        density: rho,
+        sound_speed: (GAMMA * R_AIR * t).sqrt(),
+        theta: t / T0,
+        delta: a.delta,
+        sigma: rho / RHO0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,5 +86,22 @@ mod tests {
         assert!((b.density - 0.3639).abs() < 2e-3);
         let c = isa(20_000.0);
         assert!((c.pressure - 5_474.9).abs() < 10.0);
+    }
+
+    /// Mattingly, Heiser and Pratt Sec. 2.4: 2000 ft PA, 100 F. The book lists
+    /// delta = 0.9298, theta = 1.0796, sigma = 0.8613, rho = 0.002047 slug/ft3.
+    #[test]
+    fn hot_day_matches_book_aaf_example() {
+        let h = 2000.0 * 0.3048;
+        let t_hot = (100.0 - 32.0) / 1.8 + 273.15;
+        let d_isa = t_hot - isa(h).temperature;
+        assert!((d_isa - 26.7).abs() < 0.1);
+        let a = isa_offset(h, d_isa);
+        assert!((a.delta - 0.9298).abs() < 5e-4, "delta {}", a.delta);
+        assert!((a.theta - 1.0796).abs() < 6e-4, "theta {}", a.theta);
+        assert!((a.sigma - 0.8613).abs() < 5e-4, "sigma {}", a.sigma);
+        let rho_slug = a.density / 515.378818;
+        assert!((rho_slug - 0.002047).abs() < 2e-6, "rho {rho_slug}");
+        assert_eq!(isa_offset(h, 0.0).density, isa(h).density);
     }
 }
