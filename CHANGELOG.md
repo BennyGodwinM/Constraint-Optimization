@@ -9,6 +9,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Changed
+- CI pins ruff to 0.17.7 so new lint rules cannot break unrelated pull requests.
+
 ### Fixed (v0.2.0)
 - Statistical weight models (Raymer, Roskam, BWB) no longer report negative engine or tiny wing masses: the regression empty weight is split into plain wing and engine estimates (kept positive) plus "other" (#70).
 - Unknown keys in project files are rejected by name (#71).
