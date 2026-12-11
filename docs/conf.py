@@ -167,12 +167,14 @@ latex_logo = "_static/logo.png"
 latex_show_urls = "footnote"
 latex_show_pagerefs = True
 latex_toplevel_sectioning = "part"
-latex_additional_files = ["_static/fonts/Ubuntu-Light.ttf", "_static/fonts/Hack-Regular.ttf"]
+latex_additional_files = ["_static/fonts/Ubuntu-Light.ttf", "_static/fonts/Hack-Regular.ttf"] + [
+    f"_static/fonts/texgyrepagella-{v}.otf" for v in ("regular", "bold", "italic", "bolditalic")
+]
 latex_elements = {
     "papersize": "a4paper",
     "pointsize": "10pt",
     "fontpkg": r"""
-\setmainfont{texgyrepagella-regular.otf}[BoldFont=texgyrepagella-bold.otf, ItalicFont=texgyrepagella-italic.otf, BoldItalicFont=texgyrepagella-bolditalic.otf]
+\setmainfont{texgyrepagella-regular.otf}[Path=./, BoldFont=texgyrepagella-bold.otf, ItalicFont=texgyrepagella-italic.otf, BoldItalicFont=texgyrepagella-bolditalic.otf]
 \setsansfont{Ubuntu-Light.ttf}[Path=./, BoldFont=Ubuntu-Light.ttf, BoldFeatures={FakeBold=2.2}, ItalicFont=Ubuntu-Light.ttf, ItalicFeatures={FakeSlant=0.18}]
 \setmonofont{Hack-Regular.ttf}[Path=./, Scale=0.86, BoldFont=Hack-Regular.ttf, BoldFeatures={FakeBold=1.5}, ItalicFont=Hack-Regular.ttf, ItalicFeatures={FakeSlant=0.15}]
 """,
