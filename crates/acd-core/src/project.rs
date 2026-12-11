@@ -38,6 +38,9 @@ pub struct Project {
     #[serde(default)]
     pub method: crate::methods::Method,
     pub aero: Aero,
+    /// Optional component drag buildup; when present its CD0 and K1 replace `aero.cd0` and `aero.k1`.
+    #[serde(default)]
+    pub aero_buildup: Option<crate::aero_buildup::AeroBuildupSpec>,
     pub propulsion: Propulsion,
     pub masses: Masses,
     /// Weight model; default `simple` keeps the original closure.
@@ -70,12 +73,23 @@ pub struct Resolved {
 }
 
 impl Project {
+    /// The user's polar, with `cd0` and `k1` taken from the drag buildup when one is given.
+    pub fn effective_aero(&self) -> Aero {
+        let mut a = self.aero.clone();
+        if let Some(b) = &self.aero_buildup {
+            let p = b.polar();
+            a.cd0 = p.cd0;
+            a.k1 = p.k1;
+        }
+        a
+    }
+
     /// Apply the layout to the aero model and constraint list.
     pub fn resolve(&self) -> Resolved {
         let layout = self.layout.resolve(&self.propulsion);
         let mut constraints: Vec<Constraint> = self.constraints.iter().filter(|c| c.enabled).cloned().collect();
         constraints.extend(layout.extra_constraints.iter().cloned());
-        Resolved { aero: layout.apply_aero(&self.aero), constraints, layout }
+        Resolved { aero: layout.apply_aero(&self.effective_aero()), constraints, layout }
     }
 
     pub fn from_toml(text: &str) -> Result<Project, ProjectError> {

@@ -39,6 +39,7 @@ pub enum Shape {
     /// Fuselage or smooth canopy, Eq. 12.31, from the fineness ratio `length / equivalent diameter`.
     Fuselage {
         fineness: f64,
+        #[serde(default)]
         legacy_form_factor: bool,
     },
     /// Nacelle or smooth external store, Eqs. 12.32 and 12.33.
@@ -48,6 +49,7 @@ pub enum Shape {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DragComponent {
     pub name: String,
+    #[serde(flatten)]
     pub shape: Shape,
     /// Wetted area, m2.
     pub s_wet: f64,
@@ -274,6 +276,35 @@ pub fn polar(
     }
 }
 
+/// The project's `[aero_buildup]` table: a drag buildup evaluated once at a reference condition
+/// (normally cruise) that replaces the user-entered `cd0` and `k1`. Component wetted areas
+/// (`s_wet`) and `misc_d_over_q` are **ratios to the wing area**, so the polar does not depend
+/// on the weight closure; lengths are metres.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AeroBuildupSpec {
+    #[serde(flatten)]
+    pub buildup: DragBuildup,
+    pub mach: f64,
+    #[serde(default)]
+    pub altitude_m: f64,
+    pub aspect_ratio: f64,
+    #[serde(default)]
+    pub le_sweep_deg: f64,
+}
+
+impl AeroBuildupSpec {
+    pub fn polar(&self) -> DragPolar {
+        polar(
+            &self.buildup,
+            1.0,
+            self.aspect_ratio,
+            self.le_sweep_deg,
+            self.mach,
+            self.altitude_m,
+        )
+    }
+}
+
 /// Conversion helper for callers that hold book (foot) lengths.
 pub fn ft(x: f64) -> f64 {
     x * FT
@@ -282,6 +313,17 @@ pub fn ft(x: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spec_loads_from_toml_and_matches_polar() {
+        let t = include_str!("../../../examples/aero_buildup_fighter.toml");
+        let p = crate::project::Project::from_toml(t).unwrap();
+        let a = p.effective_aero();
+        let pol = p.aero_buildup.as_ref().unwrap().polar();
+        assert_eq!((a.cd0, a.k1), (pol.cd0, pol.k1));
+        assert!(a.cd0 > 0.012 && a.cd0 < 0.04, "{}", a.cd0);
+        assert!(a.cd0 != p.aero.cd0);
+    }
 
     #[test]
     fn flat_plate_matches_hand_values() {

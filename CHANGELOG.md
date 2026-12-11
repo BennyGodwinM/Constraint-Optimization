@@ -12,7 +12,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ### Added
 - Tier 2 drag polar buildup module (`acd_core::aero_buildup`, Python mirror `acd_mdo.aero_buildup`): component skin
   friction and form factors (Raymer Eqs. 12.26 to 12.33), rough-skin cutoff Reynolds number, wing wetted area, Oswald
-  efficiency (Eqs. 12.47 to 12.49) and Korn/Lock wave drag. Standalone for now; wiring into sizing follows (#18).
+  efficiency (Eqs. 12.47 to 12.49) and Korn/Lock wave drag. Optional `[aero_buildup]` project table replaces `aero.cd0` and `aero.k1` (areas as ratios to wing area; example `aero_buildup_fighter.toml`), mirrored in the OpenMDAO engine (#18).
 - UI: top-bar **Optimize** button starts the OpenMDAO optimizer in the background from any tab and shows
   progress; cancel stays on the Optimizer tab. (v0.3.0)
 - Tier 2 component weight buildups: new `component_weights` module with Raymer's
