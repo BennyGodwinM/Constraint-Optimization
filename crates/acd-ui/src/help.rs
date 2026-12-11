@@ -456,7 +456,7 @@ mod tests {
             "propulsion.high_bypass", "propulsion.low_bypass_dry", "propulsion.low_bypass_max", "propulsion.turbojet", "propulsion.propeller",
             "propulsion.throttle_ratio", "propulsion.eta", "mass.payload", "mass.fixed_fraction", "mass.wing_mass_per_area",
             "mass.engine_specific", "mass.reserve", "mission.cruise", "mission.loiter", "mission.fixed",
-            "method.mattingly", "method.torenbeek", "method.loftin", "layout.conventional", "layout.canard", "layout.tandem_wing",
+            "method.mattingly", "method.torenbeek", "method.loftin", "layout.conventional", "layout.canard", "layout.tandem_wing", "layout.joined_wing", "layout.box_wing",
             "layout.flying_wing", "layout.blended_wing_body", "layout.twin_boom", "lift.none", "lift.stol", "lift.lift_plus_cruise",
             "lift.tiltrotor", "lift.vectored_thrust", "weights.simple", "weights.raymer", "weights.roskam", "pareto.trade_study",
             "mdo.openmdao", "tools.analysis", "tools.verified", "report.export", "units.system", "surface.reading",

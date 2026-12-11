@@ -701,11 +701,33 @@ pub const TOPICS: &[Topic] = &[
     Topic {
         key: "layout.tandem_wing",
         title: "Tandem wing",
-        summary: "Two lifting wings in tandem or joined wing: higher trimmed clean CLmax.",
+        summary: "Two lifting wings in tandem: higher trimmed clean CLmax.",
         equation: "CLmax clean x1.055 (trimmed, +4 to 7%), flap effectiveness x0.98",
         effect: "Clean CLmax from Torenbeek Sec. 6.6. The flap effectiveness value and the CD0, K1 and mass factors are PLACEHOLDERS.",
         source: "Torenbeek 2013 Sec. 6.6.",
         related: &["layout.canard", "layout.conventional"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "layout.joined_wing",
+        title: "Joined wing",
+        summary: "Fore and aft wings joined into a diamond: lighter wing structure, a little less induced drag.",
+        equation: "K1 x0.93 (span efficiency 1.05 to 1.10), wing mass x0.80, CLmax clean x1.055",
+        effect: "Values from Torenbeek Sec. 6.6 and 6.6.1: tip-jointed span efficiency 1.05 to 1.10, structure savings of 20 to 35% (the low end is used), trimmed CLmax +4 to 7%. CD0 and fixed-mass factors are PLACEHOLDERS.",
+        source: "Torenbeek 2013 Sec. 6.6, 6.6.1.",
+        related: &["layout.tandem_wing", "layout.box_wing"],
+        doc: RB,
+        ..E
+    },
+    Topic {
+        key: "layout.box_wing",
+        title: "Box wing",
+        summary: "Two wings closed by tip fins: the lowest theoretical induced drag, with a heavier, draggier airframe.",
+        equation: "K1 x0.685 (= 1/1.46), CD0 x1.08, wing mass x1.10, fixed mass x0.95",
+        effect: "The K1 factor is the theoretical span efficiency of Torenbeek Fig. 6.1 for an optimum lift distribution, so it is the best case. CD0, CLmax and mass factors are PLACEHOLDERS.",
+        source: "Torenbeek 2013 Fig. 6.1.",
+        related: &["layout.joined_wing", "layout.tandem_wing"],
         doc: RB,
         ..E
     },

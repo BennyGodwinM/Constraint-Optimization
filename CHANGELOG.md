@@ -18,6 +18,8 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - `acd pareto | head` exits quietly on a closed pipe (#74).
 
 ### Added
+- Layouts: joined wing and box wing (`layout = "joined_wing"`, `"box_wing"`), with Torenbeek-sourced
+  induced-drag and structure factors (placeholders marked), help topics, examples and Python parity. (v0.5.0)
 - UI: top-bar **Optimize** button starts the OpenMDAO optimizer in the background from any tab and shows
   progress; cancel stays on the Optimizer tab. (v0.3.0)
 - Tier 2 component weight buildups: new `component_weights` module with Raymer's
