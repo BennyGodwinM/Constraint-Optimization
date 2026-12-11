@@ -11,11 +11,14 @@
 //! * [`raymer_fighter`]: section 15.3.1, Eqs. 15.1 to 15.24 (fighter/attack).
 //! * [`roskam_part5`]: Roskam, *Airplane Design Part V*, chapter 5, Eqs. 5.2 to 5.43 (structure weights
 //!   for twin propeller, jet transport and fighter airplanes).
+//! * [`torenbeek`]: Torenbeek, *Advanced Aircraft Design* (2013), chapter 8, Eqs. 8.1 to 8.10 (jet transport
+//!   empty weight, SI inputs) and the closed-form thrust and fuel relations of section 8.5.
 
 pub mod raymer_fighter;
 pub mod raymer_ga;
 pub mod raymer_transport;
 pub mod roskam_part5;
+pub mod torenbeek;
 
 use serde::{Deserialize, Serialize};
 

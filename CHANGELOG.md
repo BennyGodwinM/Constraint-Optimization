@@ -13,8 +13,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 - Tier 2 component weight buildups: new `component_weights` module with Raymer's
   general-aviation (Eqs. 15.46 to 15.59) fighter/attack (Eqs. 15.1 to 15.24) and cargo/transport (Eqs. 15.25 to 15.45)
   equations; Roskam Part V chapter 5 structure weights (Eqs. 5.2 to 5.43: wing, empennage, fuselage,
-  nacelles, landing gear for twin propeller, jet transport and fighter classes); Torenbeek and Nicolai
-  sets follow. (v0.2.0)
+  nacelles, landing gear for twin propeller, jet transport and fighter classes); Torenbeek, *Advanced
+  Aircraft Design* (2013) chapter 8 jet transport empty weight (Eqs. 8.1 to 8.10, SI inputs, plus the
+  section 8.5 thrust and fuel relations); Nicolai sets follow. (v0.2.0)
 - Releases are published automatically when a version bump merges to `main` (`auto-release.yml`): it
   creates the tag and GitHub Release from the CHANGELOG section and runs the Release workflow.
 
