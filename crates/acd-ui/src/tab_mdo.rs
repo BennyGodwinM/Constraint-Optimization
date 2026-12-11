@@ -77,8 +77,26 @@ pub struct State {
     out_dir: String,
     note: String,
     autorun_pending: bool,
+    /// Set by the top-bar Optimize button; the next frame of this tab starts a run.
+    run_requested: bool,
     tx: mpsc::Sender<Msg>,
     rx: mpsc::Receiver<Msg>,
+}
+
+impl State {
+    /// Ask the optimizer tab to start a run on its next frame (top-bar button).
+    pub fn request_run(&mut self) {
+        self.run_requested = true;
+    }
+
+    /// Drain engine messages even when the tab is not visible, so the top bar stays truthful.
+    pub fn tick(&mut self, ctx: &egui::Context) {
+        self.poll(ctx);
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running
+    }
 }
 
 impl Default for State {
@@ -116,6 +134,7 @@ impl Default for State {
             out_dir: String::new(),
             note: String::new(),
             autorun_pending: std::env::var_os("ACD_UI_AUTORUN").is_some(),
+            run_requested: false,
             tx,
             rx,
         }
@@ -299,6 +318,10 @@ fn active_text(v: Option<&Value>) -> String {
 
 pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
     state.poll(ctx.egui);
+    if state.run_requested && state.doctor.is_some() && !state.running {
+        state.run_requested = false;
+        state.start_run(ctx.project, ctx.solution, ctx.units, ctx.egui);
+    }
     if state.doctor.is_none() && !state.doctor_busy {
         state.start_doctor(ctx.egui);
     }

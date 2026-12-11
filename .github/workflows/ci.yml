@@ -22,7 +22,7 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --release --workspace --locked
 
-  # fmt, clippy, MSRV and ruff currently REPORT without blocking (continue-on-error): the app code
+  # fmt, clippy and MSRV currently REPORT without blocking (continue-on-error): the app code
   # predates these checks. Once the app thread has cleaned them up, delete the continue-on-error line
   # of each job (and add the job names to branch protection) to make them gates.
   fmt:
@@ -69,9 +69,8 @@ jobs:
       - run: cargo metadata --locked --format-version 1 > /dev/null
 
   ruff:
-    name: ruff (report only)
+    name: ruff
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/ruff-action@v3
