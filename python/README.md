@@ -8,7 +8,8 @@ This engine is what the `acd-mdo` crate runs when you want more than that.
 
 | Capability | Details |
 |---|---|
-| Same physics as the Rust core | `physics.py` mirrors `acd-core` line for line (ISA, Mattingly lapse models, master equation, integrated takeoff roll, landing/stall limits, Breguet mission, weight closure). Golden-file tests hold it to 1e-12 against the Rust output. |
+| Same physics as the Rust core | `physics.py` mirrors `acd-core` line for line: ISA, lapse models, master equation, integrated takeoff roll, landing/stall limits, Breguet mission; the **Torenbeek** and **Loftin/Scholz** method overlays; every **layout** (canard, tandem, flying wing, BWB, twin boom) and **lift system** (STOL, lift+cruise, tiltrotor, vectored thrust, with hover floors); and the **simple, Raymer and Roskam weight models** (custom constants too). Golden fixtures from the Rust engine for all examples, plus the examples under each method, hold it to 1e-12 (statistical weight closure 1e-8). |
+| Loud about what it does not model | Any project field the engine does not know is an error that names the field (`unsupported field(s) 'x'`), so a Rust feature that Python lacks can never give a silently different answer. |
 | OpenMDAO model | `design` (W/S, T/W or P/W) → `constraints` → `mission` → `weights` → `objective`. Every numeric project input (CD0, CLmax, payload, each constraint's speed/altitude/distance, each mission segment's range/SFC, ...) is an OpenMDAO input. |
 | Exact derivatives | Complex-step partials for the physics (with automatic sparsity colouring), analytic partials for the weight closure. Every run checks the totals against central finite differences. |
 | Optimizers | SciPy SLSQP (default), COBYLA, trust-constr; pyOptSparse IPOPT / SNOPT / PSQP / NSGA2 / ALPSO when pyOptSparse is installed. |
@@ -73,7 +74,8 @@ order. `mdo.json` lists every available path under `sensitivities`.
 `acd-mdo` runs `python -m acd_mdo --stdin` and exchanges JSON over stdio. Python is found from
 `--python`, then `ACD_PYTHON`, then a runtime bundled next to the executable
 (`runtime/python.exe`), then `python3` / `python` on `PATH`. The engine package is found from
-`--engine`, `ACD_MDO_ENGINE`, `engine/` next to the executable, then the source tree (`python/`).
+`--engine`, `ACD_MDO_ENGINE`, `engine/` next to the executable, then (debug builds only) the
+source tree's `python/`.
 
 Windows releases bundle both: `python/bundle_windows.ps1` unpacks the official embeddable
 CPython, installs `requirements.txt` into it and copies `acd_mdo`, so users need nothing else.
@@ -83,14 +85,20 @@ CPython, installs `requirements.txt` into it and copies `acd_mdo`, so users need
     python -m pytest python -q                      # physics, parity, optimizer, analysis, CLI
     cargo test -p acd-mdo                           # Rust -> Python bridge, end to end
 
-`tests/data/*_rust.json` are golden outputs of the Rust engine. After changing Rust physics, run
-`python python/tools/update_golden.py` and bring `physics.py` back into agreement.
+`tests/data/golden/*.json` are the project (exactly as the Rust bridge serialises it) plus the
+Rust solution for every example, and for seven examples under each of the Torenbeek and Loftin
+methods. After changing Rust physics run `python python/tools/update_golden.py` and bring
+`physics.py` back into agreement. CI regenerates the fixtures from the Rust code in the checkout
+(`update_golden.py --out DIR`, tests read `ACD_GOLDEN_DIR`) so drift cannot hide behind stale files.
 
 ## Known limits
 
-* The model is the Rust v0.1 model: parabolic polar, placeholder weight closure. As Raymer /
-  Roskam / Torenbeek methods land in Rust, mirror them in `physics.py` (the parity tests will
-  tell you when the two disagree).
+* The model is the Rust model: parabolic polar with layout deltas, and the weight models above.
+  When a new feature lands in Rust, mirror it in `physics.py` and `project.py`. Until you do,
+  the strict loader rejects projects that use it, and the CI job "Python physics vs the CURRENT
+  Rust engine" fails if existing physics drifted.
+* Torenbeek's second-segment engine-out requirement (Eq. 9.7) is not reachable from a Rust
+  constraint kind, so it is not modelled here either.
 * OpenMDAO's own `trust-constr` wrapper drops all but the last entry of each vector constraint
   (OpenMDAO 3.4x), so `trust-constr` is driven directly through SciPy with the model's
   analytic totals.

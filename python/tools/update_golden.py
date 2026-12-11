@@ -1,7 +1,16 @@
-"""Regenerate tests/data/*_rust.json from the Rust engine.
+"""Regenerate the Rust parity fixtures in python/tests/data/golden/.
 
-Run after changing the Rust physics:  python python/tools/update_golden.py
-Needs cargo. The Python engine must then be updated until tests/test_parity.py passes again.
+Run after changing the Rust physics:  python python/tools/update_golden.py [--out DIR]
+(default DIR is python/tests/data/golden; CI writes to a temp folder and points the tests at it
+with ACD_GOLDEN_DIR, so Python is always checked against the *current* Rust engine).
+Needs cargo. Then run the Python tests; tests/test_parity.py shows exactly where
+python/acd_mdo/physics.py has to follow the Rust engine.
+
+Each fixture holds the project exactly as the Rust bridge serialises it (so the strict
+normaliser is tested on the real wire format) and a trimmed Rust solution: the design point,
+the constraint names, the wing-loading limits and every 20th point of the boundary curve.
+Every example is covered, and a set of jet examples is repeated under the Torenbeek and
+Loftin methods (no example selects them itself).
 """
 
 import json
@@ -11,25 +20,47 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CASES = {"fighter": "examples/fighter.toml", "turboprop": "examples/turboprop_trainer.toml"}
+OUT = ROOT / "python" / "tests" / "data" / "golden"
+METHOD_CASES = ["fighter", "class_transport", "class_bomber", "layout_stol", "weights_raymer", "layout_blended_wing_body", "turboprop_trainer"]
+EXE = ".exe" if sys.platform == "win32" else ""
+
+
+def rust(example: Path, method: str | None, tmp: Path) -> dict:
+    src = example
+    if method:
+        src = tmp / f"{example.stem}_{method}.toml"
+        src.write_text(f'method = "{method}"\n' + example.read_text(encoding="utf-8"), encoding="utf-8")
+    acd = ROOT / "target" / "release" / f"acd{EXE}"
+    mdo = ROOT / "target" / "release" / f"acd-mdo{EXE}"
+    out = tmp / "out"
+    subprocess.run([str(acd), "run", str(src), "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+    sol = json.loads((out / "solution.json").read_text())
+    req = json.loads(subprocess.run([str(mdo), "run", str(src), "--dump-request"], check=True, capture_output=True, text=True).stdout)
+    d = sol["design"]
+    return {
+        "source": f"{example.name}" + (f" with method = {method}" if method else ""),
+        "project": req["project"],
+        "design": None if d is None else {"ws": d["ws"], "loading": d["loading"], "objective": d["objective"], "w0": d["sized"]["w0"], "empty": d["sized"]["empty"], "fuel": d["sized"]["fuel"], "active": d["active"]},
+        "constraint_names": sol["constraint_names"],
+        "wing_loading_limits": sol["wing_loading_limits"],
+        "curve": [{"ws": c["ws"], "required": c["required"], "per_constraint": c["per_constraint"], "objective": c["objective"]} for c in sol["curve"][::20]],
+    }
 
 
 def main() -> int:
-    for name, example in CASES.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run(["cargo", "run", "-q", "--release", "-p", "acd", "--", "run", example, "--out", tmp], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-            s = json.loads((Path(tmp) / "solution.json").read_text())
-        d = s["design"]
-        golden = {
-            "source": f"acd run {example} (Rust acd-core), trimmed",
-            "design": {"ws": d["ws"], "loading": d["loading"], "objective": d["objective"], "w0": d["sized"]["w0"], "fuel": d["sized"]["fuel"], "empty": d["sized"]["empty"]},
-            "constraint_names": s["constraint_names"],
-            "wing_loading_limits": s["wing_loading_limits"],
-            "curve": [{"ws": c["ws"], "required": c["required"], "per_constraint": c["per_constraint"], "objective": c["objective"]} for c in s["curve"][::40]],
-        }
-        out = ROOT / "python" / "tests" / "data" / f"{name}_rust.json"
-        out.write_text(json.dumps(golden, indent=1) + "\n")
-        print(f"wrote {out}")
+    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
+    subprocess.run(["cargo", "build", "-q", "--release", "-p", "acd", "-p", "acd-mdo"], cwd=ROOT, check=True)
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.json"):
+        old.unlink()
+    cases = [(e, None) for e in sorted((ROOT / "examples").glob("*.toml"))]
+    cases += [(ROOT / "examples" / f"{n}.toml", m) for n in METHOD_CASES for m in ("torenbeek", "loftin")]
+    for example, method in cases:
+        with tempfile.TemporaryDirectory() as t:
+            g = rust(example, method, Path(t))
+        name = example.stem + (f"__{method}" if method else "")
+        (out / f"{name}.json").write_text(json.dumps(g, indent=1) + "\n", encoding="utf-8", newline="\n")
+        print(f"wrote {name}")
     return 0
 
 

@@ -38,6 +38,9 @@ pub struct MdoArgs {
     /// Print the full result JSON instead of the summary.
     #[arg(long)]
     pub json: bool,
+    /// Print the JSON request that would be sent to the engine, and exit.
+    #[arg(long)]
+    pub dump_request: bool,
 }
 
 /// Show which Python and OpenMDAO the optimizer would use.
@@ -70,6 +73,11 @@ pub fn run_mdo(a: MdoArgs) -> Result<(), String> {
     });
     // The Rust solution is the reference the OpenMDAO result is checked against.
     let reference = solve(&p);
+    if a.dump_request {
+        let req = crate::request(&p, opts, Some(&reference), a.out.as_deref(), units);
+        println!("{}", serde_json::to_string_pretty(&req).map_err(|e| e.to_string())?);
+        return Ok(());
+    }
     if let Some(dir) = &a.out {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }

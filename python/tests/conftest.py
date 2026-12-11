@@ -10,6 +10,14 @@ sys.path.insert(0, str(ENGINE))
 from acd_mdo import project  # noqa: E402
 
 
+@pytest.fixture()
+def fighter_raw():
+    """The example as a raw (un-normalised) project dict, for tests that corrupt inputs."""
+    import tomllib
+
+    return tomllib.loads((ROOT / "examples" / "fighter.toml").read_text(encoding="utf-8"))
+
+
 @pytest.fixture(scope="session")
 def fighter():
     p, _ = project.load(ROOT / "examples" / "fighter.toml")

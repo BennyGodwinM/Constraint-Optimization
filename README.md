@@ -22,7 +22,7 @@ still to be verified against the textbooks, and the roadmap.
 * OpenMDAO optimizer (`acd-mdo`): gradient-based optimization with the same physics, active
   constraints and Lagrange multipliers, KKT and derivative checks, post-optimal sensitivities
   of the optimum to every input, multistart, Pareto fronts, parametric studies, extra design
-  variables, parallel studies. See `python/README.md`.
+  variables, parallel studies, and the same textbook methods, layouts and weight models as the Rust engine (unsupported fields are rejected by name). See `python/README.md`.
 
 Not done yet: ASWING/DUST/MBDyn/MYSTRAN/CalculiX hooks, PDF/Excel export,
 Raymer/Torenbeek method overlays, military requirement library beyond the generic cases,

@@ -47,8 +47,9 @@ def wing_loading_constraints(p: dict) -> list[int]:
 
 def aux_labels(p: dict) -> list[tuple[int, str]]:
     out = []
+    aero = ph.effective_aero(p)
     for i in thrust_constraints(p):
-        ev = ph.evaluate(p["constraints"][i], p["aero"], p["propulsion"], 3000.0)
+        ev = ph.evaluate(p["constraints"][i], aero, p["propulsion"], 3000.0, p["method"], p["layout"])
         out.extend((i, k) for k in ev.aux)
     return out
 
@@ -76,7 +77,7 @@ class _ParamComp(om.ExplicitComponent):
 class ConstraintComp(_ParamComp):
     def initialize(self):
         super().initialize()
-        self.options["prefixes"] = ("aero.", "propulsion.", "constraints.")
+        self.options["prefixes"] = ("aero.", "propulsion.", "constraints.", "layout.")
 
     def setup(self):
         p = self.options["project"]
@@ -99,19 +100,20 @@ class ConstraintComp(_ParamComp):
 
     def compute(self, inputs, outputs):
         p = self._project(inputs)
+        aero = ph.effective_aero(p)
         ws = inputs["ws"][0]
         loading = inputs["loading"][0]
         req, gl = [], []
         aux = {}
         for i in self._thrust:
-            ev = ph.evaluate(p["constraints"][i], p["aero"], p["propulsion"], ws)
+            ev = ph.evaluate(p["constraints"][i], aero, p["propulsion"], ws, p["method"], p["layout"])
             req.append(ev.required)
             gl.append((ev.required - loading) / self.options["loading_ref"])
             for k, v in ev.aux.items():
                 aux[(i, k)] = v
         wmax, gw = [], []
         for j in self._ws:
-            ev = ph.evaluate(p["constraints"][j], p["aero"], p["propulsion"], ws)
+            ev = ph.evaluate(p["constraints"][j], aero, p["propulsion"], ws, p["method"], p["layout"])
             wmax.append(ev.required)
             gw.append(ws / ev.required - 1.0)
         if req:
@@ -127,7 +129,7 @@ class ConstraintComp(_ParamComp):
 class MissionComp(_ParamComp):
     def initialize(self):
         super().initialize()
-        self.options["prefixes"] = ("aero.", "mission.", "masses.fuel_reserve_factor")
+        self.options["prefixes"] = ("aero.", "mission.", "masses.fuel_reserve_factor", "layout.")
 
     def setup(self):
         p = self.options["project"]
@@ -149,85 +151,35 @@ class MissionComp(_ParamComp):
             outputs["segment_l_over_d"] = [0.0 if s["l_over_d"] is None else s["l_over_d"] for s in r["segments"]]
 
 
-class WeightComp(om.ExplicitComponent):
-    """Weight closure with analytic partials.
+class WeightComp(_ParamComp):
+    """Weight closure for every weight model and layout (``sizing::size_with``).
 
-    ``W0 = payload / D``, ``D = 1 - f_fuel - f_fixed - cw g / ws - loading / e``.
+    Complex-step partials: the statistical models close the weight with Newton steps carried
+    out in complex arithmetic (see ``physics.size``), so the derivatives through the implicit
+    closure are exact, not finite-difference approximations.
     """
 
+    OUTPUTS = ("denominator", "w0", "fuel", "wing", "engine", "fixed", "lift_system", "empty", "wing_area", "installed")
+
     def initialize(self):
-        self.options.declare("project", types=dict)
+        super().initialize()
+        self.options["prefixes"] = ("masses.", "layout.", "weight_model.")
 
     def setup(self):
-        m = self.options["project"]["masses"]
         self.add_input("ws", val=3000.0, units="N/m**2")
         self.add_input("loading", val=0.5)
         self.add_input("fuel_fraction", val=0.2)
-        for k in ("payload", "fixed_fraction", "wing_mass_per_area", "engine_specific"):
-            self.add_input(input_name(f"masses.{k}"), val=m[k])
-        for out in ("denominator", "w0", "fuel", "wing", "engine", "fixed", "empty", "wing_area", "installed"):
+        self._declare_params()
+        for out in self.OUTPUTS:
             self.add_output(out, val=1.0)
-        self.declare_partials("*", "*")
-
-    def _parts(self, i):
-        ws = i["ws"][0]
-        L = i["loading"][0]
-        ff = i["fuel_fraction"][0]
-        pay = i[input_name("masses.payload")][0]
-        fx = i[input_name("masses.fixed_fraction")][0]
-        cw = i[input_name("masses.wing_mass_per_area")][0]
-        e = i[input_name("masses.engine_specific")][0]
-        return ws, L, ff, pay, fx, cw, e
+        self.declare_partials("*", "*", method="cs")
+        self.declare_coloring(wrt="*", method="cs", show_summary=False)
 
     def compute(self, inputs, o):
-        ws, L, ff, pay, fx, cw, e = self._parts(inputs)
-        wf = cw * ph.G0 / ws
-        ef = L / e
-        D = 1.0 - ff - fx - wf - ef
-        w0 = pay / D
-        o["denominator"] = D
-        o["w0"] = w0
-        o["fuel"] = w0 * ff
-        o["wing"] = w0 * wf
-        o["engine"] = w0 * ef
-        o["fixed"] = w0 * fx
-        o["empty"] = w0 * (wf + ef + fx)
-        o["wing_area"] = w0 * ph.G0 / ws
-        o["installed"] = L * w0 * ph.G0
-
-    def compute_partials(self, inputs, J):
-        ws, L, ff, pay, fx, cw, e = self._parts(inputs)
-        g = ph.G0
-        wf = cw * g / ws
-        ef = L / e
-        D = 1.0 - ff - fx - wf - ef
-        w0 = pay / D
-        names = {
-            "ws": "ws",
-            "L": "loading",
-            "ff": "fuel_fraction",
-            "pay": input_name("masses.payload"),
-            "fx": input_name("masses.fixed_fraction"),
-            "cw": input_name("masses.wing_mass_per_area"),
-            "e": input_name("masses.engine_specific"),
-        }
-        # dD/dx
-        dD = {"ws": cw * g / ws**2, "L": -1.0 / e, "ff": -1.0, "pay": 0.0, "fx": -1.0, "cw": -g / ws, "e": L / e**2}
-        # dW0/dx = dpay/dx / D - pay/D^2 dD/dx
-        dW = {k: -pay / D**2 * v for k, v in dD.items()}
-        dW["pay"] += 1.0 / D
-        dwf = {"ws": -cw * g / ws**2, "cw": g / ws}
-        def_ = {"L": 1.0 / e, "e": -L / e**2}
-        for k, n in names.items():
-            J["denominator", n] = dD[k]
-            J["w0", n] = dW[k]
-            J["fuel", n] = dW[k] * ff + (w0 if k == "ff" else 0.0)
-            J["wing", n] = dW[k] * wf + w0 * dwf.get(k, 0.0)
-            J["engine", n] = dW[k] * ef + w0 * def_.get(k, 0.0)
-            J["fixed", n] = dW[k] * fx + (w0 if k == "fx" else 0.0)
-            J["empty", n] = dW[k] * (wf + ef + fx) + w0 * (dwf.get(k, 0.0) + def_.get(k, 0.0) + (1.0 if k == "fx" else 0.0))
-            J["wing_area", n] = dW[k] * g / ws + (-w0 * g / ws**2 if k == "ws" else 0.0)
-            J["installed", n] = dW[k] * L * g + (w0 * g if k == "L" else 0.0)
+        p = self._project(inputs)
+        s = ph.size(p, inputs["ws"][0], inputs["loading"][0], fuel_frac=inputs["fuel_fraction"][0])
+        for out in self.OUTPUTS:
+            o[out] = s[out]
 
 
 class ObjectiveComp(om.ExplicitComponent):

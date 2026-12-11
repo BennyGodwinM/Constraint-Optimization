@@ -182,6 +182,9 @@ STOL, VTOL tiltrotor, VTOL lift+cruise, V/STOL vectored) and `examples/weights_*
    Rust method in `python/acd_mdo/physics.py` (golden parity tests flag drift), add geometry
    design variables (aspect ratio, sweep, t/c) once the aero and weight models depend on them,
    and expose the optimizer as `acd mdo` and in the desktop UI.
+4. OpenMDAO bridge (done, v0.1): crate `acd-mdo` runs `python/acd_mdo` as a child process with JSON
+   over stdio; Windows releases bundle an embeddable Python with OpenMDAO. Mirror each new
+   Rust method in `python/acd_mdo/physics.py` (golden parity tests flag drift).
 5. External tools (ASWING, DUST, MBDyn, MYSTRAN, CalculiX): a `Tool` trait that writes input
    decks, runs the executable, and parses results; users point the app at their own installs.
 6. Reports: HTML, CSV and JSON exist. PDF and Excel are not implemented yet.
