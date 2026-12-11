@@ -56,7 +56,7 @@ def main() -> int:
     cases = [(e, None) for e in sorted((ROOT / "examples").glob("*.toml"))]
     # Test-only projects that exercise features no shipped example uses.
     cases += [(e, None) for e in sorted((ROOT / "python" / "tests" / "data" / "projects").glob("*.toml"))]
-    cases += [(ROOT / "examples" / f"{n}.toml", m) for n in METHOD_CASES for m in ("torenbeek", "loftin")]
+    cases += [(ROOT / "examples" / f"{n}.toml", m) for n in METHOD_CASES for m in ("torenbeek", "loftin", "raymer")]
     for example, method in cases:
         with tempfile.TemporaryDirectory() as t:
             g = rust(example, method, Path(t))
