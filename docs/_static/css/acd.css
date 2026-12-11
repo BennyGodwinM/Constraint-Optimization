@@ -1,0 +1,70 @@
+/* Aircraft Constraint Designer user guide: Furo recoloured to look like the desktop app.
+ * The app is drawn with egui's dark visuals: 27-grey panels, near-black plot wells,
+ * 60-grey separators, a deep-teal selection (#005c80) and #5aaaff links. Text is the egui
+ * default proportional face (Ubuntu Light) and code is Hack, both bundled with egui. */
+
+@font-face { font-family: "Ubuntu Light"; src: url("../fonts/Ubuntu-Light.ttf") format("truetype"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Hack"; src: url("../fonts/Hack-Regular.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
+
+:root, body {
+  --font-stack: "Ubuntu Light", "Ubuntu", "Segoe UI", system-ui, sans-serif;
+  --font-stack--monospace: "Hack", "Cascadia Mono", Consolas, monospace;
+  --acd-envelope: #28a046;
+  --acd-design: #ffdc00;
+  --acd-warn: #ff8f00;
+  --acd-select: #005c80;
+  --acd-well: #0a0a0a;
+  --acd-sep: #3c3c3c;
+}
+
+body { font-weight: 300; letter-spacing: 0.005em; }
+strong, b, th, .sidebar-brand-text, h1, h2, h3, h4 { font-weight: 600; }
+h1, h2, h3 { letter-spacing: 0.01em; }
+
+/* Headings look like the app's panel headings: plain, bright, with a hairline separator. */
+body[data-theme="dark"] h1, body[data-theme="dark"] h2 { color: #f0f0f0; }
+article h2 { border-bottom: 1px solid var(--color-background-border); padding-bottom: 0.25rem; }
+
+/* App-like "selectable" tabs (sphinx-design tab sets mirror the UI tab strip). */
+.sd-tab-set > label { font-weight: 400; border-radius: 2px; padding: 0.2rem 0.6rem; margin-right: 0.3rem; }
+.sd-tab-set > input:checked + label { background: var(--acd-select); color: #c0deff; border-color: var(--acd-select); }
+
+/* Code wells are near-black like egui text boxes. */
+body[data-theme="dark"] .highlight, body[data-theme="dark"] pre { background: var(--acd-well) !important; }
+pre { border: 1px solid var(--acd-sep); border-radius: 3px; }
+code.literal { border-radius: 2px; padding: 0.05em 0.3em; }
+
+/* Screenshots sit in a thin window frame. */
+figure.screenshot img, img.screenshot { border: 1px solid var(--acd-sep); border-radius: 4px; box-shadow: 0 4px 18px rgba(0,0,0,0.45); }
+figure figcaption { font-size: 0.9em; color: var(--color-foreground-secondary); }
+
+/* Status badges used on pages that describe planned features. */
+.acd-badge { display: inline-block; font-size: 0.75em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+             padding: 0.1em 0.55em; border-radius: 3px; vertical-align: middle; margin-left: 0.4em; }
+.acd-badge.available { background: rgba(40,160,70,0.18); color: #5fd17d; border: 1px solid #28a046; }
+.acd-badge.planned   { background: rgba(255,143,0,0.14); color: #ffb04d; border: 1px solid #ff8f00; }
+.acd-badge.partial   { background: rgba(90,170,255,0.14); color: #8fc4ff; border: 1px solid #5aaaff; }
+body[data-theme="light"] .acd-badge.available { color: #1d7a36; }
+body[data-theme="light"] .acd-badge.planned { color: #a45a00; }
+body[data-theme="light"] .acd-badge.partial { color: #00537d; }
+
+/* Admonitions: thin left rule in the app's accent colours. */
+.admonition { border-radius: 3px; }
+.admonition.planned { border-left-color: var(--acd-warn); }
+.admonition.planned > .admonition-title { background: rgba(255,143,0,0.12); }
+.admonition.planned > .admonition-title::before { background-color: var(--acd-warn); }
+
+/* Cards on the landing page. */
+.sd-card { border-radius: 4px; }
+.sd-card-title { font-weight: 600; }
+.acd-hero { padding: 1.2rem 0 0.4rem; }
+.acd-hero h1 { font-size: 2.3em; margin-bottom: 0.2rem; }
+.acd-hero p.lead { font-size: 1.15em; color: var(--color-foreground-secondary); }
+
+/* Tables: striped like egui's striped grids. */
+table.docutils { border-collapse: collapse; }
+body[data-theme="dark"] table.docutils tbody tr:nth-child(even) { background: rgba(255,255,255,0.025); }
+table.docutils td, table.docutils th { padding: 0.35rem 0.6rem; }
+
+/* Equations get room to breathe. */
+div.math { overflow-x: auto; padding: 0.3rem 0; }

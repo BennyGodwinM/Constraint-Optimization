@@ -1,0 +1,12 @@
+Lightweight fighter (example): OpenMDAO 3.45.2, SLSQP, status OPTIMAL
+  objective      wing_area = 120.3 ft²
+  W/S            81.9 psf
+  T/W            1.0445
+  wing area      120.3 ft²
+  buildup        payload 3968.3 lb | fuel 1642.5 lb | wing 788.2 lb | engine 1286.4 lb | other 2167.7 lb
+  active         Takeoff 1500 ft (λ=3.622), Stall 110 kt (λ=9.598)
+  KKT            stationarity 4.26e-17, max violation 0.00e+00
+  derivatives    max rel. error 7.5e-10 over 8 pairs (ok)
+  top drivers    Climb: fraction e=-2.281; Start, taxi, takeoff: fraction e=-2.281; Descent, landing: fraction e=-2.218; Stall 110 kt: speed e=-1.718; propulsion.throttle_ratio e=-1.146
+  vs Rust        objective -0.9586% vs Rust, W/S differs 14.882%
+  time           192 ms

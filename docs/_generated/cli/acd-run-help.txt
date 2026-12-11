@@ -1,0 +1,11 @@
+Solve a project file and print a summary; optionally write reports
+
+Usage: acd run [OPTIONS] <PROJECT>
+
+Arguments:
+  <PROJECT>  
+
+Options:
+      --units <UNITS>  Display units (default: the project's own setting) [possible values: si, imperial]
+      --out <OUT>      Write report.html, solution.json, curve.csv and surface.csv into this directory
+  -h, --help           Print help

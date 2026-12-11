@@ -1,0 +1,84 @@
+name: Docs
+
+# Builds the user guide (website, LaTeX sources, PDF).
+#  * pull requests: build and upload the result as an artifact (no deploy)
+#  * push to main:  also deploy the website to GitHub Pages
+#  * tag v*:        also attach the PDF and LaTeX zip to the GitHub release
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+
+on:
+  pull_request:
+    paths: ["docs/**", ".github/workflows/docs.yml"]
+  push:
+    branches: [main]
+    paths: ["docs/**", ".github/workflows/docs.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+      - name: Install TeX and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends latexmk texlive-xetex texlive-latex-recommended \
+            texlive-latex-extra texlive-fonts-recommended tex-gyre xindy zip
+      - run: pip install -r docs/requirements.txt
+      - name: Build website, LaTeX and PDF
+        run: bash docs/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: user-guide
+          path: |
+            docs/_build/pdf/
+            docs/_build/html/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: docs/_build/html
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  release-assets:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: user-guide
+          path: guide
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            guide/pdf/acd-user-guide.pdf
+            guide/pdf/acd-user-guide-latex.zip

@@ -1,0 +1,6 @@
+Print the bundled example project to stdout
+
+Usage: acd example
+
+Options:
+  -h, --help  Print help
