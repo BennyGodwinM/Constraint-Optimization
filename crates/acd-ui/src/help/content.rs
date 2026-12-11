@@ -322,6 +322,9 @@ pub const TOPICS: &[Topic] = &[
         pitfalls: "Ground effect is ignored. The gradient limit values depend on the number of engines (FAR 25.121 second segment: 2.4, 2.7, 3.0 percent for 2, 3, 4 engines).",
         source: "Roskam, Airplane Design Part I, Sec. 3.4.6 and Eq. 3.31; Raymer 6th ed., Eq. 5.27.",
         related: &["constraint.climb", "constraint.master_equation"],
+        ..E
+    },
+    Topic {
         key: "constraint.requirements",
         title: "MIL-STD-3013 definitions",
         summary: "Replaces your takeoff, landing, ceiling, maximum-speed and turn cases by the military specification's definitions of those cases.",

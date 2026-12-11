@@ -162,6 +162,56 @@ pub fn apply_mil3013(p: &mut Project, class: &str) -> Result<Applied, Requiremen
     Ok(out)
 }
 
+/// Add the FAR 25 climb requirements for an airplane with `engines` engines (2 to 4): second segment,
+/// en-route (clean, 1.25 Vs), approach climb (one engine out) and landing climb (all engines). Gradients
+/// from Roskam, Airplane Design Part I, Sec. 3.4.6 (FAR 25.121, 25.119). Landing cases use 90 percent of
+/// takeoff weight. Existing constraints are kept; same-named ones are replaced.
+pub fn apply_far25(p: &mut Project, engines: u32) -> Result<Applied, RequirementsError> {
+    use crate::constraints::StallConfig;
+    use crate::units::Qty;
+    if !(2..=4).contains(&engines) {
+        return Err(RequirementsError::Library(format!("FAR 25 gradients are defined for 2 to 4 engines, not {engines}")));
+    }
+    let i = (engines - 2) as usize;
+    let second = [0.024, 0.027, 0.030][i];
+    let enroute = [0.012, 0.015, 0.017][i];
+    let approach = [0.021, 0.024, 0.027][i];
+    let mk = |name: &str, gradient: f64, k: f64, cfg: StallConfig, oei: bool, beta: f64| Constraint {
+        name: name.to_string(),
+        kind: ConstraintKind::ClimbGradient { altitude: Qty(0.0), gradient, speed_factor: k, configuration: cfg },
+        beta,
+        cdr: 0.0,
+        delta_isa: 0.0,
+        enabled: true,
+        thrust_factor: 1.0,
+        engines_total: if oei { Some(engines) } else { None },
+    };
+    let cases = vec![
+        mk(&format!("FAR 25.121(b) second segment {:.1} % OEI", second * 100.0), second, 1.2, StallConfig::Takeoff, true, 1.0),
+        mk(&format!("FAR 25.121(c) en-route {:.1} % OEI", enroute * 100.0), enroute, 1.25, StallConfig::Clean, true, 1.0),
+        mk(&format!("FAR 25.121(d) approach climb {:.1} % OEI", approach * 100.0), approach, 1.5, StallConfig::Landing, true, 0.9),
+        {
+            let mut c = mk("FAR 25.119 landing climb 3.2 % AEO", 0.032, 1.3, StallConfig::Landing, false, 0.9);
+            c.cdr = 0.02; // gear down (Raymer ch. 5)
+            c
+        },
+    ];
+    let mut out = Applied::default();
+    for c in cases {
+        if let Some(pos) = p.constraints.iter().position(|o| o.name == c.name) {
+            p.constraints.remove(pos);
+            out.replaced.push(c.name.clone());
+        }
+        out.added.push(c.name.clone());
+        p.constraints.push(c);
+    }
+    p.validate().map_err(|e| RequirementsError::Library(e.to_string()))?;
+    if !solvable(p) {
+        out.warning = Some("No feasible design point with the FAR 25 climb cases added; relax a requirement or widen the sweep.".into());
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +246,18 @@ mod tests {
         let mut p = crate::library::instantiate_by_id("fighter", &Default::default()).unwrap();
         let a = apply_mil3013(&mut p, "fighter").unwrap();
         assert!(a.warning.as_deref().is_some_and(|w| w.contains("first solves at about")));
+    }
+
+    #[test]
+    fn far25_adds_four_cases_by_engine_count() {
+        let mut p = crate::library::instantiate_by_id("transport", &Default::default()).unwrap();
+        let n = p.constraints.len();
+        let a = apply_far25(&mut p, 4).unwrap();
+        assert_eq!(a.added.len(), 4);
+        assert_eq!(p.constraints.len(), n + 4);
+        assert!(p.constraints.iter().any(|c| c.name.contains("3.0 % OEI")));
+        assert!(apply_far25(&mut p, 1).is_err());
+        apply_far25(&mut p, 4).unwrap();
+        assert_eq!(p.constraints.len(), n + 4);
     }
 }
