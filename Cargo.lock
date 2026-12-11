@@ -24,6 +24,7 @@ version = "0.1.0"
 dependencies = [
  "acd-core",
  "acd-report",
+ "acd-tools",
  "clap",
  "serde_json",
  "toml",
@@ -49,6 +50,17 @@ dependencies = [
  "rust_xlsxwriter",
  "serde_json",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "acd-tools"
+version = "0.1.0"
+dependencies = [
+ "acd-core",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "toml",
 ]
 
 [[package]]
