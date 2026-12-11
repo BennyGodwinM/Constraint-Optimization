@@ -7,7 +7,10 @@ use acd_core::{solve, solve_methods, Method, Project};
 const FIGHTER: &str = include_str!("../../../examples/fighter.toml");
 
 fn on(threads: usize) -> rayon::ThreadPool {
-    rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap()
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .unwrap()
 }
 
 #[test]
@@ -23,7 +26,9 @@ fn solve_is_identical_on_1_and_many_threads() {
 #[test]
 fn method_overlay_is_identical_on_1_and_many_threads() {
     let p = Project::from_toml(FIGHTER).unwrap();
-    let render = |s: Vec<(Method, acd_core::Solution)>| serde_json::to_string(&s.iter().map(|(m, s)| (m.label(), s)).collect::<Vec<_>>()).unwrap();
+    let render = |s: Vec<(Method, acd_core::Solution)>| {
+        serde_json::to_string(&s.iter().map(|(m, s)| (m.label(), s)).collect::<Vec<_>>()).unwrap()
+    };
     let a = on(1).install(|| render(solve_methods(&p, &Method::ALL)));
     let b = on(8).install(|| render(solve_methods(&p, &Method::ALL)));
     assert_eq!(a, b);

@@ -36,13 +36,22 @@ fn solvable(p: &Project) -> bool {
 
 /// Why a project that was solvable before is not after: look for the takeoff distance that works.
 fn diagnose(p: &Project) -> String {
-    let idx = p.constraints.iter().position(|c| matches!(c.kind, ConstraintKind::TakeoffRoll { obstacle_height: Some(_), .. }));
+    let idx = p.constraints.iter().position(|c| {
+        matches!(
+            c.kind,
+            ConstraintKind::TakeoffRoll {
+                obstacle_height: Some(_),
+                ..
+            }
+        )
+    });
     if let Some(i) = idx {
         if let ConstraintKind::TakeoffRoll { distance, .. } = p.constraints[i].kind {
             let mut q = p.clone();
             for k in 1..=40 {
                 let f = 1.0 + 0.1 * k as f64;
-                if let ConstraintKind::TakeoffRoll { distance: d, .. } = &mut q.constraints[i].kind {
+                if let ConstraintKind::TakeoffRoll { distance: d, .. } = &mut q.constraints[i].kind
+                {
                     d.0 = distance.0 * f;
                 }
                 if solvable(&q) {
@@ -61,12 +70,17 @@ fn diagnose(p: &Project) -> String {
 fn point(alt: f64, mach: Option<f64>, speed: Option<f64>) -> Option<Point> {
     let a = isa(alt).sound_speed;
     let m = mach.or_else(|| speed.map(|v| v / a))?;
-    Some(Point { altitude_ft: alt / FT, mach: m })
+    Some(Point {
+        altitude_ft: alt / FT,
+        mach: m,
+    })
 }
 
 /// Classes that have a MIL-STD-3013 requirement set.
 pub fn available_classes() -> Vec<String> {
-    Library::bundled().map(|l| l.classes.iter().map(|c| c.id.clone()).collect()).unwrap_or_default()
+    Library::bundled()
+        .map(|l| l.classes.iter().map(|c| c.id.clone()).collect())
+        .unwrap_or_default()
 }
 
 /// Replace the project's matching cases by the MIL-STD-3013 definitions for `class`.
@@ -82,7 +96,9 @@ pub fn apply_mil3013(p: &mut Project, class: &str) -> Result<Applied, Requiremen
     let mut best_speed: Option<(usize, f64)> = None;
     for (i, c) in p.constraints.iter().enumerate().filter(|(_, c)| c.enabled) {
         match &c.kind {
-            ConstraintKind::TakeoffRoll { altitude, distance, .. } if prog.takeoff_distance_ft.is_none() => {
+            ConstraintKind::TakeoffRoll {
+                altitude, distance, ..
+            } if prog.takeoff_distance_ft.is_none() => {
                 prog.takeoff_distance_ft = Some(distance.0 / FT);
                 prog.field_elevation_ft = altitude.0 / FT;
                 sources.push((i, "Takeoff"));
@@ -98,13 +114,24 @@ pub fn apply_mil3013(p: &mut Project, class: &str) -> Result<Applied, Requiremen
                     best_ceiling = Some((i, altitude.0));
                 }
             }
-            ConstraintKind::Cruise { mach, speed, altitude } => {
-                let m = mach.or_else(|| speed.map(|v| v.0 / isa(altitude.0).sound_speed)).unwrap_or(0.0);
+            ConstraintKind::Cruise {
+                mach,
+                speed,
+                altitude,
+            } => {
+                let m = mach
+                    .or_else(|| speed.map(|v| v.0 / isa(altitude.0).sound_speed))
+                    .unwrap_or(0.0);
                 if best_speed.is_none_or(|(_, bm)| m > bm) {
                     best_speed = Some((i, m));
                 }
             }
-            ConstraintKind::Turn { altitude, mach, speed, n } if prog.sustained_turn.is_none() => {
+            ConstraintKind::Turn {
+                altitude,
+                mach,
+                speed,
+                n,
+            } if prog.sustained_turn.is_none() => {
                 if let Some(pt) = point(altitude.0, *mach, speed.map(|v| v.0)) {
                     prog.sustained_turn = Some((pt, *n));
                     sources.push((i, "Sustained"));
@@ -114,24 +141,38 @@ pub fn apply_mil3013(p: &mut Project, class: &str) -> Result<Applied, Requiremen
         }
     }
     if let Some((i, _)) = best_ceiling {
-        if let ConstraintKind::Climb { altitude, mach, speed, .. } = &p.constraints[i].kind {
+        if let ConstraintKind::Climb {
+            altitude,
+            mach,
+            speed,
+            ..
+        } = &p.constraints[i].kind
+        {
             prog.service_ceiling = point(altitude.0, *mach, speed.map(|v| v.0));
             sources.push((i, "Service ceiling"));
         }
     }
     if let Some((i, _)) = best_speed {
-        if let ConstraintKind::Cruise { altitude, mach, speed } = &p.constraints[i].kind {
+        if let ConstraintKind::Cruise {
+            altitude,
+            mach,
+            speed,
+        } = &p.constraints[i].kind
+        {
             prog.max_speed = point(altitude.0, *mach, speed.map(|v| v.0));
             sources.push((i, "Maximum speed"));
         }
     }
-    let text = lib.constraints_for(class, &prog).map_err(|e| RequirementsError::Library(e.to_string()))?;
+    let text = lib
+        .constraints_for(class, &prog)
+        .map_err(|e| RequirementsError::Library(e.to_string()))?;
     #[derive(serde::Deserialize)]
     struct Wrap {
         #[serde(default)]
         constraints: Vec<Constraint>,
     }
-    let emitted: Wrap = toml::from_str(&text).map_err(|e| RequirementsError::Library(e.to_string()))?;
+    let emitted: Wrap =
+        toml::from_str(&text).map_err(|e| RequirementsError::Library(e.to_string()))?;
     let mut out = Applied::default();
     let mut remove = Vec::new();
     let mut new_c = Vec::new();
@@ -155,7 +196,8 @@ pub fn apply_mil3013(p: &mut Project, class: &str) -> Result<Applied, Requiremen
         p.constraints.remove(i);
     }
     p.constraints.extend(new_c);
-    p.validate().map_err(|e| RequirementsError::Library(e.to_string()))?;
+    p.validate()
+        .map_err(|e| RequirementsError::Library(e.to_string()))?;
     if !solvable(p) {
         out.warning = Some(diagnose(p));
     }
@@ -170,28 +212,64 @@ pub fn apply_far25(p: &mut Project, engines: u32) -> Result<Applied, Requirement
     use crate::constraints::StallConfig;
     use crate::units::Qty;
     if !(2..=4).contains(&engines) {
-        return Err(RequirementsError::Library(format!("FAR 25 gradients are defined for 2 to 4 engines, not {engines}")));
+        return Err(RequirementsError::Library(format!(
+            "FAR 25 gradients are defined for 2 to 4 engines, not {engines}"
+        )));
     }
     let i = (engines - 2) as usize;
     let second = [0.024, 0.027, 0.030][i];
     let enroute = [0.012, 0.015, 0.017][i];
     let approach = [0.021, 0.024, 0.027][i];
-    let mk = |name: &str, gradient: f64, k: f64, cfg: StallConfig, oei: bool, beta: f64| Constraint {
-        name: name.to_string(),
-        kind: ConstraintKind::ClimbGradient { altitude: Qty(0.0), gradient, speed_factor: k, configuration: cfg },
-        beta,
-        cdr: 0.0,
-        delta_isa: 0.0,
-        enabled: true,
-        thrust_factor: 1.0,
-        engines_total: if oei { Some(engines) } else { None },
-    };
+    let mk =
+        |name: &str, gradient: f64, k: f64, cfg: StallConfig, oei: bool, beta: f64| Constraint {
+            name: name.to_string(),
+            kind: ConstraintKind::ClimbGradient {
+                altitude: Qty(0.0),
+                gradient,
+                speed_factor: k,
+                configuration: cfg,
+            },
+            beta,
+            cdr: 0.0,
+            delta_isa: 0.0,
+            enabled: true,
+            thrust_factor: 1.0,
+            engines_total: if oei { Some(engines) } else { None },
+        };
     let cases = vec![
-        mk(&format!("FAR 25.121(b) second segment {:.1} % OEI", second * 100.0), second, 1.2, StallConfig::Takeoff, true, 1.0),
-        mk(&format!("FAR 25.121(c) en-route {:.1} % OEI", enroute * 100.0), enroute, 1.25, StallConfig::Clean, true, 1.0),
-        mk(&format!("FAR 25.121(d) approach climb {:.1} % OEI", approach * 100.0), approach, 1.5, StallConfig::Landing, true, 0.9),
+        mk(
+            &format!("FAR 25.121(b) second segment {:.1} % OEI", second * 100.0),
+            second,
+            1.2,
+            StallConfig::Takeoff,
+            true,
+            1.0,
+        ),
+        mk(
+            &format!("FAR 25.121(c) en-route {:.1} % OEI", enroute * 100.0),
+            enroute,
+            1.25,
+            StallConfig::Clean,
+            true,
+            1.0,
+        ),
+        mk(
+            &format!("FAR 25.121(d) approach climb {:.1} % OEI", approach * 100.0),
+            approach,
+            1.5,
+            StallConfig::Landing,
+            true,
+            0.9,
+        ),
         {
-            let mut c = mk("FAR 25.119 landing climb 3.2 % AEO", 0.032, 1.3, StallConfig::Landing, false, 0.9);
+            let mut c = mk(
+                "FAR 25.119 landing climb 3.2 % AEO",
+                0.032,
+                1.3,
+                StallConfig::Landing,
+                false,
+                0.9,
+            );
             c.cdr = 0.02; // gear down (Raymer ch. 5)
             c
         },
@@ -205,7 +283,8 @@ pub fn apply_far25(p: &mut Project, engines: u32) -> Result<Applied, Requirement
         out.added.push(c.name.clone());
         p.constraints.push(c);
     }
-    p.validate().map_err(|e| RequirementsError::Library(e.to_string()))?;
+    p.validate()
+        .map_err(|e| RequirementsError::Library(e.to_string()))?;
     if !solvable(p) {
         out.warning = Some("No feasible design point with the FAR 25 climb cases added; relax a requirement or widen the sweep.".into());
     }
@@ -223,9 +302,20 @@ pub fn apply_far23(p: &mut Project, turbine: bool) -> Result<Applied, Requiremen
     const FT5000: f64 = 5000.0 * 0.3048;
     // 81 F = 27.2 C against ISA 5,000 ft (5.1 C)
     let hot = (81.0 - 32.0) / 1.8 - (288.15 - 0.0065 * FT5000 - 273.15);
-    let mk = |name: &str, altitude: f64, gradient: f64, k: f64, cfg: StallConfig, cdr: f64, delta_isa: f64| Constraint {
+    let mk = |name: &str,
+              altitude: f64,
+              gradient: f64,
+              k: f64,
+              cfg: StallConfig,
+              cdr: f64,
+              delta_isa: f64| Constraint {
         name: name.to_string(),
-        kind: ConstraintKind::ClimbGradient { altitude: Qty(altitude), gradient, speed_factor: k, configuration: cfg },
+        kind: ConstraintKind::ClimbGradient {
+            altitude: Qty(altitude),
+            gradient,
+            speed_factor: k,
+            configuration: cfg,
+        },
         beta: 1.0,
         cdr,
         delta_isa,
@@ -234,12 +324,44 @@ pub fn apply_far23(p: &mut Project, turbine: bool) -> Result<Applied, Requiremen
         engines_total: None,
     };
     let mut cases = vec![
-        mk("FAR 23.65 climb 1:12 (8.3 %) sea level", 0.0, 1.0 / 12.0, 1.2, StallConfig::Takeoff, 0.0, 0.0),
-        mk("FAR 23.77 balked landing 1:30 (3.3 %)", 0.0, 1.0 / 30.0, 1.3, StallConfig::Landing, 0.02, 0.0),
+        mk(
+            "FAR 23.65 climb 1:12 (8.3 %) sea level",
+            0.0,
+            1.0 / 12.0,
+            1.2,
+            StallConfig::Takeoff,
+            0.0,
+            0.0,
+        ),
+        mk(
+            "FAR 23.77 balked landing 1:30 (3.3 %)",
+            0.0,
+            1.0 / 30.0,
+            1.3,
+            StallConfig::Landing,
+            0.02,
+            0.0,
+        ),
     ];
     if turbine {
-        cases.push(mk("FAR 23.65 turbine climb 4 % at 5000 ft, 81 F", FT5000, 0.04, 1.2, StallConfig::Takeoff, 0.0, hot));
-        cases.push(mk("FAR 23.77 turbine zero gradient at 5000 ft, 81 F", FT5000, 0.0, 1.3, StallConfig::Landing, 0.02, hot));
+        cases.push(mk(
+            "FAR 23.65 turbine climb 4 % at 5000 ft, 81 F",
+            FT5000,
+            0.04,
+            1.2,
+            StallConfig::Takeoff,
+            0.0,
+            hot,
+        ));
+        cases.push(mk(
+            "FAR 23.77 turbine zero gradient at 5000 ft, 81 F",
+            FT5000,
+            0.0,
+            1.3,
+            StallConfig::Landing,
+            0.02,
+            hot,
+        ));
     }
     let mut out = Applied::default();
     for c in cases {
@@ -250,7 +372,8 @@ pub fn apply_far23(p: &mut Project, turbine: bool) -> Result<Applied, Requiremen
         out.added.push(c.name.clone());
         p.constraints.push(c);
     }
-    p.validate().map_err(|e| RequirementsError::Library(e.to_string()))?;
+    p.validate()
+        .map_err(|e| RequirementsError::Library(e.to_string()))?;
     if !solvable(p) {
         out.warning = Some("No feasible design point with the FAR 23 climb cases added; relax a requirement or widen the sweep.".into());
     }
@@ -267,7 +390,12 @@ mod tests {
             let mut p = crate::library::instantiate_by_id(&id, &Default::default()).unwrap();
             let a = apply_mil3013(&mut p, &id).unwrap();
             assert!(!a.added.is_empty(), "{id}");
-            assert!(p.constraints.iter().any(|c| c.name.contains("MIL-STD-3013")), "{id}");
+            assert!(
+                p.constraints
+                    .iter()
+                    .any(|c| c.name.contains("MIL-STD-3013")),
+                "{id}"
+            );
             assert_eq!(a.warning.is_some(), !solvable(&p), "{id}");
         }
     }
@@ -275,7 +403,10 @@ mod tests {
     #[test]
     fn light_has_no_requirement_set() {
         let mut p = crate::library::instantiate_by_id("light", &Default::default()).unwrap();
-        assert!(matches!(apply_mil3013(&mut p, "light"), Err(RequirementsError::NoClass(_))));
+        assert!(matches!(
+            apply_mil3013(&mut p, "light"),
+            Err(RequirementsError::NoClass(_))
+        ));
     }
 
     #[test]
@@ -290,7 +421,10 @@ mod tests {
     fn infeasible_fighter_names_the_distance_that_works() {
         let mut p = crate::library::instantiate_by_id("fighter", &Default::default()).unwrap();
         let a = apply_mil3013(&mut p, "fighter").unwrap();
-        assert!(a.warning.as_deref().is_some_and(|w| w.contains("first solves at about")));
+        assert!(a
+            .warning
+            .as_deref()
+            .is_some_and(|w| w.contains("first solves at about")));
     }
 
     #[test]
@@ -313,7 +447,11 @@ mod tests {
         assert_eq!(apply_far23(&mut p, false).unwrap().added.len(), 2);
         assert_eq!(apply_far23(&mut p, true).unwrap().added.len(), 4);
         assert_eq!(p.constraints.len(), n + 4); // the first two were replaced, not duplicated
-        let hot = p.constraints.iter().find(|c| c.name.contains("turbine climb")).unwrap();
+        let hot = p
+            .constraints
+            .iter()
+            .find(|c| c.name.contains("turbine climb"))
+            .unwrap();
         assert!((hot.delta_isa - 22.1).abs() < 0.3, "{}", hot.delta_isa);
     }
 }

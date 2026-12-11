@@ -11,13 +11,23 @@ fn example_solves_to_a_consistent_design_point() {
     let s0 = &d.sized;
     assert!((s0.payload + s0.fuel + s0.empty - s0.w0).abs() < 1e-6 * s0.w0);
     // Design point sits on the constraint boundary and respects the wing-loading ceiling.
-    let worst = d.per_constraint.iter().filter_map(|(_, v)| *v).fold(0.0_f64, f64::max);
+    let worst = d
+        .per_constraint
+        .iter()
+        .filter_map(|(_, v)| *v)
+        .fold(0.0_f64, f64::max);
     assert!((worst - d.loading).abs() < 1e-9);
     assert!(d.ws <= s.wing_loading_limit * 1.0001);
     // Nothing on the sampled boundary beats the refined optimum (allowing solver tolerance).
     for c in &s.curve {
         if let Some(o) = c.objective {
-            assert!(o >= d.objective * (1.0 - 1e-6), "ws={} obj={} < {}", c.ws, o, d.objective);
+            assert!(
+                o >= d.objective * (1.0 - 1e-6),
+                "ws={} obj={} < {}",
+                c.ws,
+                o,
+                d.objective
+            );
         }
     }
 }
@@ -52,7 +62,10 @@ fn method_overlay_is_parallel_ordered_and_mattingly_is_unchanged() {
     assert_eq!(p.method, Method::Mattingly);
     let base = solve(&p);
     let all = solve_methods(&p, &Method::ALL);
-    assert_eq!(all.iter().map(|(m, _)| *m).collect::<Vec<_>>(), Method::ALL.to_vec());
+    assert_eq!(
+        all.iter().map(|(m, _)| *m).collect::<Vec<_>>(),
+        Method::ALL.to_vec()
+    );
     let m = &all[0].1;
     assert_eq!(m.curve.len(), base.curve.len());
     for (a, b) in m.curve.iter().zip(&base.curve) {
@@ -62,6 +75,9 @@ fn method_overlay_is_parallel_ordered_and_mattingly_is_unchanged() {
     // Other methods produce curves with the same constraint ordering.
     for (_, s) in &all[1..] {
         assert_eq!(s.constraint_names, base.constraint_names);
-        assert_eq!(s.curve[0].per_constraint.len(), base.curve[0].per_constraint.len());
+        assert_eq!(
+            s.curve[0].per_constraint.len(),
+            base.curve[0].per_constraint.len()
+        );
     }
 }

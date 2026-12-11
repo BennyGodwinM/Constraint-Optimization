@@ -13,7 +13,11 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        View { yaw: -0.9, pitch: 0.55, zoom: 1.1 }
+        View {
+            yaw: -0.9,
+            pitch: 0.55,
+            zoom: 1.1,
+        }
     }
 }
 
@@ -24,7 +28,13 @@ fn colormap(t: f32) -> Color32 {
     Color32::from_rgb(lerp(60.0, 235.0), lerp(130.0, 110.0), lerp(200.0, 40.0))
 }
 
-pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View, pick: &mut Option<(f64, f64)>) {
+pub fn show(
+    ui: &mut egui::Ui,
+    s: &Solution,
+    units: UnitSystem,
+    view: &mut View,
+    pick: &mut Option<(f64, f64)>,
+) {
     let size = ui.available_size();
     let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
     if resp.dragged() {
@@ -40,10 +50,18 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View,
     let ny = s.surface.loading.len();
     let vals: Vec<f64> = s.surface.objective.iter().flatten().copied().collect();
     if vals.is_empty() {
-        painter.text(resp.rect.center(), Align2::CENTER_CENTER, "No feasible region", FontId::proportional(16.0), Color32::GRAY);
+        painter.text(
+            resp.rect.center(),
+            Align2::CENTER_CENTER,
+            "No feasible region",
+            FontId::proportional(16.0),
+            Color32::GRAY,
+        );
         return;
     }
-    let (zmin, zmax) = vals.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    let (zmin, zmax) = vals
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
     // Clip the displayed height range to the 95th percentile so a steep wall does not flatten everything.
     let mut sorted = vals.clone();
     sorted.sort_by(|a, b| a.total_cmp(b));
@@ -81,7 +99,12 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View,
     while i + step_y < ny {
         let mut j = 0;
         while j + step_x < nx {
-            let corners = [(i, j), (i, j + step_x), (i + step_y, j + step_x), (i + step_y, j)];
+            let corners = [
+                (i, j),
+                (i, j + step_x),
+                (i + step_y, j + step_x),
+                (i + step_y, j),
+            ];
             let zs: Vec<Option<f64>> = corners.iter().map(|&(a, b)| at(a, b)).collect();
             if zs.iter().all(|z| z.is_some()) {
                 let mut pts = [Pos2::ZERO; 4];
@@ -118,7 +141,10 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View,
     let grey = Stroke::new(1.0_f32, Color32::from_gray(110));
     painter.add(Shape::closed_line(base, grey));
     for c in corners {
-        painter.line_segment([proj([c[0], c[1], -0.5]).0, proj([c[0], c[1], 0.5]).0], grey);
+        painter.line_segment(
+            [proj([c[0], c[1], -0.5]).0, proj([c[0], c[1], 0.5]).0],
+            grey,
+        );
     }
 
     // Constraint envelope on the surface, then the design point.
@@ -134,7 +160,11 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View,
         painter.text(
             p + Vec2::new(10.0, -10.0),
             Align2::LEFT_BOTTOM,
-            format!("min {}: {}", s.objective_label, units.fmt(Dim::Mass, d.objective)),
+            format!(
+                "min {}: {}",
+                s.objective_label,
+                units.fmt(Dim::Mass, d.objective)
+            ),
             FontId::proportional(14.0),
             ui.visuals().text_color(),
         );
@@ -143,15 +173,30 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View,
     // Click to pick the nearest surface vertex and read its design variables.
     if resp.clicked() {
         if let Some(pos) = resp.interact_pointer_pos() {
-            if let Some(v) = verts.iter().min_by(|a, b| a.0.distance(pos).total_cmp(&b.0.distance(pos))) {
+            if let Some(v) = verts
+                .iter()
+                .min_by(|a, b| a.0.distance(pos).total_cmp(&b.0.distance(pos)))
+            {
                 *pick = Some((v.1, v.2));
             }
         }
     }
     if let Some((pws, pl)) = *pick {
         // Re-find the value on the grid (the project may have changed since the click).
-        let j = s.surface.ws.iter().enumerate().min_by(|a, b| (a.1 - pws).abs().total_cmp(&(b.1 - pws).abs())).map(|x| x.0);
-        let i = s.surface.loading.iter().enumerate().min_by(|a, b| (a.1 - pl).abs().total_cmp(&(b.1 - pl).abs())).map(|x| x.0);
+        let j = s
+            .surface
+            .ws
+            .iter()
+            .enumerate()
+            .min_by(|a, b| (a.1 - pws).abs().total_cmp(&(b.1 - pws).abs()))
+            .map(|x| x.0);
+        let i = s
+            .surface
+            .loading
+            .iter()
+            .enumerate()
+            .min_by(|a, b| (a.1 - pl).abs().total_cmp(&(b.1 - pl).abs()))
+            .map(|x| x.0);
         if let (Some(i), Some(j)) = (i, j) {
             let (ws, l) = (s.surface.ws[j], s.surface.loading[i]);
             let (mark, text) = match s.surface.objective[i * nx + j] {
@@ -168,11 +213,27 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View,
                 ),
                 None => (
                     proj(norm(ws, l, zmin)).0,
-                    format!("W/S {}, {} {:.3}: infeasible (a constraint is not met)", units.fmt(Dim::WingLoading, ws), s.axis_label, l),
+                    format!(
+                        "W/S {}, {} {:.3}: infeasible (a constraint is not met)",
+                        units.fmt(Dim::WingLoading, ws),
+                        s.axis_label,
+                        l
+                    ),
                 ),
             };
-            painter.circle(mark, 6.0, Color32::TRANSPARENT, Stroke::new(2.0_f32, Color32::from_rgb(255, 220, 0)));
-            painter.text(resp.rect.left_bottom() + Vec2::new(8.0, -8.0), Align2::LEFT_BOTTOM, format!("picked: {text}"), FontId::proportional(13.0), ui.visuals().text_color());
+            painter.circle(
+                mark,
+                6.0,
+                Color32::TRANSPARENT,
+                Stroke::new(2.0_f32, Color32::from_rgb(255, 220, 0)),
+            );
+            painter.text(
+                resp.rect.left_bottom() + Vec2::new(8.0, -8.0),
+                Align2::LEFT_BOTTOM,
+                format!("picked: {text}"),
+                FontId::proportional(13.0),
+                ui.visuals().text_color(),
+            );
         }
     }
 
@@ -180,16 +241,30 @@ pub fn show(ui: &mut egui::Ui, s: &Solution, units: UnitSystem, view: &mut View,
     let (_, wsu) = units.show(Dim::WingLoading, 1.0);
     let k = units.show(Dim::WingLoading, 1.0).0;
     let lab = |p: [f32; 3], t: String| {
-        painter.text(proj(p).0, Align2::CENTER_TOP, t, FontId::proportional(12.0), ui.visuals().weak_text_color());
+        painter.text(
+            proj(p).0,
+            Align2::CENTER_TOP,
+            t,
+            FontId::proportional(12.0),
+            ui.visuals().weak_text_color(),
+        );
     };
     lab([-0.5, -0.5, -0.5], format!("W/S {:.0} {wsu}", xmin * k));
     lab([0.5, -0.5, -0.5], format!("W/S {:.0} {wsu}", xmax * k));
     lab([-0.5, 0.5, -0.5], format!("{} {:.2}", s.axis_label, ymax));
-    lab([-0.5, -0.5, -0.5 - 0.06], format!("{} {:.2}", s.axis_label, ymin));
+    lab(
+        [-0.5, -0.5, -0.5 - 0.06],
+        format!("{} {:.2}", s.axis_label, ymin),
+    );
     painter.text(
         resp.rect.left_top() + Vec2::new(8.0, 8.0),
         Align2::LEFT_TOP,
-        format!("height: {} (low {} to high {}); drag to rotate, scroll to zoom", s.objective_label, units.fmt(Dim::Mass, zmin), units.fmt(Dim::Mass, zcap.min(zmax))),
+        format!(
+            "height: {} (low {} to high {}); drag to rotate, scroll to zoom",
+            s.objective_label,
+            units.fmt(Dim::Mass, zmin),
+            units.fmt(Dim::Mass, zcap.min(zmax))
+        ),
         FontId::proportional(12.0),
         ui.visuals().weak_text_color(),
     );

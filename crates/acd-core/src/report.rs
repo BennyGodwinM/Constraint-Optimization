@@ -5,10 +5,14 @@ use crate::solve::Solution;
 use crate::units::{Dim, UnitSystem};
 use std::fmt::Write;
 
-const COLORS: [&str; 8] = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#76b7b2", "#edc948", "#9c755f"];
+const COLORS: [&str; 8] = [
+    "#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#76b7b2", "#edc948", "#9c755f",
+];
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 pub fn surface_csv(s: &Solution) -> String {
@@ -49,7 +53,12 @@ fn diagram_svg(p: &Project, s: &Solution, u: UnitSystem) -> String {
     let (_, ws_unit) = u.show(Dim::WingLoading, 1.0);
     let ws_scale = u.show(Dim::WingLoading, 1.0).0;
     let mut svg = format!("<svg viewBox='0 0 {w} {h}' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' font-size='11'>");
-    let _ = write!(svg, "<rect x='{ml}' y='{mt}' width='{}' height='{}' fill='#fafafa' stroke='#999'/>", w - ml - mr, h - mt - mb);
+    let _ = write!(
+        svg,
+        "<rect x='{ml}' y='{mt}' width='{}' height='{}' fill='#fafafa' stroke='#999'/>",
+        w - ml - mr,
+        h - mt - mb
+    );
     // Feasible region = above the envelope of constraints.
     let mut poly = String::new();
     for c in &s.curve {
@@ -57,22 +66,56 @@ fn diagram_svg(p: &Project, s: &Solution, u: UnitSystem) -> String {
             let _ = write!(poly, "{:.1},{:.1} ", x(c.ws), y(r));
         }
     }
-    if let (Some(first), Some(last)) = (s.curve.iter().find(|c| c.required.is_some()), s.curve.iter().rev().find(|c| c.required.is_some())) {
-        let _ = write!(svg, "<polygon points='{poly}{:.1},{:.1} {:.1},{:.1}' fill='#59a14f' fill-opacity='.12'/>", x(last.ws), mt, x(first.ws), mt);
+    if let (Some(first), Some(last)) = (
+        s.curve.iter().find(|c| c.required.is_some()),
+        s.curve.iter().rev().find(|c| c.required.is_some()),
+    ) {
+        let _ = write!(
+            svg,
+            "<polygon points='{poly}{:.1},{:.1} {:.1},{:.1}' fill='#59a14f' fill-opacity='.12'/>",
+            x(last.ws),
+            mt,
+            x(first.ws),
+            mt
+        );
     }
     for (k, name) in s.constraint_names.iter().enumerate() {
         let col = COLORS[k % COLORS.len()];
-        let pts: Vec<String> = s.curve.iter().filter_map(|c| c.per_constraint.get(k).copied().flatten().map(|v| format!("{:.1},{:.1}", x(c.ws), y(v)))).collect();
+        let pts: Vec<String> = s
+            .curve
+            .iter()
+            .filter_map(|c| {
+                c.per_constraint
+                    .get(k)
+                    .copied()
+                    .flatten()
+                    .map(|v| format!("{:.1},{:.1}", x(c.ws), y(v)))
+            })
+            .collect();
         if pts.len() > 1 {
-            let _ = write!(svg, "<polyline points='{}' fill='none' stroke='{col}' stroke-width='2'/>", pts.join(" "));
+            let _ = write!(
+                svg,
+                "<polyline points='{}' fill='none' stroke='{col}' stroke-width='2'/>",
+                pts.join(" ")
+            );
         }
         let _ = write!(svg, "<rect x='{}' y='{}' width='10' height='10' fill='{col}'/><text x='{}' y='{}'>{}</text>", ml + 8.0, mt + 8.0 + 15.0 * k as f64, ml + 24.0, mt + 17.0 + 15.0 * k as f64, esc(name));
     }
     for (k, (name, lim)) in s.wing_loading_limits.iter().enumerate() {
         if *lim <= ws_max * 1.0001 {
-            let col = if Some(name) == s.wing_loading_driver.as_ref() { "#d62728" } else { "#999" };
+            let col = if Some(name) == s.wing_loading_driver.as_ref() {
+                "#d62728"
+            } else {
+                "#999"
+            };
             let _ = write!(svg, "<line x1='{0}' x2='{0}' y1='{mt}' y2='{1}' stroke='{col}' stroke-width='2' stroke-dasharray='6 4'/>", x(*lim), h - mb);
-            let _ = write!(svg, "<text x='{}' y='{}' fill='{col}' text-anchor='end'>{}</text>", x(*lim) - 4.0, mt + 14.0 + 14.0 * k as f64, esc(name));
+            let _ = write!(
+                svg,
+                "<text x='{}' y='{}' fill='{col}' text-anchor='end'>{}</text>",
+                x(*lim) - 4.0,
+                mt + 14.0 + 14.0 * k as f64,
+                esc(name)
+            );
         }
     }
     if let Some(d) = &s.design {
@@ -80,30 +123,74 @@ fn diagram_svg(p: &Project, s: &Solution, u: UnitSystem) -> String {
     }
     for i in 0..=5 {
         let ws = ws_min + (ws_max - ws_min) * i as f64 / 5.0;
-        let _ = write!(svg, "<text x='{:.1}' y='{}' text-anchor='middle'>{:.0}</text>", x(ws), h - mb + 15.0, ws * ws_scale);
+        let _ = write!(
+            svg,
+            "<text x='{:.1}' y='{}' text-anchor='middle'>{:.0}</text>",
+            x(ws),
+            h - mb + 15.0,
+            ws * ws_scale
+        );
         let l = ymax * i as f64 / 5.0;
-        let _ = write!(svg, "<text x='{}' y='{:.1}' text-anchor='end'>{:.2}</text>", ml - 5.0, y(l) + 4.0, l);
+        let _ = write!(
+            svg,
+            "<text x='{}' y='{:.1}' text-anchor='end'>{:.2}</text>",
+            ml - 5.0,
+            y(l) + 4.0,
+            l
+        );
     }
-    let _ = write!(svg, "<text x='{}' y='{}' text-anchor='middle'>W/S ({})</text>", ml + (w - ml - mr) / 2.0, h - 10.0, ws_unit);
-    let _ = write!(svg, "<text transform='translate(14,{}) rotate(-90)' text-anchor='middle'>{}</text>", mt + (h - mt - mb) / 2.0, esc(&s.axis_label));
+    let _ = write!(
+        svg,
+        "<text x='{}' y='{}' text-anchor='middle'>W/S ({})</text>",
+        ml + (w - ml - mr) / 2.0,
+        h - 10.0,
+        ws_unit
+    );
+    let _ = write!(
+        svg,
+        "<text transform='translate(14,{}) rotate(-90)' text-anchor='middle'>{}</text>",
+        mt + (h - mt - mb) / 2.0,
+        esc(&s.axis_label)
+    );
     let _ = p; // reserved for future per-project annotations
     svg.push_str("</svg>");
     svg
 }
 
 fn weight_bar(d: &crate::solve::DesignPoint, u: UnitSystem) -> String {
-    let parts = [("payload", d.sized.payload), ("fuel", d.sized.fuel), ("wing", d.sized.wing), ("engine", d.sized.engine), ("other empty", d.sized.fixed)];
+    let parts = [
+        ("payload", d.sized.payload),
+        ("fuel", d.sized.fuel),
+        ("wing", d.sized.wing),
+        ("engine", d.sized.engine),
+        ("other empty", d.sized.fixed),
+    ];
     let w = 640.0;
     let mut x = 0.0;
     let mut svg = format!("<svg viewBox='0 0 {w} 70' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' font-size='11'>");
     for (k, (name, v)) in parts.iter().enumerate() {
         let wd = v / d.sized.w0 * w;
         let col = COLORS[k % COLORS.len()];
-        let _ = write!(svg, "<rect x='{x:.1}' y='4' width='{wd:.1}' height='28' fill='{col}'/>");
+        let _ = write!(
+            svg,
+            "<rect x='{x:.1}' y='4' width='{wd:.1}' height='28' fill='{col}'/>"
+        );
         if wd > 60.0 {
-            let _ = write!(svg, "<text x='{:.1}' y='22' fill='#fff' text-anchor='middle'>{} {:.0}%</text>", x + wd / 2.0, name, v / d.sized.w0 * 100.0);
+            let _ = write!(
+                svg,
+                "<text x='{:.1}' y='22' fill='#fff' text-anchor='middle'>{} {:.0}%</text>",
+                x + wd / 2.0,
+                name,
+                v / d.sized.w0 * 100.0
+            );
         }
-        let _ = write!(svg, "<text x='{:.1}' y='{}' >{}</text>", 4.0 + 125.0 * k as f64, 50.0 + if k % 2 == 1 { 14.0 } else { 0.0 }, esc(&format!("{name}: {}", u.fmt(Dim::Mass, *v))));
+        let _ = write!(
+            svg,
+            "<text x='{:.1}' y='{}' >{}</text>",
+            4.0 + 125.0 * k as f64,
+            50.0 + if k % 2 == 1 { 14.0 } else { 0.0 },
+            esc(&format!("{name}: {}", u.fmt(Dim::Mass, *v)))
+        );
         x += wd;
     }
     svg.push_str("</svg>");
@@ -113,16 +200,39 @@ fn weight_bar(d: &crate::solve::DesignPoint, u: UnitSystem) -> String {
 /// "Component weight buildup" section (lb, the books' unit) with group subtotals, percent of total
 /// and a comparison to the sized empty weight (`empty_kg`).
 fn buildup_html(b: &crate::component_weights::Buildup, empty_kg: f64) -> String {
-    let mut h = format!("<h2>Component weight buildup</h2><p>Method: {}. Weights in lb.</p>", esc(&b.method));
-    h.push_str("<table><tr><th>Component</th><th>Weight (lb)</th><th>% of total</th><th>Source</th></tr>");
+    let mut h = format!(
+        "<h2>Component weight buildup</h2><p>Method: {}. Weights in lb.</p>",
+        esc(&b.method)
+    );
+    h.push_str(
+        "<table><tr><th>Component</th><th>Weight (lb)</th><th>% of total</th><th>Source</th></tr>",
+    );
     let total = b.total_lb();
     for g in b.grouped() {
-        let _ = write!(h, "<tr><th>{}</th><th>{:.1}</th><th>{:.1}%</th><th></th></tr>", g.label, g.lb, g.pct);
+        let _ = write!(
+            h,
+            "<tr><th>{}</th><th>{:.1}</th><th>{:.1}%</th><th></th></tr>",
+            g.label, g.lb, g.pct
+        );
         for c in g.rows {
-            let _ = write!(h, "<tr><td>{}</td><td>{:.1}</td><td>{:.1}%</td><td>{}</td></tr>", esc(&c.name), c.lb, if total > 0.0 { 100.0 * c.lb / total } else { 0.0 }, esc(&c.source));
+            let _ = write!(
+                h,
+                "<tr><td>{}</td><td>{:.1}</td><td>{:.1}%</td><td>{}</td></tr>",
+                esc(&c.name),
+                c.lb,
+                if total > 0.0 {
+                    100.0 * c.lb / total
+                } else {
+                    0.0
+                },
+                esc(&c.source)
+            );
         }
     }
-    let _ = write!(h, "<tr><th>Total</th><th>{total:.1}</th><th>100.0%</th><th></th></tr>");
+    let _ = write!(
+        h,
+        "<tr><th>Total</th><th>{total:.1}</th><th>100.0%</th><th></th></tr>"
+    );
     let e = empty_kg / 0.453_592_37;
     if e > 0.0 {
         let _ = write!(h, "<tr><td>Sized empty weight</td><td>{e:.1}</td><td colspan=\"2\">buildup is {:+.1}% of sized</td></tr>", 100.0 * (total / e - 1.0));
@@ -134,7 +244,13 @@ fn buildup_html(b: &crate::component_weights::Buildup, empty_kg: f64) -> String 
 pub fn html(p: &Project, s: &Solution, u: UnitSystem) -> String {
     let mut h = String::new();
     let _ = write!(h, "<!doctype html><meta charset='utf-8'><title>{0}</title><style>body{{font:14px/1.4 sans-serif;max-width:900px;margin:24px auto;padding:0 12px}}table{{border-collapse:collapse;margin:8px 0}}td,th{{border:1px solid #ccc;padding:3px 8px;text-align:right}}th:first-child,td:first-child{{text-align:left}}h2{{margin-top:22px;border-bottom:1px solid #ddd}}</style><h1>{0}</h1>", esc(&s.name));
-    let _ = write!(h, "<p>Objective: minimum {}. Units: {:?}. Generated by acd {}.</p>", s.objective_label, u, env!("CARGO_PKG_VERSION"));
+    let _ = write!(
+        h,
+        "<p>Objective: minimum {}. Units: {:?}. Generated by acd {}.</p>",
+        s.objective_label,
+        u,
+        env!("CARGO_PKG_VERSION")
+    );
     for n in &s.notes {
         let _ = write!(h, "<p><i>Note: {}</i></p>", esc(n));
     }

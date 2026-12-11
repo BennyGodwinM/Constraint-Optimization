@@ -38,7 +38,11 @@ pub fn search(query: &str) -> Vec<&'static Topic> {
             t.effect,
             t.pitfalls,
             t.source,
-            t.symbols.iter().map(|(a, b)| format!("{a} {b}")).collect::<Vec<_>>().join(" ")
+            t.symbols
+                .iter()
+                .map(|(a, b)| format!("{a} {b}"))
+                .collect::<Vec<_>>()
+                .join(" ")
         )
         .to_lowercase();
         let mut score = 0;
@@ -79,7 +83,12 @@ pub fn tip(ui: &mut egui::Ui, key: &str) {
     let Some(t) = topic(key) else { return };
     let text = RichText::new("?").small().weak();
     let resp = ui
-        .add(egui::Button::new(text).small().frame(false).min_size(egui::vec2(16.0, 16.0)))
+        .add(
+            egui::Button::new(text)
+                .small()
+                .frame(false)
+                .min_size(egui::vec2(16.0, 16.0)),
+        )
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_ui(|ui| {
             ui.set_max_width(320.0);
@@ -88,7 +97,8 @@ pub fn tip(ui: &mut egui::Ui, key: &str) {
             ui.label(RichText::new("Click for details").weak().small());
         });
     if resp.clicked() {
-        ui.ctx().data_mut(|d| d.insert_temp(request_id(), key.to_string()));
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(request_id(), key.to_string()));
         ui.ctx().request_repaint();
     }
 }
@@ -180,7 +190,10 @@ pub fn show_guide(ctx: &egui::Context, state: &mut State) {
 }
 
 fn guide_ui(ui: &mut egui::Ui, state: &mut State) {
-    let current = state.topic.clone().unwrap_or_else(|| "guide.workflow".to_string());
+    let current = state
+        .topic
+        .clone()
+        .unwrap_or_else(|| "guide.workflow".to_string());
     let mut goto: Option<String> = None;
     let mut back = false;
 
@@ -191,7 +204,11 @@ fn guide_ui(ui: &mut egui::Ui, state: &mut State) {
             }
         });
         ui.label("Search");
-        ui.add(egui::TextEdit::singleline(&mut state.search).hint_text("equation, symbol, constraint...").desired_width(240.0));
+        ui.add(
+            egui::TextEdit::singleline(&mut state.search)
+                .hint_text("equation, symbol, constraint...")
+                .desired_width(240.0),
+        );
         if !state.search.is_empty() && ui.small_button("Clear").clicked() {
             state.search.clear();
         }
@@ -206,57 +223,78 @@ fn guide_ui(ui: &mut egui::Ui, state: &mut State) {
         .default_width(250.0)
         .width_range(180.0..=380.0)
         .show_inside(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let hits = search(&state.search);
-                if hits.is_empty() {
-                    ui.weak("No topics match.");
-                }
-                let searching = !state.search.trim().is_empty();
-                if searching {
-                    for t in &hits {
-                        if ui.selectable_label(t.key == current, t.title).on_hover_text(t.summary).clicked() {
-                            goto = Some(t.key.to_string());
-                        }
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let hits = search(&state.search);
+                    if hits.is_empty() {
+                        ui.weak("No topics match.");
                     }
-                } else {
-                    for g in content::GROUPS {
-                        let items: Vec<_> = hits.iter().filter(|t| content::group_of(t.key) == *g).collect();
-                        if items.is_empty() {
-                            continue;
+                    let searching = !state.search.trim().is_empty();
+                    if searching {
+                        for t in &hits {
+                            if ui
+                                .selectable_label(t.key == current, t.title)
+                                .on_hover_text(t.summary)
+                                .clicked()
+                            {
+                                goto = Some(t.key.to_string());
+                            }
                         }
-                        let has_current = items.iter().any(|t| t.key == current);
-                        egui::CollapsingHeader::new(RichText::new(*g).strong())
-                            .id_salt(("acd_guide_group", *g))
-                            .default_open(has_current || *g == "Getting started")
-                            .open(if has_current && state.scroll_to_top { Some(true) } else { None })
-                            .show(ui, |ui| {
-                                for t in items {
-                                    if ui.selectable_label(t.key == current, t.title).on_hover_text(t.summary).clicked() {
-                                        goto = Some(t.key.to_string());
+                    } else {
+                        for g in content::GROUPS {
+                            let items: Vec<_> = hits
+                                .iter()
+                                .filter(|t| content::group_of(t.key) == *g)
+                                .collect();
+                            if items.is_empty() {
+                                continue;
+                            }
+                            let has_current = items.iter().any(|t| t.key == current);
+                            egui::CollapsingHeader::new(RichText::new(*g).strong())
+                                .id_salt(("acd_guide_group", *g))
+                                .default_open(has_current || *g == "Getting started")
+                                .open(if has_current && state.scroll_to_top {
+                                    Some(true)
+                                } else {
+                                    None
+                                })
+                                .show(ui, |ui| {
+                                    for t in items {
+                                        if ui
+                                            .selectable_label(t.key == current, t.title)
+                                            .on_hover_text(t.summary)
+                                            .clicked()
+                                        {
+                                            goto = Some(t.key.to_string());
+                                        }
                                     }
-                                }
-                            });
+                                });
+                        }
                     }
+                });
+        });
+
+    egui::CentralPanel::default()
+        .frame(egui::Frame::NONE)
+        .show_inside(ui, |ui| {
+            let mut sa = egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .id_salt("acd_guide_detail");
+            if state.scroll_to_top {
+                sa = sa.vertical_scroll_offset(0.0);
+            }
+            sa.show(ui, |ui| match topic(&current) {
+                Some(t) => {
+                    if let Some(k) = detail_ui(ui, t) {
+                        goto = Some(k);
+                    }
+                }
+                None => {
+                    ui.weak("Unknown topic.");
                 }
             });
         });
-
-    egui::CentralPanel::default().frame(egui::Frame::NONE).show_inside(ui, |ui| {
-        let mut sa = egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("acd_guide_detail");
-        if state.scroll_to_top {
-            sa = sa.vertical_scroll_offset(0.0);
-        }
-        sa.show(ui, |ui| match topic(&current) {
-            Some(t) => {
-                if let Some(k) = detail_ui(ui, t) {
-                    goto = Some(k);
-                }
-            }
-            None => {
-                ui.weak("Unknown topic.");
-            }
-        });
-    });
     state.scroll_to_top = false;
 
     if back {
@@ -272,7 +310,11 @@ fn guide_ui(ui: &mut egui::Ui, state: &mut State) {
 
 fn section(ui: &mut egui::Ui, title: &str) {
     ui.add_space(8.0);
-    ui.label(RichText::new(title).strong().color(ui.visuals().strong_text_color()));
+    ui.label(
+        RichText::new(title)
+            .strong()
+            .color(ui.visuals().strong_text_color()),
+    );
 }
 
 /// Render a topic; returns a key if the user clicked a related topic.
@@ -285,25 +327,42 @@ fn detail_ui(ui: &mut egui::Ui, t: &Topic) -> Option<String> {
 
     if !t.equation.is_empty() {
         section(ui, "Equation");
-        egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(t.equation).monospace()).wrap());
-        });
+        egui::Frame::group(ui.style())
+            .fill(ui.visuals().extreme_bg_color)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(egui::Label::new(RichText::new(t.equation).monospace()).wrap());
+            });
         if ui.small_button("Copy equation").clicked() {
             ui.ctx().copy_text(t.equation.to_string());
         }
     }
     if !t.symbols.is_empty() {
-        section(ui, if t.key == "glossary" { "Terms" } else { "Symbols" });
-        egui::Grid::new(("acd_guide_symbols", t.key)).num_columns(2).spacing([12.0, 4.0]).striped(true).show(ui, |ui| {
-            for (sym, meaning) in t.symbols {
-                ui.label(RichText::new(*sym).monospace());
-                ui.add(egui::Label::new(*meaning).wrap());
-                ui.end_row();
-            }
-        });
+        section(
+            ui,
+            if t.key == "glossary" {
+                "Terms"
+            } else {
+                "Symbols"
+            },
+        );
+        egui::Grid::new(("acd_guide_symbols", t.key))
+            .num_columns(2)
+            .spacing([12.0, 4.0])
+            .striped(true)
+            .show(ui, |ui| {
+                for (sym, meaning) in t.symbols {
+                    ui.label(RichText::new(*sym).monospace());
+                    ui.add(egui::Label::new(*meaning).wrap());
+                    ui.end_row();
+                }
+            });
     }
-    for (title, text) in [("Typical range", t.typical), ("Effect on the design", t.effect), ("Pitfalls", t.pitfalls)] {
+    for (title, text) in [
+        ("Typical range", t.typical),
+        ("Effect on the design", t.effect),
+        ("Pitfalls", t.pitfalls),
+    ] {
         if !text.is_empty() {
             section(ui, title);
             ui.add(egui::Label::new(text).wrap());
@@ -328,7 +387,11 @@ fn detail_ui(ui: &mut egui::Ui, t: &Topic) -> Option<String> {
     if !t.doc.is_empty() {
         section(ui, "Docs");
         let url = format!("{REPO_DOCS}{}", t.doc);
-        if ui.link(format!("{} on GitHub", t.doc)).on_hover_text(&url).clicked() {
+        if ui
+            .link(format!("{} on GitHub", t.doc))
+            .on_hover_text(&url)
+            .clicked()
+        {
             ui.ctx().open_url(egui::OpenUrl::new_tab(url));
         }
     }
@@ -360,7 +423,11 @@ fn show_tour(ctx: &egui::Context, state: &mut State) {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(s.title).heading());
             });
-            ui.label(RichText::new(format!("Step {} of {n}", step + 1)).weak().small());
+            ui.label(
+                RichText::new(format!("Step {} of {n}", step + 1))
+                    .weak()
+                    .small(),
+            );
             ui.add_space(4.0);
             ui.add(egui::Label::new(s.text).wrap());
             ui.add_space(6.0);
@@ -382,7 +449,10 @@ fn show_tour(ctx: &egui::Context, state: &mut State) {
                             next = Some(step + 1);
                         }
                     }
-                    if ui.add_enabled(step > 0, egui::Button::new("Back")).clicked() {
+                    if ui
+                        .add_enabled(step > 0, egui::Button::new("Back"))
+                        .clicked()
+                    {
                         next = Some(step - 1);
                     }
                     if ui.button("Skip").clicked() {
@@ -414,9 +484,23 @@ mod tests {
         for t in TOPICS {
             assert!(!t.key.is_empty() && !t.title.is_empty(), "{}", t.key);
             assert!(!t.summary.is_empty(), "{} summary", t.key);
-            assert!(!(t.effect.is_empty() && t.equation.is_empty() && t.symbols.is_empty()), "{} detail", t.key);
-            assert!(t.summary.ends_with('.'), "{} summary should be a sentence", t.key);
-            assert!(t.key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.'), "{}", t.key);
+            assert!(
+                !(t.effect.is_empty() && t.equation.is_empty() && t.symbols.is_empty()),
+                "{} detail",
+                t.key
+            );
+            assert!(
+                t.summary.ends_with('.'),
+                "{} summary should be a sentence",
+                t.key
+            );
+            assert!(
+                t.key
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.'),
+                "{}",
+                t.key
+            );
         }
     }
 
@@ -439,9 +523,17 @@ mod tests {
         for t in TOPICS {
             let g = content::group_of(t.key);
             assert!(content::GROUPS.contains(&g));
-            assert!(content::AREAS.iter().any(|(_, p)| *p == t.key.split('.').next().unwrap()), "{} has no area", t.key);
+            assert!(
+                content::AREAS
+                    .iter()
+                    .any(|(_, p)| *p == t.key.split('.').next().unwrap()),
+                "{} has no area",
+                t.key
+            );
             if !t.doc.is_empty() {
-                let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs").join(t.doc);
+                let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../docs")
+                    .join(t.doc);
                 assert!(p.exists(), "{}", t.doc);
             }
         }
@@ -450,17 +542,67 @@ mod tests {
     #[test]
     fn required_keys_present() {
         let need = [
-            "constraint.cruise", "constraint.turn", "constraint.climb", "constraint.specific_excess_power",
-            "constraint.takeoff_roll", "constraint.landing_roll", "constraint.stall", "constraint.beta", "constraint.cdr",
-            "aero.cd0", "aero.k1", "aero.k2", "aero.cl_max_clean", "aero.cl_max_takeoff", "aero.cl_max_landing", "aero.delta_cd0_takeoff",
-            "propulsion.high_bypass", "propulsion.low_bypass_dry", "propulsion.low_bypass_max", "propulsion.turbojet", "propulsion.propeller",
-            "propulsion.throttle_ratio", "propulsion.eta", "mass.payload", "mass.fixed_fraction", "mass.wing_mass_per_area",
-            "mass.engine_specific", "mass.reserve", "mission.cruise", "mission.loiter", "mission.fixed",
-            "method.mattingly", "method.torenbeek", "method.loftin", "layout.conventional", "layout.canard", "layout.tandem_wing", "layout.joined_wing", "layout.box_wing",
-            "layout.flying_wing", "layout.blended_wing_body", "layout.twin_boom", "lift.none", "lift.stol", "lift.lift_plus_cruise",
-            "lift.tiltrotor", "lift.vectored_thrust", "weights.simple", "weights.raymer", "weights.roskam", "pareto.trade_study",
-            "mdo.openmdao", "tools.analysis", "tools.verified", "report.export", "units.system", "surface.reading",
-            "diagram.reading", "buildup.reading", "buildup.components", "glossary",
+            "constraint.cruise",
+            "constraint.turn",
+            "constraint.climb",
+            "constraint.specific_excess_power",
+            "constraint.takeoff_roll",
+            "constraint.landing_roll",
+            "constraint.stall",
+            "constraint.beta",
+            "constraint.cdr",
+            "aero.cd0",
+            "aero.k1",
+            "aero.k2",
+            "aero.cl_max_clean",
+            "aero.cl_max_takeoff",
+            "aero.cl_max_landing",
+            "aero.delta_cd0_takeoff",
+            "propulsion.high_bypass",
+            "propulsion.low_bypass_dry",
+            "propulsion.low_bypass_max",
+            "propulsion.turbojet",
+            "propulsion.propeller",
+            "propulsion.throttle_ratio",
+            "propulsion.eta",
+            "mass.payload",
+            "mass.fixed_fraction",
+            "mass.wing_mass_per_area",
+            "mass.engine_specific",
+            "mass.reserve",
+            "mission.cruise",
+            "mission.loiter",
+            "mission.fixed",
+            "method.mattingly",
+            "method.torenbeek",
+            "method.loftin",
+            "layout.conventional",
+            "layout.canard",
+            "layout.tandem_wing",
+            "layout.joined_wing",
+            "layout.box_wing",
+            "layout.flying_wing",
+            "layout.blended_wing_body",
+            "layout.twin_boom",
+            "lift.none",
+            "lift.stol",
+            "lift.lift_plus_cruise",
+            "lift.tiltrotor",
+            "lift.vectored_thrust",
+            "weights.simple",
+            "weights.raymer",
+            "weights.roskam",
+            "pareto.trade_study",
+            "mdo.openmdao",
+            "tools.analysis",
+            "tools.verified",
+            "report.export",
+            "units.system",
+            "surface.reading",
+            "diagram.reading",
+            "buildup.reading",
+            "buildup.components",
+            "glossary",
         ];
         for k in need {
             assert!(topic(k).is_some(), "missing {k}");
@@ -471,10 +613,17 @@ mod tests {
 
     #[test]
     fn search_finds_expected() {
-        assert_eq!(search("stall").first().map(|t| t.key), Some("constraint.stall"));
+        assert_eq!(
+            search("stall").first().map(|t| t.key),
+            Some("constraint.stall")
+        );
         assert!(search("breguet").iter().any(|t| t.key == "mission.cruise"));
-        assert!(search("lagrange").iter().any(|t| t.key == "mdo.multipliers"));
-        assert!(search("Throttle RATIO").iter().any(|t| t.key == "propulsion.throttle_ratio"));
+        assert!(search("lagrange")
+            .iter()
+            .any(|t| t.key == "mdo.multipliers"));
+        assert!(search("Throttle RATIO")
+            .iter()
+            .any(|t| t.key == "propulsion.throttle_ratio"));
         assert!(search("zzzz-nothing").is_empty());
         assert_eq!(search("").len(), TOPICS.len());
         assert!(search("TR").iter().any(|t| t.key == "glossary"));

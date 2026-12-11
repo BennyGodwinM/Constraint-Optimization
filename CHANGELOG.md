@@ -9,6 +9,9 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 
 ## [Unreleased]
 
+### Changed
+- Code is formatted with rustfmt and clean under clippy `-D warnings`; the rustfmt, clippy and MSRV CI jobs are now gates (MSRV is 1.89, set by the dependencies).
+
 ## [0.2.1] - Live optimizer, cost model and FAR 25 groundwork
 
 ### Added

@@ -86,7 +86,10 @@ pub fn parse_quantity(s: &str, dim: Dim) -> Result<f64, UnitError> {
                 .find(|(n, _, _)| *n == unit)
                 .ok_or_else(|| UnitError::Unknown(unit.to_string()))?;
             if *d != dim {
-                return Err(UnitError::WrongDim { unit: unit.to_string(), expected: dim });
+                return Err(UnitError::WrongDim {
+                    unit: unit.to_string(),
+                    expected: dim,
+                });
             }
             Ok(value * f)
         }

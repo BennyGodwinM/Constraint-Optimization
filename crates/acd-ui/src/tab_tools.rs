@@ -11,7 +11,8 @@ use acd_core::units::{Dim, UnitSystem};
 use acd_tools::jobs::JobEventKind;
 use acd_tools::tool::Detection;
 use acd_tools::{
-    detect_all, tool_for, AircraftModel, JobEvent, JobHandle, JobManager, ToolId, ToolResult, ToolSettings, Verification,
+    detect_all, tool_for, AircraftModel, JobEvent, JobHandle, JobManager, ToolId, ToolResult,
+    ToolSettings, Verification,
 };
 use eframe::egui::{self, Color32, RichText};
 use std::path::PathBuf;
@@ -141,15 +142,40 @@ fn result_rows(r: &ToolResult, units: UnitSystem) -> Vec<(String, String)> {
             v.push((k.to_string(), s));
         }
     };
-    add("Tip deflection", r.tip_deflection_m.map(|x| units.fmt(Dim::Length, x)));
-    add("Peak von Mises", r.max_von_mises_pa.map(|p| format!("{:.2} MPa", p / 1e6)));
-    add("Flutter speed", r.flutter_speed_ms.map(|x| units.fmt(Dim::Speed, x)));
-    add("Divergence speed", r.divergence_speed_ms.map(|x| units.fmt(Dim::Speed, x)));
+    add(
+        "Tip deflection",
+        r.tip_deflection_m.map(|x| units.fmt(Dim::Length, x)),
+    );
+    add(
+        "Peak von Mises",
+        r.max_von_mises_pa.map(|p| format!("{:.2} MPa", p / 1e6)),
+    );
+    add(
+        "Flutter speed",
+        r.flutter_speed_ms.map(|x| units.fmt(Dim::Speed, x)),
+    );
+    add(
+        "Divergence speed",
+        r.divergence_speed_ms.map(|x| units.fmt(Dim::Speed, x)),
+    );
     add("CL", r.cl.map(|x| format!("{x:.4}")));
     add("CD", r.cd.map(|x| format!("{x:.5}")));
-    add("Trim alpha", r.trim_alpha_deg.map(|x| format!("{x:.3} deg")));
-    add("Mass", r.mass_properties.as_ref().map(|m| units.fmt(Dim::Mass, m.mass_kg)));
-    add("CG (x, y, z)", r.mass_properties.as_ref().map(|m| format!("{:.3}, {:.3}, {:.3} m", m.cg_m[0], m.cg_m[1], m.cg_m[2])));
+    add(
+        "Trim alpha",
+        r.trim_alpha_deg.map(|x| format!("{x:.3} deg")),
+    );
+    add(
+        "Mass",
+        r.mass_properties
+            .as_ref()
+            .map(|m| units.fmt(Dim::Mass, m.mass_kg)),
+    );
+    add(
+        "CG (x, y, z)",
+        r.mass_properties
+            .as_ref()
+            .map(|m| format!("{:.3}, {:.3}, {:.3} m", m.cg_m[0], m.cg_m[1], m.cg_m[2])),
+    );
     for (k, x) in &r.extra {
         add(k, Some(format!("{x:.6}")));
     }
@@ -179,7 +205,11 @@ impl State {
             return;
         }
         self.detecting = true;
-        let (settings, tx, ctx) = (self.settings_with_paths(), self.detect_tx.clone(), ctx.clone());
+        let (settings, tx, ctx) = (
+            self.settings_with_paths(),
+            self.detect_tx.clone(),
+            ctx.clone(),
+        );
         std::thread::Builder::new()
             .name("tools-detect".into())
             .spawn(move || {
@@ -214,7 +244,10 @@ impl State {
                     j.step.clear();
                     match *r {
                         Ok(res) => {
-                            push_log(&mut j.log, format!("[done] finished in {:.1} s", res.elapsed_s));
+                            push_log(
+                                &mut j.log,
+                                format!("[done] finished in {:.1} s", res.elapsed_s),
+                            );
                             j.result = Some(Ok(res));
                         }
                         Err(err) => {
@@ -231,8 +264,11 @@ impl State {
     }
 
     fn build_model(&self, ctx: &Ctx) -> Result<AircraftModel, String> {
-        let sol = ctx.solution.ok_or("The sizing solution is not ready yet.")?;
-        AircraftModel::from_solution(&ctx.project.name, sol, &self.settings.inputs).map_err(|e| e.to_string())
+        let sol = ctx
+            .solution
+            .ok_or("The sizing solution is not ready yet.")?;
+        AircraftModel::from_solution(&ctx.project.name, sol, &self.settings.inputs)
+            .map_err(|e| e.to_string())
     }
 
     fn run(&mut self, id: ToolId, ctx: &Ctx) {
@@ -244,9 +280,17 @@ impl State {
                 return;
             }
         };
-        let handle = self.manager.submit(id, model, self.settings_with_paths(), self.job_tx.clone());
+        let handle =
+            self.manager
+                .submit(id, model, self.settings_with_paths(), self.job_tx.clone());
         let j = &mut self.jobs[i];
-        *j = Job { job_id: handle.id, handle: Some(handle), started: Some(Instant::now()), log: vec![format!("[start] {id}")], ..Job::default() };
+        *j = Job {
+            job_id: handle.id,
+            handle: Some(handle),
+            started: Some(Instant::now()),
+            log: vec![format!("[start] {id}")],
+            ..Job::default()
+        };
         self.selected = i;
         let c = ctx.egui.clone();
         c.request_repaint();
@@ -257,13 +301,24 @@ impl State {
         let msg = (|| -> Result<String, String> {
             let model = self.build_model(ctx)?;
             let settings = self.settings_with_paths();
-            let deck = tool_for(id).build_deck(&model, settings.config(id)).map_err(|e| e.to_string())?;
+            let deck = tool_for(id)
+                .build_deck(&model, settings.config(id))
+                .map_err(|e| e.to_string())?;
             let dir = PathBuf::from(self.deck_dir.trim()).join(id.name());
-            std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
             deck.write_to(&dir).map_err(|e| e.to_string())?;
             let names: Vec<&str> = deck.files.iter().map(|(n, _)| n.as_str()).collect();
-            let todo = if deck.first_incomplete() { " Contains @@FILL@@ placeholders to complete before running." } else { "" };
-            Ok(format!("Wrote {} to {}.{todo}", names.join(", "), dir.display()))
+            let todo = if deck.first_incomplete() {
+                " Contains @@FILL@@ placeholders to complete before running."
+            } else {
+                ""
+            };
+            Ok(format!(
+                "Wrote {} to {}.{todo}",
+                names.join(", "),
+                dir.display()
+            ))
         })();
         self.jobs[i].message = msg.unwrap_or_else(|e| format!("Could not write deck: {e}"));
     }
@@ -286,10 +341,18 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
             }
         }
     }
-    egui::SidePanel::left("tools_inputs").resizable(true).default_width(290.0).show_inside(ui, |ui| {
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| inputs_panel(state, ui, ctx));
-    });
-    egui::TopBottomPanel::bottom("tools_log").resizable(true).default_height(200.0).show_inside(ui, |ui| log_panel(state, ui));
+    egui::SidePanel::left("tools_inputs")
+        .resizable(true)
+        .default_width(290.0)
+        .show_inside(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| inputs_panel(state, ui, ctx));
+        });
+    egui::TopBottomPanel::bottom("tools_log")
+        .resizable(true)
+        .default_height(200.0)
+        .show_inside(ui, |ui| log_panel(state, ui));
     egui::CentralPanel::default().show_inside(ui, |ui| {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -310,78 +373,148 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
 
 fn inputs_panel(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
     ui.heading("Model inputs");
-    ui.label(RichText::new(format!("Area, mass and component masses come from the solution of \"{}\".", ctx.project.name)).small());
+    ui.label(
+        RichText::new(format!(
+            "Area, mass and component masses come from the solution of \"{}\".",
+            ctx.project.name
+        ))
+        .small(),
+    );
     let u = ctx.units;
     let (lk, lu) = u.show(Dim::Length, 1.0);
     let (sk, su) = u.show(Dim::Speed, 1.0);
     let i = &mut state.settings.inputs;
-    egui::Grid::new("tool_inputs").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-        ui.label("Aspect ratio");
-        ui.add(egui::DragValue::new(&mut i.aspect_ratio).speed(0.05).range(1.0..=40.0));
-        ui.end_row();
-        ui.label("Taper ratio");
-        ui.add(egui::DragValue::new(&mut i.taper).speed(0.01).range(0.05..=1.5));
-        ui.end_row();
-        ui.label("LE sweep (deg)");
-        ui.add(egui::DragValue::new(&mut i.sweep_le_deg).speed(0.5).range(-45.0..=75.0));
-        ui.end_row();
-        ui.label("Thickness / chord");
-        ui.add(egui::DragValue::new(&mut i.thickness_ratio).speed(0.002).range(0.02..=0.4));
-        ui.end_row();
-        ui.label("Box width / chord");
-        ui.add(egui::DragValue::new(&mut i.box_width_frac).speed(0.01).range(0.1..=1.0));
-        ui.end_row();
-        ui.label("Elastic axis (x/c)");
-        ui.add(egui::DragValue::new(&mut i.elastic_axis).speed(0.01).range(0.1..=0.9));
-        ui.end_row();
-        ui.label("Load factor (g)");
-        ui.add(egui::DragValue::new(&mut i.load_factor).speed(0.05).range(0.1..=12.0));
-        ui.end_row();
-        ui.label(format!("Speed ({su})"));
-        let mut v = i.speed_ms * sk;
-        if ui.add(egui::DragValue::new(&mut v).speed(1.0).range(1.0..=1000.0)).changed() {
-            i.speed_ms = v / sk;
-        }
-        ui.end_row();
-        ui.label(format!("Altitude ({lu})"));
-        let mut a = i.altitude_m * lk;
-        if ui.add(egui::DragValue::new(&mut a).speed(100.0).range(0.0..=80000.0)).changed() {
-            i.altitude_m = a / lk;
-        }
-        ui.end_row();
-        ui.label("Beam stations");
-        ui.add(egui::DragValue::new(&mut i.n_elements).range(2..=200));
-        ui.end_row();
-    });
+    egui::Grid::new("tool_inputs")
+        .num_columns(2)
+        .spacing([8.0, 5.0])
+        .show(ui, |ui| {
+            ui.label("Aspect ratio");
+            ui.add(
+                egui::DragValue::new(&mut i.aspect_ratio)
+                    .speed(0.05)
+                    .range(1.0..=40.0),
+            );
+            ui.end_row();
+            ui.label("Taper ratio");
+            ui.add(
+                egui::DragValue::new(&mut i.taper)
+                    .speed(0.01)
+                    .range(0.05..=1.5),
+            );
+            ui.end_row();
+            ui.label("LE sweep (deg)");
+            ui.add(
+                egui::DragValue::new(&mut i.sweep_le_deg)
+                    .speed(0.5)
+                    .range(-45.0..=75.0),
+            );
+            ui.end_row();
+            ui.label("Thickness / chord");
+            ui.add(
+                egui::DragValue::new(&mut i.thickness_ratio)
+                    .speed(0.002)
+                    .range(0.02..=0.4),
+            );
+            ui.end_row();
+            ui.label("Box width / chord");
+            ui.add(
+                egui::DragValue::new(&mut i.box_width_frac)
+                    .speed(0.01)
+                    .range(0.1..=1.0),
+            );
+            ui.end_row();
+            ui.label("Elastic axis (x/c)");
+            ui.add(
+                egui::DragValue::new(&mut i.elastic_axis)
+                    .speed(0.01)
+                    .range(0.1..=0.9),
+            );
+            ui.end_row();
+            ui.label("Load factor (g)");
+            ui.add(
+                egui::DragValue::new(&mut i.load_factor)
+                    .speed(0.05)
+                    .range(0.1..=12.0),
+            );
+            ui.end_row();
+            ui.label(format!("Speed ({su})"));
+            let mut v = i.speed_ms * sk;
+            if ui
+                .add(egui::DragValue::new(&mut v).speed(1.0).range(1.0..=1000.0))
+                .changed()
+            {
+                i.speed_ms = v / sk;
+            }
+            ui.end_row();
+            ui.label(format!("Altitude ({lu})"));
+            let mut a = i.altitude_m * lk;
+            if ui
+                .add(
+                    egui::DragValue::new(&mut a)
+                        .speed(100.0)
+                        .range(0.0..=80000.0),
+                )
+                .changed()
+            {
+                i.altitude_m = a / lk;
+            }
+            ui.end_row();
+            ui.label("Beam stations");
+            ui.add(egui::DragValue::new(&mut i.n_elements).range(2..=200));
+            ui.end_row();
+        });
     ui.separator();
     ui.label(RichText::new("Material").strong());
     let before = state.material;
-    egui::ComboBox::from_id_salt("material").selected_text(MATERIALS[state.material].0).show_ui(ui, |ui| {
-        for (k, m) in MATERIALS.iter().enumerate() {
-            ui.selectable_value(&mut state.material, k, m.0);
-        }
-    });
+    egui::ComboBox::from_id_salt("material")
+        .selected_text(MATERIALS[state.material].0)
+        .show_ui(ui, |ui| {
+            for (k, m) in MATERIALS.iter().enumerate() {
+                ui.selectable_value(&mut state.material, k, m.0);
+            }
+        });
     if before != state.material {
         apply_material(&mut state.settings, state.material);
     }
     let i = &mut state.settings.inputs;
-    egui::Grid::new("tool_material").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-        ui.label("Young's modulus (GPa)");
-        let mut e = i.youngs_modulus_pa / 1e9;
-        if ui.add(egui::DragValue::new(&mut e).speed(0.5).range(1.0..=500.0)).changed() {
-            i.youngs_modulus_pa = e * 1e9;
-        }
-        ui.end_row();
-        ui.label("Poisson ratio");
-        ui.add(egui::DragValue::new(&mut i.poisson).speed(0.005).range(0.0..=0.49));
-        ui.end_row();
-        ui.label("Density (kg/m3)");
-        ui.add(egui::DragValue::new(&mut i.material_density).speed(10.0).range(100.0..=20000.0));
-        ui.end_row();
-        ui.label("Stiffness factor");
-        ui.add(egui::DragValue::new(&mut i.stiffness_factor).speed(0.01).range(0.05..=5.0)).on_hover_text("Multiplier on E for the equivalent solid rectangular beam (crude idealisation).");
-        ui.end_row();
-    });
+    egui::Grid::new("tool_material")
+        .num_columns(2)
+        .spacing([8.0, 5.0])
+        .show(ui, |ui| {
+            ui.label("Young's modulus (GPa)");
+            let mut e = i.youngs_modulus_pa / 1e9;
+            if ui
+                .add(egui::DragValue::new(&mut e).speed(0.5).range(1.0..=500.0))
+                .changed()
+            {
+                i.youngs_modulus_pa = e * 1e9;
+            }
+            ui.end_row();
+            ui.label("Poisson ratio");
+            ui.add(
+                egui::DragValue::new(&mut i.poisson)
+                    .speed(0.005)
+                    .range(0.0..=0.49),
+            );
+            ui.end_row();
+            ui.label("Density (kg/m3)");
+            ui.add(
+                egui::DragValue::new(&mut i.material_density)
+                    .speed(10.0)
+                    .range(100.0..=20000.0),
+            );
+            ui.end_row();
+            ui.label("Stiffness factor");
+            ui.add(
+                egui::DragValue::new(&mut i.stiffness_factor)
+                    .speed(0.01)
+                    .range(0.05..=5.0),
+            )
+            .on_hover_text(
+                "Multiplier on E for the equivalent solid rectangular beam (crude idealisation).",
+            );
+            ui.end_row();
+        });
     ui.separator();
     ui.label(RichText::new("Deck output folder").strong());
     ui.add(egui::TextEdit::singleline(&mut state.deck_dir).desired_width(f32::INFINITY));
@@ -420,10 +553,22 @@ fn tool_card(state: &mut State, id: ToolId, ui: &mut egui::Ui, ctx: &Ctx) {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(title(id)).strong().size(15.0));
-            ui.label(RichText::new(format!(" {badge} ")).color(Color32::WHITE).background_color(color));
+            ui.label(
+                RichText::new(format!(" {badge} "))
+                    .color(Color32::WHITE)
+                    .background_color(color),
+            );
             if let Some(d) = state.detection(id) {
                 if d.found {
-                    ui.colored_label(GREEN, format!("found: {}", d.path.as_ref().map_or(String::new(), |p| p.display().to_string())));
+                    ui.colored_label(
+                        GREEN,
+                        format!(
+                            "found: {}",
+                            d.path
+                                .as_ref()
+                                .map_or(String::new(), |p| p.display().to_string())
+                        ),
+                    );
                     if let Some(v) = &d.version {
                         ui.label(RichText::new(v.lines().next().unwrap_or("")).small());
                     }
@@ -436,7 +581,14 @@ fn tool_card(state: &mut State, id: ToolId, ui: &mut egui::Ui, ctx: &Ctx) {
         });
         ui.horizontal(|ui| {
             ui.label("Path override");
-            let r = ui.add(egui::TextEdit::singleline(&mut state.paths[i]).hint_text(format!("{} executable or folder (blank: search PATH)", id.name())).desired_width(380.0));
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut state.paths[i])
+                    .hint_text(format!(
+                        "{} executable or folder (blank: search PATH)",
+                        id.name()
+                    ))
+                    .desired_width(380.0),
+            );
             if r.lost_focus() && r.changed() {
                 state.start_detect(ctx.egui);
             }
@@ -445,16 +597,33 @@ fn tool_card(state: &mut State, id: ToolId, ui: &mut egui::Ui, ctx: &Ctx) {
         let running = state.jobs[i].running();
         ui.horizontal(|ui| {
             let can_run = found && !running && ctx.solution.is_some();
-            let hover = if !found { "The tool is not installed; set the path override or add it to PATH." } else { "A run is in progress" };
-            if ui.add_enabled(can_run, egui::Button::new("Run")).on_disabled_hover_text(hover).clicked() {
+            let hover = if !found {
+                "The tool is not installed; set the path override or add it to PATH."
+            } else {
+                "A run is in progress"
+            };
+            if ui
+                .add_enabled(can_run, egui::Button::new("Run"))
+                .on_disabled_hover_text(hover)
+                .clicked()
+            {
                 state.run(id, ctx);
             }
-            if ui.add_enabled(running, egui::Button::new("Cancel")).clicked() {
+            if ui
+                .add_enabled(running, egui::Button::new("Cancel"))
+                .clicked()
+            {
                 if let Some(h) = &state.jobs[i].handle {
                     h.cancel();
                 }
             }
-            if ui.button("Write deck only").on_hover_text("Write the generated input files to the deck folder without running anything").clicked() {
+            if ui
+                .button("Write deck only")
+                .on_hover_text(
+                    "Write the generated input files to the deck folder without running anything",
+                )
+                .clicked()
+            {
                 state.write_deck(id, ctx);
             }
             if ui.button("Show log").clicked() {
@@ -463,7 +632,15 @@ fn tool_card(state: &mut State, id: ToolId, ui: &mut egui::Ui, ctx: &Ctx) {
             let j = &state.jobs[i];
             if running {
                 ui.spinner();
-                ui.label(format!("{} {:.0} s", if j.step.is_empty() { "starting" } else { &j.step }, j.started.map_or(0.0, |t| t.elapsed().as_secs_f64())));
+                ui.label(format!(
+                    "{} {:.0} s",
+                    if j.step.is_empty() {
+                        "starting"
+                    } else {
+                        &j.step
+                    },
+                    j.started.map_or(0.0, |t| t.elapsed().as_secs_f64())
+                ));
             }
         });
         let j = &state.jobs[i];
@@ -472,17 +649,23 @@ fn tool_card(state: &mut State, id: ToolId, ui: &mut egui::Ui, ctx: &Ctx) {
         }
         match &j.result {
             Some(Err(e)) => {
-                ui.colored_label(RED, RichText::new(e.lines().next().unwrap_or("failed")).strong());
+                ui.colored_label(
+                    RED,
+                    RichText::new(e.lines().next().unwrap_or("failed")).strong(),
+                );
             }
             Some(Ok(r)) => {
                 ui.colored_label(GREEN, "Completed");
-                egui::Grid::new(("tool_res", i)).striped(true).spacing([20.0, 3.0]).show(ui, |ui| {
-                    for (k, v) in result_rows(r, ctx.units) {
-                        ui.label(k);
-                        ui.label(v);
-                        ui.end_row();
-                    }
-                });
+                egui::Grid::new(("tool_res", i))
+                    .striped(true)
+                    .spacing([20.0, 3.0])
+                    .show(ui, |ui| {
+                        for (k, v) in result_rows(r, ctx.units) {
+                            ui.label(k);
+                            ui.label(v);
+                            ui.end_row();
+                        }
+                    });
                 for n in &r.notes {
                     ui.label(RichText::new(format!("note: {n}")).small());
                 }
@@ -498,21 +681,32 @@ fn log_panel(state: &mut State, ui: &mut egui::Ui) {
         ui.label(RichText::new("Log").strong());
         for (k, id) in ToolId::ALL.iter().enumerate() {
             let busy = state.jobs[k].running();
-            ui.selectable_value(&mut state.selected, k, if busy { format!("{id} ...") } else { id.name().to_string() });
+            ui.selectable_value(
+                &mut state.selected,
+                k,
+                if busy {
+                    format!("{id} ...")
+                } else {
+                    id.name().to_string()
+                },
+            );
         }
         if ui.small_button("Clear").clicked() {
             state.jobs[state.selected].log.clear();
         }
     });
     let log = &state.jobs[state.selected].log;
-    egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
-        if log.is_empty() {
-            ui.label(RichText::new("No output yet.").italics());
-        }
-        for l in log {
-            ui.label(RichText::new(l).monospace().size(12.0));
-        }
-    });
+    egui::ScrollArea::vertical()
+        .stick_to_bottom(true)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            if log.is_empty() {
+                ui.label(RichText::new("No output yet.").italics());
+            }
+            for l in log {
+                ui.label(RichText::new(l).monospace().size(12.0));
+            }
+        });
 }
 
 #[cfg(test)]
@@ -547,8 +741,14 @@ mod tests {
     #[test]
     fn badges_cover_every_level() {
         assert_eq!(verification_badge(Verification::Documented).0, "verified");
-        assert_eq!(verification_badge(Verification::TemplateOnly).0, "template only");
-        assert_eq!(verification_badge(Verification::Partial).0, "partly verified");
+        assert_eq!(
+            verification_badge(Verification::TemplateOnly).0,
+            "template only"
+        );
+        assert_eq!(
+            verification_badge(Verification::Partial).0,
+            "partly verified"
+        );
     }
 
     #[test]
@@ -560,7 +760,10 @@ mod tests {
         r.elapsed_s = 2.0;
         let rows = result_rows(&r, UnitSystem::Si);
         let keys: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
-        assert_eq!(keys, ["Tip deflection", "Peak von Mises", "foo", "Run time"]);
+        assert_eq!(
+            keys,
+            ["Tip deflection", "Peak von Mises", "foo", "Run time"]
+        );
         assert_eq!(rows[1].1, "250.00 MPa");
     }
 
@@ -569,7 +772,10 @@ mod tests {
         let mut s = State::default();
         s.paths[index(ToolId::Mbdyn)] = "  /opt/mbdyn  ".into();
         let t = s.settings_with_paths();
-        assert_eq!(t.mbdyn.path.as_deref(), Some(std::path::Path::new("/opt/mbdyn")));
+        assert_eq!(
+            t.mbdyn.path.as_deref(),
+            Some(std::path::Path::new("/opt/mbdyn"))
+        );
         assert!(t.dust.path.is_none());
     }
 
@@ -579,9 +785,29 @@ mod tests {
         let mut s = State::default();
         let i = index(ToolId::Dust);
         s.jobs[i].job_id = 7;
-        s.job_tx.send(JobEvent { job: 6, tool: ToolId::Dust, kind: JobEventKind::Step("old".into()) }).unwrap();
-        s.job_tx.send(JobEvent { job: 7, tool: ToolId::Dust, kind: JobEventKind::Log(acd_tools::Stream::Stdout, "hello".into()) }).unwrap();
-        s.job_tx.send(JobEvent { job: 7, tool: ToolId::Dust, kind: JobEventKind::Finished(Box::new(Err(acd_tools::ToolError::NotFound(ToolId::Dust)))) }).unwrap();
+        s.job_tx
+            .send(JobEvent {
+                job: 6,
+                tool: ToolId::Dust,
+                kind: JobEventKind::Step("old".into()),
+            })
+            .unwrap();
+        s.job_tx
+            .send(JobEvent {
+                job: 7,
+                tool: ToolId::Dust,
+                kind: JobEventKind::Log(acd_tools::Stream::Stdout, "hello".into()),
+            })
+            .unwrap();
+        s.job_tx
+            .send(JobEvent {
+                job: 7,
+                tool: ToolId::Dust,
+                kind: JobEventKind::Finished(Box::new(Err(acd_tools::ToolError::NotFound(
+                    ToolId::Dust,
+                )))),
+            })
+            .unwrap();
         s.poll(&ctx);
         assert!(s.jobs[i].step.is_empty());
         assert_eq!(s.jobs[i].log[0], "hello");

@@ -37,35 +37,107 @@ pub struct BuiltIn {
 }
 
 const EXAMPLES: &[(&str, &str, &str)] = &[
-    ("fighter", "Lightweight fighter", include_str!("../../../examples/fighter.toml")),
-    ("turboprop_trainer", "Turboprop trainer", include_str!("../../../examples/turboprop_trainer.toml")),
-    ("layout_blended_wing_body", "Layout: blended wing body", include_str!("../../../examples/layout_blended_wing_body.toml")),
-    ("layout_canard", "Layout: canard", include_str!("../../../examples/layout_canard.toml")),
-    ("layout_flying_wing", "Layout: flying wing", include_str!("../../../examples/layout_flying_wing.toml")),
-    ("layout_stol", "Layout: STOL", include_str!("../../../examples/layout_stol.toml")),
-    ("layout_tandem", "Layout: tandem wing", include_str!("../../../examples/layout_tandem.toml")),
-    ("layout_twin_boom", "Layout: twin boom", include_str!("../../../examples/layout_twin_boom.toml")),
-    ("layout_vstol_vectored", "Layout: V/STOL vectored thrust", include_str!("../../../examples/layout_vstol_vectored.toml")),
-    ("layout_vtol_lift_plus_cruise", "Layout: VTOL lift + cruise", include_str!("../../../examples/layout_vtol_lift_plus_cruise.toml")),
-    ("layout_vtol_tiltrotor", "Layout: VTOL tiltrotor", include_str!("../../../examples/layout_vtol_tiltrotor.toml")),
-    ("component_weights_gaa", "Component weights: Raymer GA", include_str!("../../../examples/component_weights_gaa.toml")),
-    ("weights_raymer", "Weights: Raymer statistical", include_str!("../../../examples/weights_raymer.toml")),
-    ("weights_roskam", "Weights: Roskam Class I", include_str!("../../../examples/weights_roskam.toml")),
+    (
+        "fighter",
+        "Lightweight fighter",
+        include_str!("../../../examples/fighter.toml"),
+    ),
+    (
+        "turboprop_trainer",
+        "Turboprop trainer",
+        include_str!("../../../examples/turboprop_trainer.toml"),
+    ),
+    (
+        "layout_blended_wing_body",
+        "Layout: blended wing body",
+        include_str!("../../../examples/layout_blended_wing_body.toml"),
+    ),
+    (
+        "layout_canard",
+        "Layout: canard",
+        include_str!("../../../examples/layout_canard.toml"),
+    ),
+    (
+        "layout_flying_wing",
+        "Layout: flying wing",
+        include_str!("../../../examples/layout_flying_wing.toml"),
+    ),
+    (
+        "layout_stol",
+        "Layout: STOL",
+        include_str!("../../../examples/layout_stol.toml"),
+    ),
+    (
+        "layout_tandem",
+        "Layout: tandem wing",
+        include_str!("../../../examples/layout_tandem.toml"),
+    ),
+    (
+        "layout_twin_boom",
+        "Layout: twin boom",
+        include_str!("../../../examples/layout_twin_boom.toml"),
+    ),
+    (
+        "layout_vstol_vectored",
+        "Layout: V/STOL vectored thrust",
+        include_str!("../../../examples/layout_vstol_vectored.toml"),
+    ),
+    (
+        "layout_vtol_lift_plus_cruise",
+        "Layout: VTOL lift + cruise",
+        include_str!("../../../examples/layout_vtol_lift_plus_cruise.toml"),
+    ),
+    (
+        "layout_vtol_tiltrotor",
+        "Layout: VTOL tiltrotor",
+        include_str!("../../../examples/layout_vtol_tiltrotor.toml"),
+    ),
+    (
+        "component_weights_gaa",
+        "Component weights: Raymer GA",
+        include_str!("../../../examples/component_weights_gaa.toml"),
+    ),
+    (
+        "weights_raymer",
+        "Weights: Raymer statistical",
+        include_str!("../../../examples/weights_raymer.toml"),
+    ),
+    (
+        "weights_roskam",
+        "Weights: Roskam Class I",
+        include_str!("../../../examples/weights_roskam.toml"),
+    ),
 ];
 
 /// All built-in presets (cheap: nothing is parsed).
 pub fn builtins() -> Vec<BuiltIn> {
     let mut v: Vec<BuiltIn> = library::classes()
         .iter()
-        .map(|&c| BuiltIn { id: format!("class:{}", c.id()), name: c.label().to_string(), group: Group::Class, class: Some(c), text: None })
+        .map(|&c| BuiltIn {
+            id: format!("class:{}", c.id()),
+            name: c.label().to_string(),
+            group: Group::Class,
+            class: Some(c),
+            text: None,
+        })
         .collect();
-    v.extend(EXAMPLES.iter().map(|(id, name, text)| BuiltIn { id: format!("example:{id}"), name: name.to_string(), group: Group::Example, class: None, text: Some(text) }));
+    v.extend(EXAMPLES.iter().map(|(id, name, text)| BuiltIn {
+        id: format!("example:{id}"),
+        name: name.to_string(),
+        group: Group::Example,
+        class: None,
+        text: Some(text),
+    }));
     v
 }
 
 /// Leading `#` comment lines of an example file, joined: its description.
 pub fn leading_comment(text: &str) -> String {
-    text.lines().take_while(|l| l.starts_with('#')).map(|l| l.trim_start_matches('#').trim()).collect::<Vec<_>>().join(" ")
+    text.lines()
+        .take_while(|l| l.starts_with('#'))
+        .map(|l| l.trim_start_matches('#').trim())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl BuiltIn {
@@ -74,11 +146,21 @@ impl BuiltIn {
         match (self.class, self.text) {
             (Some(c), _) => {
                 let t = library::template(c);
-                Ok(Preset { name: self.name.clone(), description: t.summary.to_string(), class: Some(c.id().to_string()), project: t.project })
+                Ok(Preset {
+                    name: self.name.clone(),
+                    description: t.summary.to_string(),
+                    class: Some(c.id().to_string()),
+                    project: t.project,
+                })
             }
             (None, Some(text)) => {
                 let project = Project::from_toml(text).map_err(|e| e.to_string())?;
-                Ok(Preset { name: self.name.clone(), description: leading_comment(text), class: None, project })
+                Ok(Preset {
+                    name: self.name.clone(),
+                    description: leading_comment(text),
+                    class: None,
+                    project,
+                })
             }
             _ => Err("empty preset".into()),
         }
@@ -100,8 +182,22 @@ pub fn user_dir() -> Option<PathBuf> {
 
 /// File-name-safe form of a preset name.
 pub fn slug(name: &str) -> String {
-    let s: String = name.trim().chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
+    let s: String = name
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let s = s
+        .split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
     if s.is_empty() {
         "preset".into()
     } else {
@@ -119,7 +215,9 @@ pub struct UserPreset {
 pub fn list(dir: &Path) -> (Vec<UserPreset>, Vec<String>) {
     let mut ok = Vec::new();
     let mut bad = Vec::new();
-    let Ok(rd) = std::fs::read_dir(dir) else { return (ok, bad) };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return (ok, bad);
+    };
     for e in rd.flatten() {
         let path = e.path();
         if path.extension().and_then(|x| x.to_str()) != Some("toml") {
@@ -194,7 +292,11 @@ pub fn import_project(path: &Path) -> Result<Project, String> {
     match Project::from_toml(&text) {
         Ok(p) => Ok(p),
         Err(e) => match toml::from_str::<Preset>(&text) {
-            Ok(p) => p.project.validate().map(|_| p.project).map_err(|e| e.to_string()),
+            Ok(p) => p
+                .project
+                .validate()
+                .map(|_| p.project)
+                .map_err(|e| e.to_string()),
             Err(_) => Err(e.to_string()),
         },
     }

@@ -22,7 +22,6 @@
 //! Drive connector (text limited to the first pages), so no coefficient was taken from them.
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // `!(x > y)` is deliberate: NaN must fail.
 
-
 use crate::atmosphere::{isa, G0};
 use crate::constraints::{Aero, Boundary, Constraint, ConstraintKind};
 use crate::propulsion::Propulsion;
@@ -61,7 +60,16 @@ pub enum LiftSystem {
 impl LayoutKind {
     pub fn all() -> &'static [LayoutKind] {
         use LayoutKind::*;
-        &[Conventional, Canard, TandemWing, JoinedWing, BoxWing, FlyingWing, BlendedWingBody, TwinBoom]
+        &[
+            Conventional,
+            Canard,
+            TandemWing,
+            JoinedWing,
+            BoxWing,
+            FlyingWing,
+            BlendedWingBody,
+            TwinBoom,
+        ]
     }
     pub fn label(self) -> &'static str {
         match self {
@@ -236,7 +244,12 @@ impl LayoutKind {
                 empty_weight_factor: 0.97,
                 ..one
             },
-            LayoutKind::TwinBoom => Deltas { cd0_factor: 1.06, fixed_fraction_factor: 1.04, empty_weight_factor: 1.02, ..one },
+            LayoutKind::TwinBoom => Deltas {
+                cd0_factor: 1.06,
+                fixed_fraction_factor: 1.04,
+                empty_weight_factor: 1.02,
+                ..one
+            },
         }
     }
 }
@@ -248,7 +261,10 @@ pub fn table_5_2_derived(cl_star: f64, ld_max: f64) -> (f64, f64) {
     let (cl0, ld0) = (0.47, 20.6); // discrete wing and body
     let cd0 = |cl: f64, ld: f64| cl / (2.0 * ld);
     let k = |cl: f64, ld: f64| cd0(cl, ld) / (cl * cl);
-    (cd0(cl_star, ld_max) / cd0(cl0, ld0), k(cl_star, ld_max) / k(cl0, ld0))
+    (
+        cd0(cl_star, ld_max) / cd0(cl0, ld0),
+        k(cl_star, ld_max) / k(cl0, ld0),
+    )
 }
 
 /// Lift-system parameters. `None` fields take the placeholder defaults below.
@@ -343,8 +359,16 @@ struct Full {
 impl<'de> Deserialize<'de> for Layout {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         Ok(match Repr::deserialize(d)? {
-            Repr::Name(kind) => Layout { kind, ..Layout::default() },
-            Repr::Full(f) => Layout { kind: f.kind, lift_system: f.lift_system, lift: f.lift, overrides: f.overrides },
+            Repr::Name(kind) => Layout {
+                kind,
+                ..Layout::default()
+            },
+            Repr::Full(f) => Layout {
+                kind: f.kind,
+                lift_system: f.lift_system,
+                lift: f.lift,
+                overrides: f.overrides,
+            },
         })
     }
 }
@@ -363,13 +387,21 @@ pub struct ResolvedLayout {
 
 impl Default for ResolvedLayout {
     fn default() -> Self {
-        ResolvedLayout { deltas: Deltas::default(), lift_system_fraction: 0.0, hover_floor: None, extra_constraints: Vec::new() }
+        ResolvedLayout {
+            deltas: Deltas::default(),
+            lift_system_fraction: 0.0,
+            hover_floor: None,
+            extra_constraints: Vec::new(),
+        }
     }
 }
 
 impl ResolvedLayout {
     pub fn is_identity(&self) -> bool {
-        self.deltas == Deltas::default() && self.lift_system_fraction == 0.0 && self.hover_floor.is_none() && self.extra_constraints.is_empty()
+        self.deltas == Deltas::default()
+            && self.lift_system_fraction == 0.0
+            && self.hover_floor.is_none()
+            && self.extra_constraints.is_empty()
     }
 
     pub fn apply_aero(&self, a: &Aero) -> Aero {
@@ -388,7 +420,8 @@ impl ResolvedLayout {
     /// Raise a constraint boundary to the hover floor, if any.
     pub fn apply_floor(&self, mut b: Boundary) -> Boundary {
         if let Some((name, floor)) = &self.hover_floor {
-            b.per_constraint.push((name.clone(), b.required.map(|_| *floor)));
+            b.per_constraint
+                .push((name.clone(), b.required.map(|_| *floor)));
             if let Some(r) = b.required {
                 if *floor > r {
                     b.required = Some(*floor);
@@ -402,7 +435,11 @@ impl ResolvedLayout {
 
 impl Layout {
     pub fn new(kind: LayoutKind, lift_system: LiftSystem) -> Layout {
-        Layout { kind, lift_system, ..Layout::default() }
+        Layout {
+            kind,
+            lift_system,
+            ..Layout::default()
+        }
     }
 
     /// All airframe kinds, for UI lists.
@@ -471,7 +508,14 @@ impl Layout {
                 let dist = self.lift.stol_distance.unwrap_or(DEFAULT_STOL_DISTANCE);
                 extra.push(Constraint {
                     name: format!("STOL takeoff roll {:.0} m (layout)", dist),
-                    kind: ConstraintKind::TakeoffRoll { altitude: Qty(0.0), distance: Qty(dist), mu: 0.04, liftoff_speed_factor: 1.2, rotation_time: 1.0, obstacle_height: None },
+                    kind: ConstraintKind::TakeoffRoll {
+                        altitude: Qty(0.0),
+                        distance: Qty(dist),
+                        mu: 0.04,
+                        liftoff_speed_factor: 1.2,
+                        rotation_time: 1.0,
+                        obstacle_height: None,
+                    },
                     beta: 1.0,
                     cdr: 0.0,
                     delta_isa: 0.0,
@@ -481,7 +525,17 @@ impl Layout {
                 });
                 extra.push(Constraint {
                     name: format!("STOL landing roll {:.0} m (layout)", dist),
-                    kind: ConstraintKind::LandingRoll { altitude: Qty(0.0), distance: Qty(dist), decel_g: 0.4, touchdown_speed_factor: 1.15, model: Default::default(), free_roll_time: 3.0, braking_mu: 0.4, reverse_thrust: 0.0, chute_cd: 0.0 },
+                    kind: ConstraintKind::LandingRoll {
+                        altitude: Qty(0.0),
+                        distance: Qty(dist),
+                        decel_g: 0.4,
+                        touchdown_speed_factor: 1.15,
+                        model: Default::default(),
+                        free_roll_time: 3.0,
+                        braking_mu: 0.4,
+                        reverse_thrust: 0.0,
+                        chute_cd: 0.0,
+                    },
                     beta: 1.0,
                     cdr: 0.0,
                     delta_isa: 0.0,
@@ -493,12 +547,20 @@ impl Layout {
             LiftSystem::LiftPlusCruise => {
                 d.delta_cd0 += 0.010;
                 // Lift units: hover power per weight (W/N) times g, over installed W/kg, plus 0.03 airframe/booms.
-                fraction = hover_pw * G0 / self.lift.lift_power_specific.unwrap_or(DEFAULT_LIFT_POWER_SPECIFIC) + 0.03;
+                fraction = hover_pw * G0
+                    / self
+                        .lift
+                        .lift_power_specific
+                        .unwrap_or(DEFAULT_LIFT_POWER_SPECIFIC)
+                    + 0.03;
             }
             LiftSystem::Tiltrotor => {
                 d.delta_cd0 += 0.006;
                 fraction = 0.06;
-                floor = Some(("Hover power from disk loading (layout)".to_string(), if is_prop { hover_pw } else { hover_margin }));
+                floor = Some((
+                    "Hover power from disk loading (layout)".to_string(),
+                    if is_prop { hover_pw } else { hover_margin },
+                ));
             }
             LiftSystem::VectoredThrust => {
                 d.delta_cd0 += 0.002;
@@ -517,7 +579,12 @@ impl Layout {
         d.fixed_fraction_factor = o.fixed_fraction_factor.unwrap_or(d.fixed_fraction_factor);
         d.wing_mass_factor = o.wing_mass_factor.unwrap_or(d.wing_mass_factor);
         d.empty_weight_factor = o.empty_weight_factor.unwrap_or(d.empty_weight_factor);
-        ResolvedLayout { deltas: d, lift_system_fraction: o.lift_system_fraction.unwrap_or(fraction), hover_floor: floor, extra_constraints: extra }
+        ResolvedLayout {
+            deltas: d,
+            lift_system_fraction: o.lift_system_fraction.unwrap_or(fraction),
+            hover_floor: floor,
+            extra_constraints: extra,
+        }
     }
 }
 
@@ -527,7 +594,9 @@ mod tests {
 
     #[test]
     fn conventional_is_identity() {
-        let r = Layout::default().resolve(&Propulsion::HighBypass { throttle_ratio: 1.07 });
+        let r = Layout::default().resolve(&Propulsion::HighBypass {
+            throttle_ratio: 1.07,
+        });
         assert!(r.is_identity());
     }
 
@@ -536,10 +605,16 @@ mod tests {
     fn table_5_2_constants_match() {
         let (c, k) = table_5_2_derived(0.24, 25.7);
         let d = LayoutKind::FlyingWing.deltas();
-        assert!((c - d.cd0_factor).abs() < 0.01 && (k - d.k1_factor).abs() < 0.01, "{c} {k}");
+        assert!(
+            (c - d.cd0_factor).abs() < 0.01 && (k - d.k1_factor).abs() < 0.01,
+            "{c} {k}"
+        );
         let (c, k) = table_5_2_derived(0.28, 26.1);
         let d = LayoutKind::BlendedWingBody.deltas();
-        assert!((c - d.cd0_factor).abs() < 0.01 && (k - d.k1_factor).abs() < 0.01, "{c} {k}");
+        assert!(
+            (c - d.cd0_factor).abs() < 0.01 && (k - d.k1_factor).abs() < 0.01,
+            "{c} {k}"
+        );
     }
 
     #[test]

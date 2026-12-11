@@ -35,7 +35,13 @@ pub enum Method {
 }
 
 impl Method {
-    pub const ALL: [Method; 5] = [Method::Mattingly, Method::Torenbeek, Method::Loftin, Method::Raymer, Method::Nicolai];
+    pub const ALL: [Method; 5] = [
+        Method::Mattingly,
+        Method::Torenbeek,
+        Method::Loftin,
+        Method::Raymer,
+        Method::Nicolai,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -75,7 +81,12 @@ pub fn evaluate(method: Method, c: &Constraint, aero: &Aero, prop: &Propulsion, 
 }
 
 /// Method-aware version of [`crate::constraints::max_wing_loading`].
-pub fn max_wing_loading(method: Method, cs: &[Constraint], aero: &Aero, prop: &Propulsion) -> (f64, Option<String>) {
+pub fn max_wing_loading(
+    method: Method,
+    cs: &[Constraint],
+    aero: &Aero,
+    prop: &Propulsion,
+) -> (f64, Option<String>) {
     let mut best = (f64::INFINITY, None);
     for c in cs {
         if let Limit::MaxWingLoading(w) = evaluate(method, c, aero, prop, 1.0) {
@@ -88,7 +99,13 @@ pub fn max_wing_loading(method: Method, cs: &[Constraint], aero: &Aero, prop: &P
 }
 
 /// Method-aware version of [`crate::constraints::boundary`].
-pub fn boundary(method: Method, cs: &[Constraint], aero: &Aero, prop: &Propulsion, ws: f64) -> Boundary {
+pub fn boundary(
+    method: Method,
+    cs: &[Constraint],
+    aero: &Aero,
+    prop: &Propulsion,
+    ws: f64,
+) -> Boundary {
     let mut req: Option<f64> = Some(0.0);
     let mut driver = None;
     let mut per = Vec::new();
@@ -110,5 +127,9 @@ pub fn boundary(method: Method, cs: &[Constraint], aero: &Aero, prop: &Propulsio
             Limit::MaxWingLoading(_) => {}
         }
     }
-    Boundary { required: req, driver, per_constraint: per }
+    Boundary {
+        required: req,
+        driver,
+        per_constraint: per,
+    }
 }

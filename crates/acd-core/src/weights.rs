@@ -22,7 +22,6 @@
 //! patrol/bomb/transport). Use `RoskamCustom` / `RaymerCustom` with your own constants for those.
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // `!(x > y)` is deliberate: NaN must fail.
 
-
 use serde::{Deserialize, Serialize};
 
 pub const KG_TO_LB: f64 = 2.204_622_621_848_776;
@@ -250,8 +249,12 @@ impl WeightModel {
     pub fn label(&self) -> &'static str {
         match self {
             WeightModel::Simple => "Simple (fractions and specific masses)",
-            WeightModel::Raymer { .. } | WeightModel::RaymerCustom { .. } => "Raymer statistical We/W0 = A W0^C Kvs",
-            WeightModel::Roskam { .. } | WeightModel::RoskamCustom { .. } => "Roskam Part I Class I regression",
+            WeightModel::Raymer { .. } | WeightModel::RaymerCustom { .. } => {
+                "Raymer statistical We/W0 = A W0^C Kvs"
+            }
+            WeightModel::Roskam { .. } | WeightModel::RoskamCustom { .. } => {
+                "Roskam Part I Class I regression"
+            }
         }
     }
 
@@ -285,11 +288,22 @@ impl WeightModel {
         };
         match self {
             WeightModel::Simple => None,
-            WeightModel::Raymer { class, composite, variable_sweep, .. } => {
+            WeightModel::Raymer {
+                class,
+                composite,
+                variable_sweep,
+                ..
+            } => {
                 let (_, a, c) = class.coefficients();
                 Some(raymer(a, c, *composite, *variable_sweep))
             }
-            WeightModel::RaymerCustom { a, c, composite, variable_sweep, .. } => Some(raymer(*a, *c, *composite, *variable_sweep)),
+            WeightModel::RaymerCustom {
+                a,
+                c,
+                composite,
+                variable_sweep,
+                ..
+            } => Some(raymer(*a, *c, *composite, *variable_sweep)),
             WeightModel::Roskam { class, .. } => {
                 let (a, b) = class.coefficients();
                 Some(roskam_we_kg(w0, a, b) / w0)
@@ -300,8 +314,12 @@ impl WeightModel {
 
     pub fn validate(&self) -> Result<(), String> {
         match self {
-            WeightModel::RaymerCustom { a, c, .. } if !(*a > 0.0) || !(*c <= 0.0) => Err("raymer_custom needs a > 0 and c <= 0".into()),
-            WeightModel::RoskamCustom { b, .. } if !(*b > 0.0) => Err("roskam_custom needs b > 0".into()),
+            WeightModel::RaymerCustom { a, c, .. } if !(*a > 0.0) || !(*c <= 0.0) => {
+                Err("raymer_custom needs a > 0 and c <= 0".into())
+            }
+            WeightModel::RoskamCustom { b, .. } if !(*b > 0.0) => {
+                Err("roskam_custom needs b > 0".into())
+            }
             _ => Ok(()),
         }
     }
@@ -337,9 +355,24 @@ mod tests {
 
     #[test]
     fn composite_and_variable_sweep_factors() {
-        let base = WeightModel::Raymer { class: RaymerClass::JetFighter, composite: false, variable_sweep: false, adjust: Adjust::default() };
-        let comp = WeightModel::Raymer { class: RaymerClass::JetFighter, composite: true, variable_sweep: false, adjust: Adjust::default() };
-        let vs = WeightModel::Raymer { class: RaymerClass::JetFighter, composite: false, variable_sweep: true, adjust: Adjust::default() };
+        let base = WeightModel::Raymer {
+            class: RaymerClass::JetFighter,
+            composite: false,
+            variable_sweep: false,
+            adjust: Adjust::default(),
+        };
+        let comp = WeightModel::Raymer {
+            class: RaymerClass::JetFighter,
+            composite: true,
+            variable_sweep: false,
+            adjust: Adjust::default(),
+        };
+        let vs = WeightModel::Raymer {
+            class: RaymerClass::JetFighter,
+            composite: false,
+            variable_sweep: true,
+            adjust: Adjust::default(),
+        };
         let f = base.empty_fraction(15_000.0).unwrap();
         assert!((comp.empty_fraction(15_000.0).unwrap() / f - 0.95).abs() < 1e-12);
         assert!((vs.empty_fraction(15_000.0).unwrap() / f - 1.04).abs() < 1e-12);

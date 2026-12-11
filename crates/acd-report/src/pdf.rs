@@ -18,7 +18,9 @@ fn accent() -> Rgb {
     Rgb::hex(0x1f3a5f)
 }
 fn palette(k: usize) -> Rgb {
-    const P: [u32; 8] = [0x4e79a7, 0xf28e2b, 0x59a14f, 0xe15759, 0xb07aa1, 0x76b7b2, 0xc9a227, 0x9c755f];
+    const P: [u32; 8] = [
+        0x4e79a7, 0xf28e2b, 0x59a14f, 0xe15759, 0xb07aa1, 0x76b7b2, 0xc9a227, 0x9c755f,
+    ];
     Rgb::hex(P[k % 8])
 }
 fn weight_color(k: usize) -> Rgb {
@@ -30,7 +32,11 @@ pub fn wrap(s: &str, font: Font, size: f64, maxw: f64) -> Vec<String> {
     let mut lines = Vec::new();
     let mut cur = String::new();
     for word in s.split_whitespace() {
-        let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+        let cand = if cur.is_empty() {
+            word.to_string()
+        } else {
+            format!("{cur} {word}")
+        };
         if text_width(&cand, font, size) > maxw && !cur.is_empty() {
             lines.push(std::mem::take(&mut cur));
             cur = word.to_string();
@@ -50,7 +56,11 @@ struct Col {
     right: bool,
 }
 fn col(head: impl Into<String>, w: f64, right: bool) -> Col {
-    Col { head: head.into(), w, right }
+    Col {
+        head: head.into(),
+        w,
+        right,
+    }
 }
 struct Row {
     cells: Vec<String>,
@@ -59,7 +69,11 @@ struct Row {
 }
 impl Row {
     fn new(cells: Vec<String>) -> Row {
-        Row { cells, bold: false, color: None }
+        Row {
+            cells,
+            bold: false,
+            color: None,
+        }
     }
 }
 
@@ -70,7 +84,14 @@ fn table(pg: &mut Page, x: f64, y: f64, cols: &[Col], rows: &[Row], rh: f64, siz
     let mut cx = x;
     for c in cols {
         if c.right {
-            pg.text_right(cx + c.w - 4.0, y + rh - 3.0, &c.head, Font::Bold, size, WHITE);
+            pg.text_right(
+                cx + c.w - 4.0,
+                y + rh - 3.0,
+                &c.head,
+                Font::Bold,
+                size,
+                WHITE,
+            );
         } else {
             pg.text(cx + 4.0, y + rh - 3.0, &c.head, Font::Bold, size, WHITE);
         }
@@ -112,8 +133,22 @@ fn tiles(pg: &mut Page, x: f64, y: f64, w: f64, items: &[(String, String)]) {
         let tx = x + i as f64 * (tw + gap);
         pg.rect(tx, y, tw, 40.0, Some(STRIPE), Some((RULE, 0.5)));
         pg.rect(tx, y, 3.0, 40.0, Some(palette(i)), None);
-        pg.text(tx + 9.0, y + 13.0, &l.to_uppercase(), Font::Bold, 6.5, MUTED);
-        pg.text(tx + 9.0, y + 31.0, &fit(v, Font::Bold, 12.5, tw - 12.0), Font::Bold, 12.5, INK);
+        pg.text(
+            tx + 9.0,
+            y + 13.0,
+            &l.to_uppercase(),
+            Font::Bold,
+            6.5,
+            MUTED,
+        );
+        pg.text(
+            tx + 9.0,
+            y + 31.0,
+            &fit(v, Font::Bold, 12.5, tw - 12.0),
+            Font::Bold,
+            12.5,
+            INK,
+        );
     }
 }
 
@@ -137,7 +172,16 @@ impl Plot {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn axes(pg: &mut Page, pl: &Plot, xscale: f64, xdec: usize, ydec: usize, xlabel: &str, ylabel: &str, grid: bool) {
+fn axes(
+    pg: &mut Page,
+    pl: &Plot,
+    xscale: f64,
+    xdec: usize,
+    ydec: usize,
+    xlabel: &str,
+    ylabel: &str,
+    grid: bool,
+) {
     let xt = nice_ticks(pl.x0 * xscale, pl.x1 * xscale, 6);
     let yt = nice_ticks(pl.y0, pl.y1, 5);
     for t in &xt {
@@ -146,7 +190,14 @@ fn axes(pg: &mut Page, pl: &Plot, xscale: f64, xdec: usize, ydec: usize, xlabel:
             pg.line(x, pl.y, x, pl.y + pl.h, GRID, 0.5);
         }
         pg.line(x, pl.y + pl.h, x, pl.y + pl.h + 3.0, MUTED, 0.6);
-        pg.text_center(x, pl.y + pl.h + 11.0, &num(*t, xdec), Font::Regular, 7.0, MUTED);
+        pg.text_center(
+            x,
+            pl.y + pl.h + 11.0,
+            &num(*t, xdec),
+            Font::Regular,
+            7.0,
+            MUTED,
+        );
     }
     for t in &yt {
         let y = pl.py(*t);
@@ -154,11 +205,32 @@ fn axes(pg: &mut Page, pl: &Plot, xscale: f64, xdec: usize, ydec: usize, xlabel:
             pg.line(pl.x, y, pl.x + pl.w, y, GRID, 0.5);
         }
         pg.line(pl.x - 3.0, y, pl.x, y, MUTED, 0.6);
-        pg.text_right(pl.x - 5.0, y + 2.5, &num(*t, ydec), Font::Regular, 7.0, MUTED);
+        pg.text_right(
+            pl.x - 5.0,
+            y + 2.5,
+            &num(*t, ydec),
+            Font::Regular,
+            7.0,
+            MUTED,
+        );
     }
     pg.rect(pl.x, pl.y, pl.w, pl.h, None, Some((MUTED, 0.7)));
-    pg.text_center(pl.x + pl.w / 2.0, pl.y + pl.h + 23.0, xlabel, Font::Regular, 7.5, INK);
-    pg.text_vertical(pl.x - 29.0, pl.y + pl.h / 2.0, ylabel, Font::Regular, 7.5, INK);
+    pg.text_center(
+        pl.x + pl.w / 2.0,
+        pl.y + pl.h + 23.0,
+        xlabel,
+        Font::Regular,
+        7.5,
+        INK,
+    );
+    pg.text_vertical(
+        pl.x - 29.0,
+        pl.y + pl.h / 2.0,
+        ylabel,
+        Font::Regular,
+        7.5,
+        INK,
+    );
 }
 
 /// Constraint diagram. `(x, y, w, h)` is the full area including axis labels.
@@ -167,7 +239,16 @@ fn diagram(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64, h: f64) {
     let ws_min = s.curve.first().map_or(0.0, |c| c.ws);
     let ws_max = s.curve.last().map_or(1.0, |c| c.ws);
     let ymax = s.surface.loading.last().copied().unwrap_or(1.0).max(1e-9);
-    let pl = Plot { x: x + 34.0, y: y + 4.0, w: w - 40.0, h: h - 32.0, x0: ws_min, x1: ws_max.max(ws_min * 1.0001), y0: 0.0, y1: ymax };
+    let pl = Plot {
+        x: x + 34.0,
+        y: y + 4.0,
+        w: w - 40.0,
+        h: h - 32.0,
+        x0: ws_min,
+        x1: ws_max.max(ws_min * 1.0001),
+        y0: 0.0,
+        y1: ymax,
+    };
     let (scale, unit) = r.ws(1.0);
     pg.rect(pl.x, pl.y, pl.w, pl.h, Some(WHITE), None);
     // Feasible region: above the envelope, split into contiguous runs.
@@ -191,14 +272,37 @@ fn diagram(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64, h: f64) {
     }
     flush(pg, &mut run);
     pg.restore();
-    axes(pg, &pl, scale, 0, 2, &format!("Wing loading W/S ({unit})"), &s.axis_label, true);
+    axes(
+        pg,
+        &pl,
+        scale,
+        0,
+        2,
+        &format!("Wing loading W/S ({unit})"),
+        &s.axis_label,
+        true,
+    );
     pg.save();
     pg.clip_rect(pl.x, pl.y, pl.w, pl.h);
     for k in 0..s.constraint_names.len() {
-        let pts: Vec<(f64, f64)> = s.curve.iter().filter_map(|c| c.per_constraint.get(k).copied().flatten().map(|v| (pl.px(c.ws), pl.py(v.min(ymax * 1.5))))).collect();
+        let pts: Vec<(f64, f64)> = s
+            .curve
+            .iter()
+            .filter_map(|c| {
+                c.per_constraint
+                    .get(k)
+                    .copied()
+                    .flatten()
+                    .map(|v| (pl.px(c.ws), pl.py(v.min(ymax * 1.5))))
+            })
+            .collect();
         pg.polyline(&pts, palette(k), 1.3);
     }
-    let env: Vec<(f64, f64)> = s.curve.iter().filter_map(|c| c.required.map(|v| (pl.px(c.ws), pl.py(v.min(ymax * 1.5))))).collect();
+    let env: Vec<(f64, f64)> = s
+        .curve
+        .iter()
+        .filter_map(|c| c.required.map(|v| (pl.px(c.ws), pl.py(v.min(ymax * 1.5)))))
+        .collect();
     pg.polyline(&env, INK, 0.8);
     for (name, lim) in &s.wing_loading_limits {
         if *lim <= ws_max * 1.0001 && *lim >= ws_min {
@@ -213,7 +317,14 @@ fn diagram(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64, h: f64) {
     for (name, lim) in &s.wing_loading_limits {
         if *lim <= ws_max * 1.0001 && *lim >= ws_min {
             let drv = Some(name) == s.wing_loading_driver.as_ref();
-            pg.text_vertical(pl.px(*lim) - 5.0, pl.y + pl.h * 0.5, &fit(name, Font::Regular, 6.5, pl.h * 0.9), Font::Regular, 6.5, if drv { RED } else { MUTED });
+            pg.text_vertical(
+                pl.px(*lim) - 5.0,
+                pl.y + pl.h * 0.5,
+                &fit(name, Font::Regular, 6.5, pl.h * 0.9),
+                Font::Regular,
+                6.5,
+                if drv { RED } else { MUTED },
+            );
         }
     }
     if let Some(d) = &s.design {
@@ -224,10 +335,26 @@ fn diagram(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64, h: f64) {
         pg.dash(0.0, 0.0);
         pg.circle(dx, dy, 5.0, WHITE, Some(INK));
         pg.circle(dx, dy, 2.6, INK, None);
-        let label = format!("W/S {}  {} {}", num(r.ws(d.ws).0, 1), if r.propeller() { "P/W" } else { "T/W" }, num(d.loading, 3));
+        let label = format!(
+            "W/S {}  {} {}",
+            num(r.ws(d.ws).0, 1),
+            if r.propeller() { "P/W" } else { "T/W" },
+            num(d.loading, 3)
+        );
         let lw = text_width(&label, Font::Bold, 7.0);
-        let lx = if dx + 10.0 + lw > pl.x + pl.w { dx - 10.0 - lw } else { dx + 10.0 };
-        pg.rect(lx - 2.0, dy - 17.0, lw + 4.0, 10.0, Some(WHITE), Some((RULE, 0.4)));
+        let lx = if dx + 10.0 + lw > pl.x + pl.w {
+            dx - 10.0 - lw
+        } else {
+            dx + 10.0
+        };
+        pg.rect(
+            lx - 2.0,
+            dy - 17.0,
+            lw + 4.0,
+            10.0,
+            Some(WHITE),
+            Some((RULE, 0.4)),
+        );
         pg.text(lx, dy - 9.5, &label, Font::Bold, 7.0, INK);
     }
 }
@@ -235,9 +362,17 @@ fn diagram(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64, h: f64) {
 /// Legend for the diagram; returns its height.
 fn diagram_legend(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64) -> f64 {
     let s = r.solution;
-    let mut items: Vec<(Rgb, String, u8)> = s.constraint_names.iter().enumerate().map(|(k, n)| (palette(k), n.clone(), 0)).collect();
+    let mut items: Vec<(Rgb, String, u8)> = s
+        .constraint_names
+        .iter()
+        .enumerate()
+        .map(|(k, n)| (palette(k), n.clone(), 0))
+        .collect();
     items.push((GREEN, "Feasible region".into(), 1));
-    if s.wing_loading_limits.iter().any(|(_, l)| *l <= s.curve.last().map_or(0.0, |c| c.ws) * 1.0001) {
+    if s.wing_loading_limits
+        .iter()
+        .any(|(_, l)| *l <= s.curve.last().map_or(0.0, |c| c.ws) * 1.0001)
+    {
         items.push((MUTED, "Wing-loading limit".into(), 2));
     }
     items.push((INK, "Design point".into(), 3));
@@ -260,7 +395,14 @@ fn diagram_legend(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64) -> f64
             }
             _ => pg.circle(ix + 5.0, iy + 3.5, 3.0, *c, None),
         }
-        pg.text(ix + 14.0, iy + 6.5, &fit(name, Font::Regular, 7.0, cw - 18.0), Font::Regular, 7.0, INK);
+        pg.text(
+            ix + 14.0,
+            iy + 6.5,
+            &fit(name, Font::Regular, 7.0, cw - 18.0),
+            Font::Regular,
+            7.0,
+            INK,
+        );
     }
     items.len().div_ceil(2) as f64 * 10.5
 }
@@ -285,7 +427,14 @@ fn weight_bar(pg: &mut Page, r: &ReportInput, d: &DesignPoint, x: f64, y: f64, w
         let ix = x + k as f64 * cw;
         pg.rect(ix, y + 27.0, 7.0, 7.0, Some(weight_color(k)), None);
         pg.text(ix + 11.0, y + 33.5, WEIGHT_SHORT[k], Font::Bold, 7.5, INK);
-        pg.text(ix + 11.0, y + 43.5, &format!("{}  ({:.1}%)", with_unit(r.mass(*v), 0), 100.0 * v / total), Font::Regular, 7.5, MUTED);
+        pg.text(
+            ix + 11.0,
+            y + 43.5,
+            &format!("{}  ({:.1}%)", with_unit(r.mass(*v), 0), 100.0 * v / total),
+            Font::Regular,
+            7.5,
+            MUTED,
+        );
     }
     48.0
 }
@@ -298,7 +447,11 @@ fn mission_rows(r: &ReportInput, d: &DesignPoint, cumulative: bool) -> Vec<Row> 
         .iter()
         .map(|sg| {
             beta *= sg.fraction;
-            let mut c = vec![sg.name.clone(), format!("{:.4}", sg.fraction), sg.l_over_d.map_or("-".into(), |v| format!("{v:.1}"))];
+            let mut c = vec![
+                sg.name.clone(),
+                format!("{:.4}", sg.fraction),
+                sg.l_over_d.map_or("-".into(), |v| format!("{v:.1}")),
+            ];
             if cumulative {
                 c.push(num(r.mass(d.sized.w0 * beta).0, 0));
             }
@@ -313,8 +466,10 @@ fn margin_table_rows(d: &DesignPoint) -> Vec<Row> {
         .map(|m| {
             let mut row = Row::new(vec![
                 format!("{}{}", if m.active { "* " } else { "" }, m.name),
-                m.required.map_or("unreachable".into(), |v| format!("{v:.3}")),
-                m.margin.map_or("-".into(), |v| format!("{:+.1}%", v * 100.0)),
+                m.required
+                    .map_or("unreachable".into(), |v| format!("{v:.3}")),
+                m.margin
+                    .map_or("-".into(), |v| format!("{:+.1}%", v * 100.0)),
             ]);
             row.bold = m.active;
             if m.required.is_none() {
@@ -332,28 +487,74 @@ fn key_value(pg: &mut Page, x: f64, y: f64, w: f64, rows: &[(String, String)], r
             pg.rect(x, yy, w, rh, Some(STRIPE), None);
         }
         let vw = text_width(v, Font::Bold, 7.8);
-        pg.text(x + 3.0, yy + rh - 3.5, &fit(k, Font::Regular, 7.8, w - vw - 12.0), Font::Regular, 7.8, MUTED);
+        pg.text(
+            x + 3.0,
+            yy + rh - 3.5,
+            &fit(k, Font::Regular, 7.8, w - vw - 12.0),
+            Font::Regular,
+            7.8,
+            MUTED,
+        );
         pg.text_right(x + w - 3.0, yy + rh - 3.5, v, Font::Bold, 7.8, INK);
     }
     y + rows.len() as f64 * rh
 }
 
 fn design_kv(r: &ReportInput, d: &DesignPoint) -> Vec<(String, String)> {
-    design_rows(r, d).into_iter().map(|(l, v, u, dec)| (l, if u.is_empty() { num(v, dec) } else { format!("{} {u}", num(v, dec)) })).collect()
+    design_rows(r, d)
+        .into_iter()
+        .map(|(l, v, u, dec)| {
+            (
+                l,
+                if u.is_empty() {
+                    num(v, dec)
+                } else {
+                    format!("{} {u}", num(v, dec))
+                },
+            )
+        })
+        .collect()
 }
 
 fn model_kv(r: &ReportInput) -> Vec<(String, String)> {
     let p = r.project;
-    let kind = serde_json::to_value(&p.propulsion).ok().and_then(|v| v.get("kind").and_then(|k| k.as_str().map(String::from))).unwrap_or_default();
+    let kind = serde_json::to_value(&p.propulsion)
+        .ok()
+        .and_then(|v| v.get("kind").and_then(|k| k.as_str().map(String::from)))
+        .unwrap_or_default();
     vec![
         ("Propulsion".into(), kind.replace('_', " ")),
-        ("CD0 / k1 / k2".into(), format!("{} / {} / {}", p.aero.cd0, p.aero.k1, p.aero.k2)),
-        ("CL max clean / TO / land".into(), format!("{} / {} / {}", p.aero.cl_max_clean, p.aero.cl_max_takeoff, p.aero.cl_max_landing)),
-        ("Payload + crew".into(), with_unit(r.mass(p.masses.payload.0), 0)),
-        ("Fixed mass fraction".into(), format!("{:.3}", p.masses.fixed_fraction)),
-        ("Wing mass per area".into(), format!("{} kg/m2", p.masses.wing_mass_per_area)),
-        ("Engine specific (T/W or P/W)".into(), format!("{}", p.masses.engine_specific)),
-        ("Fuel reserve factor".into(), format!("{}", p.masses.fuel_reserve_factor)),
+        (
+            "CD0 / k1 / k2".into(),
+            format!("{} / {} / {}", p.aero.cd0, p.aero.k1, p.aero.k2),
+        ),
+        (
+            "CL max clean / TO / land".into(),
+            format!(
+                "{} / {} / {}",
+                p.aero.cl_max_clean, p.aero.cl_max_takeoff, p.aero.cl_max_landing
+            ),
+        ),
+        (
+            "Payload + crew".into(),
+            with_unit(r.mass(p.masses.payload.0), 0),
+        ),
+        (
+            "Fixed mass fraction".into(),
+            format!("{:.3}", p.masses.fixed_fraction),
+        ),
+        (
+            "Wing mass per area".into(),
+            format!("{} kg/m2", p.masses.wing_mass_per_area),
+        ),
+        (
+            "Engine specific (T/W or P/W)".into(),
+            format!("{}", p.masses.engine_specific),
+        ),
+        (
+            "Fuel reserve factor".into(),
+            format!("{}", p.masses.fuel_reserve_factor),
+        ),
     ]
 }
 
@@ -363,22 +564,65 @@ fn kpis(r: &ReportInput, d: &DesignPoint) -> Vec<(String, String)> {
         ("Empty weight".into(), with_unit(r.mass(d.sized.empty), 0)),
         ("Fuel weight".into(), with_unit(r.mass(d.sized.fuel), 0)),
         ("Wing area".into(), with_unit(r.area(d.wing_area), 1)),
-        ("Wing loading".into(), with_unit(r.ws(d.ws), if r.ws(d.ws).0 >= 1000.0 { 0 } else { 1 })),
-        (if r.propeller() { "SLS power" } else { "SLS thrust" }.into(), with_unit(r.installed(d.installed), 1)),
+        (
+            "Wing loading".into(),
+            with_unit(r.ws(d.ws), if r.ws(d.ws).0 >= 1000.0 { 0 } else { 1 }),
+        ),
+        (
+            if r.propeller() {
+                "SLS power"
+            } else {
+                "SLS thrust"
+            }
+            .into(),
+            with_unit(r.installed(d.installed), 1),
+        ),
     ]
 }
 
 fn title_band(pg: &mut Page, r: &ReportInput, kind: &str) {
     pg.rect(0.0, 0.0, pg.w, 58.0, Some(accent()), None);
-    pg.text(MX, 28.0, &fit(&r.solution.name, Font::Bold, 17.0, pg.w - 2.0 * MX - 120.0), Font::Bold, 17.0, WHITE);
-    pg.text(MX, 45.0, &format!("{kind}  |  minimum {}  |  {} units", r.solution.objective_label, r.units_name()), Font::Regular, 8.5, Rgb::hex(0xc8d4e6));
+    pg.text(
+        MX,
+        28.0,
+        &fit(&r.solution.name, Font::Bold, 17.0, pg.w - 2.0 * MX - 120.0),
+        Font::Bold,
+        17.0,
+        WHITE,
+    );
+    pg.text(
+        MX,
+        45.0,
+        &format!(
+            "{kind}  |  minimum {}  |  {} units",
+            r.solution.objective_label,
+            r.units_name()
+        ),
+        Font::Regular,
+        8.5,
+        Rgb::hex(0xc8d4e6),
+    );
     pg.text_right(pg.w - MX, 28.0, "acd", Font::Bold, 11.0, WHITE);
-    pg.text_right(pg.w - MX, 45.0, "Constraint analysis and sizing", Font::Regular, 7.5, Rgb::hex(0xc8d4e6));
+    pg.text_right(
+        pg.w - MX,
+        45.0,
+        "Constraint analysis and sizing",
+        Font::Regular,
+        7.5,
+        Rgb::hex(0xc8d4e6),
+    );
 }
 
 fn no_design(pg: &mut Page, x: f64, y: f64, w: f64) {
     pg.rect(x, y, w, 30.0, Some(Rgb::hex(0xfdecea)), Some((RED, 0.6)));
-    pg.text(x + 8.0, y + 19.0, "No feasible design point found. Check constraints, weights and the sweep range.", Font::Bold, 9.0, RED);
+    pg.text(
+        x + 8.0,
+        y + 19.0,
+        "No feasible design point found. Check constraints, weights and the sweep range.",
+        Font::Bold,
+        9.0,
+        RED,
+    );
 }
 
 fn footer(doc: &mut Doc, label: &str) {
@@ -386,8 +630,22 @@ fn footer(doc: &mut Doc, label: &str) {
     for (i, p) in doc.pages.iter_mut().enumerate() {
         let y = p.h - 22.0;
         p.line(MX, y - 8.0, p.w - MX, y - 8.0, RULE, 0.5);
-        p.text(MX, y, &format!("acd {}  |  {label}", env!("CARGO_PKG_VERSION")), Font::Regular, 7.0, MUTED);
-        p.text_right(p.w - MX, y, &format!("Page {} of {n}", i + 1), Font::Regular, 7.0, MUTED);
+        p.text(
+            MX,
+            y,
+            &format!("acd {}  |  {label}", env!("CARGO_PKG_VERSION")),
+            Font::Regular,
+            7.0,
+            MUTED,
+        );
+        p.text_right(
+            p.w - MX,
+            y,
+            &format!("Page {} of {n}", i + 1),
+            Font::Regular,
+            7.0,
+            MUTED,
+        );
     }
 }
 
@@ -415,7 +673,11 @@ pub fn summary(r: &ReportInput) -> Vec<u8> {
             let mut ry = section(&mut pg, rx, y, rw, "Design point");
             ry = key_value(&mut pg, rx, ry, rw, &design_kv(r, d), 13.0) + 8.0;
             ry = section(&mut pg, rx, ry, rw, "Active constraints");
-            let act = if d.active.is_empty() { "none".to_string() } else { d.active.join(", ") };
+            let act = if d.active.is_empty() {
+                "none".to_string()
+            } else {
+                d.active.join(", ")
+            };
             for l in wrap(&act, Font::Bold, 7.8, rw - 4.0).iter().take(3) {
                 pg.text(rx + 3.0, ry + 8.0, l, Font::Bold, 7.8, INK);
                 ry += 10.0;
@@ -437,18 +699,58 @@ pub fn summary(r: &ReportInput) -> Vec<u8> {
         let extra = mrows.len().saturating_sub(avail.saturating_sub(1));
         if extra > 0 {
             mrows.truncate(avail.saturating_sub(2));
-            mrows.push(Row::new(vec![format!("+ {} more segments (see buildup report)", extra + 1), String::new(), String::new()]));
+            mrows.push(Row::new(vec![
+                format!("+ {} more segments (see buildup report)", extra + 1),
+                String::new(),
+                String::new(),
+            ]));
         }
-        mrows.push(Row { cells: vec!["Mission fuel fraction (with reserve)".into(), format!("{:.4}", d.sized.mission.fuel_fraction), String::new()], bold: true, color: None });
-        table(&mut pg, MX, y1, &[col("Segment", half - 100.0, false), col("Wf/Wi", 60.0, true), col("L/D", 40.0, true)], &mrows, 12.5, 7.8);
+        mrows.push(Row {
+            cells: vec![
+                "Mission fuel fraction (with reserve)".into(),
+                format!("{:.4}", d.sized.mission.fuel_fraction),
+                String::new(),
+            ],
+            bold: true,
+            color: None,
+        });
+        table(
+            &mut pg,
+            MX,
+            y1,
+            &[
+                col("Segment", half - 100.0, false),
+                col("Wf/Wi", 60.0, true),
+                col("L/D", 40.0, true),
+            ],
+            &mrows,
+            12.5,
+            7.8,
+        );
         let mut grows = margin_table_rows(d);
         let gavail = ((pg.h - 40.0 - y2) / 12.5).floor() as usize - 2;
         if grows.len() > gavail {
             let n = grows.len() - gavail + 1;
             grows.truncate(gavail - 1);
-            grows.push(Row::new(vec![format!("+ {n} more (see buildup report)"), String::new(), String::new()]));
+            grows.push(Row::new(vec![
+                format!("+ {n} more (see buildup report)"),
+                String::new(),
+                String::new(),
+            ]));
         }
-        table(&mut pg, mx, y2, &[col("Constraint (* = active)", half - 110.0, false), col("Required", 60.0, true), col("Margin", 50.0, true)], &grows, 12.5, 7.8);
+        table(
+            &mut pg,
+            mx,
+            y2,
+            &[
+                col("Constraint (* = active)", half - 110.0, false),
+                col("Required", 60.0, true),
+                col("Margin", 50.0, true),
+            ],
+            &grows,
+            12.5,
+            7.8,
+        );
     }
     doc.pages.push(pg);
     footer(&mut doc, "Design summary");
@@ -469,8 +771,22 @@ impl Builder {
     fn new_page(&mut self) {
         let mut pg = Page::new(A4.0, A4.1);
         pg.rect(0.0, 0.0, pg.w, 30.0, Some(accent()), None);
-        pg.text(MX, 19.0, &fit(&self.name, Font::Bold, 9.0, 380.0), Font::Bold, 9.0, WHITE);
-        pg.text_right(pg.w - MX, 19.0, "Buildup report", Font::Regular, 8.0, Rgb::hex(0xc8d4e6));
+        pg.text(
+            MX,
+            19.0,
+            &fit(&self.name, Font::Bold, 9.0, 380.0),
+            Font::Bold,
+            9.0,
+            WHITE,
+        );
+        pg.text_right(
+            pg.w - MX,
+            19.0,
+            "Buildup report",
+            Font::Regular,
+            8.0,
+            Rgb::hex(0xc8d4e6),
+        );
         self.doc.pages.push(pg);
         self.y = 46.0;
     }
@@ -490,7 +806,9 @@ impl Builder {
         let mut i = 0;
         while i < rows.len() || (i == 0 && rows.is_empty()) {
             self.ensure(rh * 3.0 + 4.0);
-            let fit_rows = (((A4.1 - 44.0 - self.y) / rh).floor() as usize).saturating_sub(2).max(1);
+            let fit_rows = (((A4.1 - 44.0 - self.y) / rh).floor() as usize)
+                .saturating_sub(2)
+                .max(1);
             let end = (i + fit_rows).min(rows.len());
             let y = self.y;
             self.y = table(self.page(), MX, y, cols, &rows[i..end], rh, size) + 8.0;
@@ -507,13 +825,32 @@ fn heatmap(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64, h: f64) {
     let s = r.solution;
     let sf = &s.surface;
     let (nx, ny) = (sf.ws.len(), sf.loading.len());
-    let (min, max) = sf.objective.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |a, v| (a.0.min(*v), a.1.max(*v)));
+    let (min, max) = sf
+        .objective
+        .iter()
+        .flatten()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, v| {
+            (a.0.min(*v), a.1.max(*v))
+        });
     let ymax = sf.loading.last().copied().unwrap_or(1.0);
-    let pl = Plot { x: x + 34.0, y: y + 4.0, w: w - 80.0, h: h - 32.0, x0: sf.ws[0], x1: *sf.ws.last().unwrap(), y0: 0.0, y1: ymax };
+    let pl = Plot {
+        x: x + 34.0,
+        y: y + 4.0,
+        w: w - 80.0,
+        h: h - 32.0,
+        x0: sf.ws[0],
+        x1: *sf.ws.last().unwrap(),
+        y0: 0.0,
+        y1: ymax,
+    };
     pg.rect(pl.x, pl.y, pl.w, pl.h, Some(Rgb(0.97, 0.97, 0.97)), None);
     let ramp = |t: f64| -> Rgb {
         let (a, b, c) = (Rgb::hex(0xffffb2), Rgb::hex(0x41b6c4), Rgb::hex(0x253494));
-        if t < 0.5 { a.mix(b, t * 2.0) } else { b.mix(c, (t - 0.5) * 2.0) }
+        if t < 0.5 {
+            a.mix(b, t * 2.0)
+        } else {
+            b.mix(c, (t - 0.5) * 2.0)
+        }
     };
     let sx = nx.div_ceil(100).max(1);
     let sy = ny.div_ceil(70).max(1);
@@ -522,20 +859,44 @@ fn heatmap(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64, h: f64) {
     for i in (0..ny).step_by(sy) {
         for j in (0..nx).step_by(sx) {
             if let Some(v) = sf.objective[i * nx + j] {
-                let t = if max > min { (v - min) / (max - min) } else { 0.0 };
+                let t = if max > min {
+                    (v - min) / (max - min)
+                } else {
+                    0.0
+                };
                 let cx = pl.px(sf.ws[j]);
                 let cy = pl.py(sf.loading[i]);
-                pg.rect(cx - dx / 2.0, cy - dy / 2.0, dx + 0.3, dy + 0.3, Some(ramp(t)), None);
+                pg.rect(
+                    cx - dx / 2.0,
+                    cy - dy / 2.0,
+                    dx + 0.3,
+                    dy + 0.3,
+                    Some(ramp(t)),
+                    None,
+                );
             }
         }
     }
     pg.save();
     pg.clip_rect(pl.x, pl.y, pl.w, pl.h);
-    let env: Vec<(f64, f64)> = s.curve.iter().filter_map(|c| c.required.map(|v| (pl.px(c.ws), pl.py(v.min(ymax))))).collect();
+    let env: Vec<(f64, f64)> = s
+        .curve
+        .iter()
+        .filter_map(|c| c.required.map(|v| (pl.px(c.ws), pl.py(v.min(ymax)))))
+        .collect();
     pg.polyline(&env, INK, 1.0);
     pg.restore();
     let (sc, un) = r.ws(1.0);
-    axes(pg, &pl, sc, 0, 2, &format!("Wing loading W/S ({un})"), &s.axis_label, false);
+    axes(
+        pg,
+        &pl,
+        sc,
+        0,
+        2,
+        &format!("Wing loading W/S ({un})"),
+        &s.axis_label,
+        false,
+    );
     if let Some(d) = &s.design {
         pg.circle(pl.px(d.ws), pl.py(d.loading), 4.0, WHITE, Some(INK));
     }
@@ -543,34 +904,105 @@ fn heatmap(pg: &mut Page, r: &ReportInput, x: f64, y: f64, w: f64, h: f64) {
     let bx = pl.x + pl.w + 12.0;
     for k in 0..40 {
         let t = 1.0 - k as f64 / 39.0;
-        pg.rect(bx, pl.y + k as f64 * pl.h / 40.0, 9.0, pl.h / 40.0 + 0.3, Some(ramp(t)), None);
+        pg.rect(
+            bx,
+            pl.y + k as f64 * pl.h / 40.0,
+            9.0,
+            pl.h / 40.0 + 0.3,
+            Some(ramp(t)),
+            None,
+        );
     }
     pg.rect(bx, pl.y, 9.0, pl.h, None, Some((MUTED, 0.5)));
-    pg.text(bx + 12.0, pl.y + 6.0, &num(r.mass(max).0, 0), Font::Regular, 7.0, MUTED);
-    pg.text(bx + 12.0, pl.y + pl.h, &num(r.mass(min).0, 0), Font::Regular, 7.0, MUTED);
-    pg.text(bx - 2.0, pl.y - 5.0, &format!("{} ({})", s.objective_label, r.mass(1.0).1), Font::Regular, 6.5, MUTED);
+    pg.text(
+        bx + 12.0,
+        pl.y + 6.0,
+        &num(r.mass(max).0, 0),
+        Font::Regular,
+        7.0,
+        MUTED,
+    );
+    pg.text(
+        bx + 12.0,
+        pl.y + pl.h,
+        &num(r.mass(min).0, 0),
+        Font::Regular,
+        7.0,
+        MUTED,
+    );
+    pg.text(
+        bx - 2.0,
+        pl.y - 5.0,
+        &format!("{} ({})", s.objective_label, r.mass(1.0).1),
+        Font::Regular,
+        6.5,
+        MUTED,
+    );
 }
 
-fn pareto_figure(pg: &mut Page, r: &ReportInput, pr: &acd_core::pareto::ParetoResult, x: f64, y: f64, w: f64, h: f64) {
+fn pareto_figure(
+    pg: &mut Page,
+    r: &ReportInput,
+    pr: &acd_core::pareto::ParetoResult,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) {
     if pr.objectives.len() < 2 || pr.front.is_empty() {
         return;
     }
     let (m0, m1) = (pr.objectives[0], pr.objectives[1]);
     let conv = |m: acd_core::pareto::Metric, v: f64| m.display(r.units, r.propeller(), v);
-    let pts: Vec<(f64, f64)> = pr.front.iter().map(|f| (conv(m0, f.values[0]).0, conv(m1, f.values[1]).0)).collect();
-    let (xl, xh) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| (a.0.min(p.0), a.1.max(p.0)));
-    let (yl, yh) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| (a.0.min(p.1), a.1.max(p.1)));
-    let (px_, py_) = ((xh - xl).max(xl.abs() * 0.01 + 1e-9) * 0.08, (yh - yl).max(yl.abs() * 0.01 + 1e-9) * 0.08);
-    let pl = Plot { x: x + 44.0, y: y + 4.0, w: w - 52.0, h: h - 32.0, x0: xl - px_, x1: xh + px_, y0: yl - py_, y1: yh + py_ };
+    let pts: Vec<(f64, f64)> = pr
+        .front
+        .iter()
+        .map(|f| (conv(m0, f.values[0]).0, conv(m1, f.values[1]).0))
+        .collect();
+    let (xl, xh) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| {
+        (a.0.min(p.0), a.1.max(p.0))
+    });
+    let (yl, yh) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| {
+        (a.0.min(p.1), a.1.max(p.1))
+    });
+    let (px_, py_) = (
+        (xh - xl).max(xl.abs() * 0.01 + 1e-9) * 0.08,
+        (yh - yl).max(yl.abs() * 0.01 + 1e-9) * 0.08,
+    );
+    let pl = Plot {
+        x: x + 44.0,
+        y: y + 4.0,
+        w: w - 52.0,
+        h: h - 32.0,
+        x0: xl - px_,
+        x1: xh + px_,
+        y0: yl - py_,
+        y1: yh + py_,
+    };
     let (u0, u1) = (conv(m0, 1.0).1, conv(m1, 1.0).1);
-    axes(pg, &pl, 1.0, 0, 0, &format!("{} ({u0})", m0.label()), &format!("{} ({u1})", m1.label()), true);
+    axes(
+        pg,
+        &pl,
+        1.0,
+        0,
+        0,
+        &format!("{} ({u0})", m0.label()),
+        &format!("{} ({u1})", m1.label()),
+        true,
+    );
     let line: Vec<(f64, f64)> = pts.iter().map(|p| (pl.px(p.0), pl.py(p.1))).collect();
     pg.save();
     pg.clip_rect(pl.x, pl.y, pl.w, pl.h);
     pg.polyline(&line, palette(0), 1.2);
     for (i, (a, b)) in line.iter().enumerate() {
         let best = pr.best_score == Some(i);
-        pg.circle(*a, *b, if best { 4.0 } else { 1.8 }, if best { Rgb::hex(0xe15759) } else { palette(0) }, None);
+        pg.circle(
+            *a,
+            *b,
+            if best { 4.0 } else { 1.8 },
+            if best { Rgb::hex(0xe15759) } else { palette(0) },
+            None,
+        );
     }
     pg.restore();
 }
@@ -578,7 +1010,11 @@ fn pareto_figure(pg: &mut Page, r: &ReportInput, pr: &acd_core::pareto::ParetoRe
 /// Full multi-page buildup report.
 pub fn buildup(r: &ReportInput) -> Vec<u8> {
     let s = r.solution;
-    let mut b = Builder { doc: Doc::new(&format!("{} - buildup report", s.name)), y: 0.0, name: s.name.clone() };
+    let mut b = Builder {
+        doc: Doc::new(&format!("{} - buildup report", s.name)),
+        y: 0.0,
+        name: s.name.clone(),
+    };
     let mut pg = Page::new(A4.0, A4.1);
     title_band(&mut pg, r, "Full design buildup");
     b.doc.pages.push(pg);
@@ -611,9 +1047,20 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
     key_value(b.page(), MX, y, half, &kv[..n1], 13.0);
     let e = key_value(b.page(), MX + half + 18.0, y, half, &kv[n1..], 13.0);
     b.y = e.max(y + n1 as f64 * 13.0) + 8.0;
-    let act = if d.active.is_empty() { "none".to_string() } else { d.active.join(", ") };
+    let act = if d.active.is_empty() {
+        "none".to_string()
+    } else {
+        d.active.join(", ")
+    };
     let y = b.y;
-    b.page().text(MX, y + 8.0, &fit(&format!("Active constraints: {act}"), Font::Bold, 8.0, cw), Font::Bold, 8.0, INK);
+    b.page().text(
+        MX,
+        y + 8.0,
+        &fit(&format!("Active constraints: {act}"), Font::Bold, 8.0, cw),
+        Font::Bold,
+        8.0,
+        INK,
+    );
     b.y += 16.0;
 
     b.new_page();
@@ -623,11 +1070,43 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
     b.y += used + 10.0;
     let unit = r.mass(1.0).1;
     let items = weight_items(&d);
-    let mut rows: Vec<Row> = (0..5).map(|k| Row::new(vec![WEIGHT_NAMES[k].into(), num(r.mass(items[k]).0, 0), format!("{:.1}%", 100.0 * items[k] / d.sized.w0)])).collect();
-    rows.push(Row::new(vec!["Empty weight (wing + engines + other)".into(), num(r.mass(d.sized.empty).0, 0), format!("{:.1}%", 100.0 * d.sized.empty / d.sized.w0)]));
-    rows.push(Row { cells: vec!["Takeoff total".into(), num(r.mass(d.sized.w0).0, 0), "100.0%".into()], bold: true, color: None });
-    let mass_head = if unit == "kg" { "Mass (kg)" } else { "Mass (lb)" };
-    b.table(&[col("Item", cw - 200.0, false), col(mass_head, 110.0, true), col("Fraction of W0", 90.0, true)], &rows, 8.5);
+    let mut rows: Vec<Row> = (0..5)
+        .map(|k| {
+            Row::new(vec![
+                WEIGHT_NAMES[k].into(),
+                num(r.mass(items[k]).0, 0),
+                format!("{:.1}%", 100.0 * items[k] / d.sized.w0),
+            ])
+        })
+        .collect();
+    rows.push(Row::new(vec![
+        "Empty weight (wing + engines + other)".into(),
+        num(r.mass(d.sized.empty).0, 0),
+        format!("{:.1}%", 100.0 * d.sized.empty / d.sized.w0),
+    ]));
+    rows.push(Row {
+        cells: vec![
+            "Takeoff total".into(),
+            num(r.mass(d.sized.w0).0, 0),
+            "100.0%".into(),
+        ],
+        bold: true,
+        color: None,
+    });
+    let mass_head = if unit == "kg" {
+        "Mass (kg)"
+    } else {
+        "Mass (lb)"
+    };
+    b.table(
+        &[
+            col("Item", cw - 200.0, false),
+            col(mass_head, 110.0, true),
+            col("Fraction of W0", 90.0, true),
+        ],
+        &rows,
+        8.5,
+    );
     b.section("Takeoff weight over the design space");
     let y = b.y;
     heatmap(b.page(), r, MX, y, cw, 250.0);
@@ -639,30 +1118,112 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
     b.section("Mission");
     let mrows = {
         let mut m = mission_rows(r, &d, true);
-        m.push(Row { cells: vec!["Mission fuel fraction incl. reserve".into(), format!("{:.4}", d.sized.mission.fuel_fraction), String::new(), String::new()], bold: true, color: None });
+        m.push(Row {
+            cells: vec![
+                "Mission fuel fraction incl. reserve".into(),
+                format!("{:.4}", d.sized.mission.fuel_fraction),
+                String::new(),
+                String::new(),
+            ],
+            bold: true,
+            color: None,
+        });
         m
     };
-    let wend = if unit == "kg" { "Weight at end (kg)" } else { "Weight at end (lb)" };
-    b.table(&[col("Segment", cw - 270.0, false), col("Wf/Wi", 80.0, true), col("L/D", 70.0, true), col(wend, 120.0, true)], &mrows, 8.5);
+    let wend = if unit == "kg" {
+        "Weight at end (kg)"
+    } else {
+        "Weight at end (lb)"
+    };
+    b.table(
+        &[
+            col("Segment", cw - 270.0, false),
+            col("Wf/Wi", 80.0, true),
+            col("L/D", 70.0, true),
+            col(wend, 120.0, true),
+        ],
+        &mrows,
+        8.5,
+    );
     if let Some(bu) = &s.component_weights {
         b.section(&format!("Component weight buildup ({})", bu.method));
         let total = bu.total_lb();
         let mut rows = Vec::new();
         for g in bu.grouped() {
-            rows.push(Row { cells: vec![g.label.to_string(), num(g.lb, 1), format!("{:.1} %", g.pct), String::new()], bold: true, color: None });
+            rows.push(Row {
+                cells: vec![
+                    g.label.to_string(),
+                    num(g.lb, 1),
+                    format!("{:.1} %", g.pct),
+                    String::new(),
+                ],
+                bold: true,
+                color: None,
+            });
             for c in g.rows {
-                rows.push(Row::new(vec![format!("   {}", c.name), num(c.lb, 1), format!("{:.1} %", if total > 0.0 { 100.0 * c.lb / total } else { 0.0 }), c.source.clone()]));
+                rows.push(Row::new(vec![
+                    format!("   {}", c.name),
+                    num(c.lb, 1),
+                    format!(
+                        "{:.1} %",
+                        if total > 0.0 {
+                            100.0 * c.lb / total
+                        } else {
+                            0.0
+                        }
+                    ),
+                    c.source.clone(),
+                ]));
             }
         }
-        rows.push(Row { cells: vec!["Total".into(), num(total, 1), "100.0 %".into(), String::new()], bold: true, color: None });
+        rows.push(Row {
+            cells: vec![
+                "Total".into(),
+                num(total, 1),
+                "100.0 %".into(),
+                String::new(),
+            ],
+            bold: true,
+            color: None,
+        });
         let e = d.sized.empty / 0.453_592_37;
         if e > 0.0 {
-            rows.push(Row::new(vec!["Sized empty weight".into(), num(e, 1), format!("{:+.1} %", 100.0 * (total / e - 1.0)), "buildup vs sized".into()]));
+            rows.push(Row::new(vec![
+                "Sized empty weight".into(),
+                num(e, 1),
+                format!("{:+.1} %", 100.0 * (total / e - 1.0)),
+                "buildup vs sized".into(),
+            ]));
         }
-        b.table(&[col("Component", cw - 290.0, false), col("Weight (lb)", 90.0, true), col("% of total", 70.0, true), col("Source", 130.0, false)], &rows, 8.0);
+        b.table(
+            &[
+                col("Component", cw - 290.0, false),
+                col("Weight (lb)", 90.0, true),
+                col("% of total", 70.0, true),
+                col("Source", 130.0, false),
+            ],
+            &rows,
+            8.0,
+        );
     }
     b.section("Constraint margins at the design point");
-    b.table(&[col("Constraint (* = active)", cw - 220.0, false), col(if r.propeller() { "Required P/W" } else { "Required T/W" }, 110.0, true), col("Margin", 110.0, true)], &margin_table_rows(&d), 8.5);
+    b.table(
+        &[
+            col("Constraint (* = active)", cw - 220.0, false),
+            col(
+                if r.propeller() {
+                    "Required P/W"
+                } else {
+                    "Required T/W"
+                },
+                110.0,
+                true,
+            ),
+            col("Margin", 110.0, true),
+        ],
+        &margin_table_rows(&d),
+        8.5,
+    );
 
     b.section("Model inputs (SI, as stored in the project)");
     let inputs = flatten_inputs(r.project);
@@ -671,7 +1232,9 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
     let mut i = 0;
     while i < half_n {
         b.ensure(30.0);
-        let rows_fit = (((A4.1 - 44.0 - b.y) / 11.0).floor() as usize).max(1).min(half_n - i);
+        let rows_fit = (((A4.1 - 44.0 - b.y) / 11.0).floor() as usize)
+            .max(1)
+            .min(half_n - i);
         let y = b.y;
         let pg = b.page();
         for k in 0..rows_fit {
@@ -683,8 +1246,22 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
                         pg.rect(x, yy, colw, 11.0, Some(STRIPE), None);
                     }
                     let vw = text_width(val, Font::Bold, 7.0).min(colw * 0.45);
-                    pg.text(x + 2.0, yy + 8.0, &fit(key, Font::Regular, 7.0, colw - vw - 10.0), Font::Regular, 7.0, MUTED);
-                    pg.text_right(x + colw - 2.0, yy + 8.0, &fit(val, Font::Bold, 7.0, colw * 0.45), Font::Bold, 7.0, INK);
+                    pg.text(
+                        x + 2.0,
+                        yy + 8.0,
+                        &fit(key, Font::Regular, 7.0, colw - vw - 10.0),
+                        Font::Regular,
+                        7.0,
+                        MUTED,
+                    );
+                    pg.text_right(
+                        x + colw - 2.0,
+                        yy + 8.0,
+                        &fit(val, Font::Bold, 7.0, colw * 0.45),
+                        Font::Bold,
+                        7.0,
+                        INK,
+                    );
                 }
             }
         }
@@ -715,9 +1292,18 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
             let c = &s.curve[i];
             let mut cells = vec![num(c.ws * sc, 1)];
             for k in 0..ncon {
-                cells.push(c.per_constraint.get(k).copied().flatten().map_or("-".into(), |v| format!("{v:.3}")));
+                cells.push(
+                    c.per_constraint
+                        .get(k)
+                        .copied()
+                        .flatten()
+                        .map_or("-".into(), |v| format!("{v:.3}")),
+                );
             }
-            cells.push(c.required.map_or("infeasible".into(), |v| format!("{v:.3}")));
+            cells.push(
+                c.required
+                    .map_or("infeasible".into(), |v| format!("{v:.3}")),
+            );
             cells.push(c.driver.clone().unwrap_or_default());
             Row::new(cells)
         })
@@ -726,14 +1312,35 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
 
     if let Some(pr) = r.pareto.filter(|p| !p.front.is_empty()) {
         b.new_page();
-        b.section(&format!("Trade study: {}", pr.objectives.iter().map(|m| m.label()).collect::<Vec<_>>().join(" vs ")));
+        b.section(&format!(
+            "Trade study: {}",
+            pr.objectives
+                .iter()
+                .map(|m| m.label())
+                .collect::<Vec<_>>()
+                .join(" vs ")
+        ));
         if pr.objectives.len() >= 2 {
             let y = b.y;
             pareto_figure(b.page(), r, pr, MX, y, cw, 230.0);
             b.y += 244.0;
         }
-        let mut cols = vec![col("#", 28.0, true), col("W/S", 70.0, true), col(if r.propeller() { "P/W" } else { "T/W" }, 60.0, true)];
-        let heads: Vec<String> = pr.objectives.iter().map(|m| format!("{} ({})", m.label(), m.display(r.units, r.propeller(), 1.0).1)).collect();
+        let mut cols = vec![
+            col("#", 28.0, true),
+            col("W/S", 70.0, true),
+            col(if r.propeller() { "P/W" } else { "T/W" }, 60.0, true),
+        ];
+        let heads: Vec<String> = pr
+            .objectives
+            .iter()
+            .map(|m| {
+                format!(
+                    "{} ({})",
+                    m.label(),
+                    m.display(r.units, r.propeller(), 1.0).1
+                )
+            })
+            .collect();
         let vw = (cw - 158.0 - 60.0) / pr.objectives.len() as f64;
         for h in heads {
             cols.push(col(h, vw, true));
@@ -743,7 +1350,11 @@ pub fn buildup(r: &ReportInput) -> Vec<u8> {
             .into_iter()
             .map(|i| {
                 let f = &pr.front[i];
-                let mut c = vec![(i + 1).to_string(), num(r.ws(f.candidate.ws).0, 1), format!("{:.3}", f.candidate.loading)];
+                let mut c = vec![
+                    (i + 1).to_string(),
+                    num(r.ws(f.candidate.ws).0, 1),
+                    format!("{:.3}", f.candidate.loading),
+                ];
                 for (m, v) in pr.objectives.iter().zip(&f.values) {
                     c.push(num(m.display(r.units, r.propeller(), *v).0, 0));
                 }

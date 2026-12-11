@@ -39,8 +39,15 @@ const BLUE: Color32 = Color32::from_rgb(78, 121, 167);
 
 enum Msg {
     Doctor(Result<Value, String>),
-    Run { generation: u64, result: Result<Value, String>, seconds: f64 },
-    Progress { generation: u64, event: acd_mdo::Progress },
+    Run {
+        generation: u64,
+        result: Result<Value, String>,
+        seconds: f64,
+    },
+    Progress {
+        generation: u64,
+        event: acd_mdo::Progress,
+    },
 }
 
 /// What the engine has reported so far for the running job.
@@ -165,7 +172,10 @@ impl Default for State {
 impl State {
     fn engine_config(&self) -> EngineConfig {
         let p = |s: &str| (!s.trim().is_empty()).then(|| PathBuf::from(s.trim()));
-        EngineConfig { python: p(&self.python), engine: p(&self.engine) }
+        EngineConfig {
+            python: p(&self.python),
+            engine: p(&self.engine),
+        }
     }
 
     /// The `[mdo]` options object sent to the engine (only keys the engine knows).
@@ -205,7 +215,11 @@ impl State {
                     self.doctor = Some(r);
                     self.doctor_busy = false;
                 }
-                Msg::Run { generation, result, seconds } => {
+                Msg::Run {
+                    generation,
+                    result,
+                    seconds,
+                } => {
                     if generation == self.generation {
                         self.running = false;
                         self.result_seconds = seconds;
@@ -228,7 +242,9 @@ impl State {
         use acd_mdo::Progress::*;
         let l = &mut self.live;
         match e {
-            Stage { name, index, total, .. } => {
+            Stage {
+                name, index, total, ..
+            } => {
                 l.stage = name;
                 l.stage_index = index;
                 l.stage_total = total;
@@ -247,7 +263,13 @@ impl State {
                 }
             }
             Jobs { done, total, .. } => l.jobs = Some((done, total)),
-            Design { ws, loading, w0, status, .. } => l.design = Some((ws, loading, w0, status)),
+            Design {
+                ws,
+                loading,
+                w0,
+                status,
+                ..
+            } => l.design = Some((ws, loading, w0, status)),
             _ => {}
         }
     }
@@ -265,21 +287,33 @@ impl State {
             .expect("spawn doctor thread");
     }
 
-    fn start_run(&mut self, project: &Project, solution: Option<&Solution>, units: UnitSystem, ctx: &egui::Context) {
+    fn start_run(
+        &mut self,
+        project: &Project,
+        solution: Option<&Solution>,
+        units: UnitSystem,
+        ctx: &egui::Context,
+    ) {
         self.generation += 1;
         let generation = self.generation;
         self.running = true;
         self.started = Some(Instant::now());
         self.note.clear();
         self.live = Live::default();
-        self.cancel_flag.store(true, std::sync::atomic::Ordering::SeqCst); // stop any earlier run
+        self.cancel_flag
+            .store(true, std::sync::atomic::Ordering::SeqCst); // stop any earlier run
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.cancel_flag = cancel.clone();
         self.result_project = project.name.clone();
         let (tx, cfg, ctx) = (self.tx.clone(), self.engine_config(), ctx.clone());
-        let (project, solution, options) = (project.clone(), solution.cloned(), self.options_json());
+        let (project, solution, options) =
+            (project.clone(), solution.cloned(), self.options_json());
         let out = (!self.out_dir.trim().is_empty()).then(|| PathBuf::from(self.out_dir.trim()));
-        let unit_name = if units == UnitSystem::Si { "si" } else { "imperial" };
+        let unit_name = if units == UnitSystem::Si {
+            "si"
+        } else {
+            "imperial"
+        };
         std::thread::Builder::new()
             .name(format!("mdo-run-{generation}"))
             .spawn(move || {
@@ -289,8 +323,22 @@ impl State {
                     let _ = ptx.send(Msg::Progress { generation, event });
                     pctx.request_repaint();
                 };
-                let result = acd_mdo::run_live(&project, options, solution.as_ref(), out.as_deref(), Some(unit_name), &cfg, &cancel, &mut on_event).map_err(|e| e.to_string());
-                let _ = tx.send(Msg::Run { generation, result, seconds: t0.elapsed().as_secs_f64() });
+                let result = acd_mdo::run_live(
+                    &project,
+                    options,
+                    solution.as_ref(),
+                    out.as_deref(),
+                    Some(unit_name),
+                    &cfg,
+                    &cancel,
+                    &mut on_event,
+                )
+                .map_err(|e| e.to_string());
+                let _ = tx.send(Msg::Run {
+                    generation,
+                    result,
+                    seconds: t0.elapsed().as_secs_f64(),
+                });
                 ctx.request_repaint();
             })
             .expect("spawn optimizer thread");
@@ -299,7 +347,8 @@ impl State {
     fn cancel(&mut self) {
         self.generation += 1;
         self.running = false;
-        self.cancel_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.cancel_flag
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         self.note = "Run cancelled; the engine is stopping.".into();
     }
 }
@@ -332,7 +381,10 @@ fn fmt_objective(name: &str, si: f64, units: UnitSystem, axis_label: &str) -> St
 }
 
 fn objective_label(name: &str) -> &str {
-    OBJECTIVES.iter().find(|(k, _)| *k == name).map_or(name, |(_, l)| l)
+    OBJECTIVES
+        .iter()
+        .find(|(k, _)| *k == name)
+        .map_or(name, |(_, l)| l)
 }
 
 /// Compact scientific formatting that keeps tiny residuals readable.
@@ -355,8 +407,17 @@ fn top_sensitivities(result: &Value, n: usize) -> Vec<(String, f64, f64)> {
             a.iter()
                 .filter_map(|s| {
                     let e = num(s, "elasticity")?;
-                    let label = s.get("label").and_then(Value::as_str).or_else(|| s.get("param").and_then(Value::as_str))?;
-                    e.is_finite().then(|| (label.to_string(), e, num(s, "derivative").unwrap_or(f64::NAN)))
+                    let label = s
+                        .get("label")
+                        .and_then(Value::as_str)
+                        .or_else(|| s.get("param").and_then(Value::as_str))?;
+                    e.is_finite().then(|| {
+                        (
+                            label.to_string(),
+                            e,
+                            num(s, "derivative").unwrap_or(f64::NAN),
+                        )
+                    })
                 })
                 .collect()
         })
@@ -368,7 +429,11 @@ fn top_sensitivities(result: &Value, n: usize) -> Vec<(String, f64, f64)> {
 
 fn active_text(v: Option<&Value>) -> String {
     match v {
-        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
         Some(Value::String(s)) => s.clone(),
         _ => String::new(),
     }
@@ -393,12 +458,20 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
         state.study = true;
         state.start_run(ctx.project, ctx.solution, ctx.units, ctx.egui);
     }
-    egui::SidePanel::left("mdo_options").resizable(true).default_width(310.0).show_inside(ui, |ui| {
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| options_panel(state, ui, ctx));
-    });
+    egui::SidePanel::left("mdo_options")
+        .resizable(true)
+        .default_width(310.0)
+        .show_inside(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| options_panel(state, ui, ctx));
+        });
     egui::CentralPanel::default().show_inside(ui, |ui| {
         let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
-        if let Some(y) = std::env::var("ACD_UI_SCROLL").ok().and_then(|v| v.parse::<f32>().ok()) {
+        if let Some(y) = std::env::var("ACD_UI_SCROLL")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+        {
             area = area.vertical_scroll_offset(y); // screenshot aid
         }
         area.show(ui, |ui| results_panel(state, ui, ctx));
@@ -415,7 +488,15 @@ fn engine_status(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
             }
             Some(Ok(v)) => {
                 let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("?").to_string();
-                ui.colored_label(GREEN, format!("ready: Python {}, OpenMDAO {}, SciPy {}", s("python"), s("openmdao"), s("scipy")));
+                ui.colored_label(
+                    GREEN,
+                    format!(
+                        "ready: Python {}, OpenMDAO {}, SciPy {}",
+                        s("python"),
+                        s("openmdao"),
+                        s("scipy")
+                    ),
+                );
             }
             Some(Err(e)) => {
                 ui.colored_label(RED, "not available");
@@ -436,12 +517,14 @@ fn options_panel(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
     ui.heading("OpenMDAO optimizer");
     engine_status(state, ui, ctx);
     ui.separator();
-    egui::CollapsingHeader::new("Engine location").default_open(false).show(ui, |ui| {
-        ui.label("Python interpreter (blank: ACD_PYTHON, bundled, PATH)");
-        ui.add(egui::TextEdit::singleline(&mut state.python).desired_width(f32::INFINITY));
-        ui.label("Folder containing acd_mdo/ (blank: automatic)");
-        ui.add(egui::TextEdit::singleline(&mut state.engine).desired_width(f32::INFINITY));
-    });
+    egui::CollapsingHeader::new("Engine location")
+        .default_open(false)
+        .show(ui, |ui| {
+            ui.label("Python interpreter (blank: ACD_PYTHON, bundled, PATH)");
+            ui.add(egui::TextEdit::singleline(&mut state.python).desired_width(f32::INFINITY));
+            ui.label("Folder containing acd_mdo/ (blank: automatic)");
+            ui.add(egui::TextEdit::singleline(&mut state.engine).desired_width(f32::INFINITY));
+        });
     ui.add_space(4.0);
     egui::Grid::new("mdo_opts").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
         ui.label("Optimizer");
@@ -475,19 +558,29 @@ fn options_panel(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
             .on_hover_text("For multistart, Pareto and parametric studies. Auto uses all cores once a batch has 48+ runs.");
         ui.end_row();
     });
-    ui.checkbox(&mut state.check_totals, "Check derivatives against finite differences");
+    ui.checkbox(
+        &mut state.check_totals,
+        "Check derivatives against finite differences",
+    );
     ui.checkbox(&mut state.sensitivities, "Post-optimal sensitivities");
     ui.separator();
     ui.checkbox(&mut state.pareto, "Pareto front (epsilon-constraint)");
     if state.pareto {
         ui.horizontal(|ui| {
             for (id, which) in [("pa", true), ("pb", false)] {
-                let cur = if which { &mut state.pareto_a } else { &mut state.pareto_b };
-                egui::ComboBox::from_id_salt(id).width(120.0).selected_text(OBJECTIVES[*cur].1).show_ui(ui, |ui| {
-                    for (i, (_, l)) in OBJECTIVES.iter().enumerate() {
-                        ui.selectable_value(cur, i, *l);
-                    }
-                });
+                let cur = if which {
+                    &mut state.pareto_a
+                } else {
+                    &mut state.pareto_b
+                };
+                egui::ComboBox::from_id_salt(id)
+                    .width(120.0)
+                    .selected_text(OBJECTIVES[*cur].1)
+                    .show_ui(ui, |ui| {
+                        for (i, (_, l)) in OBJECTIVES.iter().enumerate() {
+                            ui.selectable_value(cur, i, *l);
+                        }
+                    });
                 if which {
                     ui.label("vs");
                 }
@@ -501,11 +594,13 @@ fn options_panel(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
     ui.checkbox(&mut state.study, "Parametric study");
     if state.study {
         let before = state.study_preset;
-        egui::ComboBox::from_id_salt("preset").selected_text(PARAM_PRESETS[state.study_preset].1).show_ui(ui, |ui| {
-            for (i, p) in PARAM_PRESETS.iter().enumerate() {
-                ui.selectable_value(&mut state.study_preset, i, p.1);
-            }
-        });
+        egui::ComboBox::from_id_salt("preset")
+            .selected_text(PARAM_PRESETS[state.study_preset].1)
+            .show_ui(ui, |ui| {
+                for (i, p) in PARAM_PRESETS.iter().enumerate() {
+                    ui.selectable_value(&mut state.study_preset, i, p.1);
+                }
+            });
         if before != state.study_preset {
             state.study_lower = PARAM_PRESETS[state.study_preset].2;
             state.study_upper = PARAM_PRESETS[state.study_preset].3;
@@ -514,16 +609,31 @@ fn options_panel(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
             ui.add(egui::DragValue::new(&mut state.study_lower).speed(0.001));
             ui.label("to");
             ui.add(egui::DragValue::new(&mut state.study_upper).speed(0.001));
-            ui.add(egui::DragValue::new(&mut state.study_points).range(2..=40).suffix(" pts"));
+            ui.add(
+                egui::DragValue::new(&mut state.study_points)
+                    .range(2..=40)
+                    .suffix(" pts"),
+            );
         });
     }
     ui.separator();
     ui.label("Write mdo.json, HTML report and CSVs to (optional)");
-    ui.add(egui::TextEdit::singleline(&mut state.out_dir).hint_text("folder path").desired_width(f32::INFINITY));
+    ui.add(
+        egui::TextEdit::singleline(&mut state.out_dir)
+            .hint_text("folder path")
+            .desired_width(f32::INFINITY),
+    );
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         let ready = matches!(state.doctor, Some(Ok(_)));
-        if ui.add_enabled(!state.running, egui::Button::new(RichText::new("Run optimizer").strong())).on_disabled_hover_text("A run is in progress").clicked() {
+        if ui
+            .add_enabled(
+                !state.running,
+                egui::Button::new(RichText::new("Run optimizer").strong()),
+            )
+            .on_disabled_hover_text("A run is in progress")
+            .clicked()
+        {
             state.start_run(ctx.project, ctx.solution, ctx.units, ctx.egui);
         }
         if state.running {
@@ -531,7 +641,10 @@ fn options_panel(state: &mut State, ui: &mut egui::Ui, ctx: &Ctx) {
                 state.cancel();
             }
             ui.spinner();
-            ui.label(format!("{:.0} s", state.started.map_or(0.0, |t| t.elapsed().as_secs_f64())));
+            ui.label(format!(
+                "{:.0} s",
+                state.started.map_or(0.0, |t| t.elapsed().as_secs_f64())
+            ));
         } else if !ready && state.doctor.is_some() {
             ui.label(RichText::new("engine unavailable").color(AMBER));
         }
@@ -553,7 +666,11 @@ fn results_panel(state: &State, ui: &mut egui::Ui, ctx: &Ctx) {
         }
         Some(Err(e)) => {
             ui.colored_label(RED, RichText::new("The optimizer run failed").strong());
-            ui.add(egui::TextEdit::multiline(&mut e.as_str()).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+            ui.add(
+                egui::TextEdit::multiline(&mut e.as_str())
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace),
+            );
         }
         Some(Ok(r)) => {
             if state.running {
@@ -573,16 +690,34 @@ fn live_panel(state: &State, ui: &mut egui::Ui, u: UnitSystem) {
     ui.horizontal(|ui| {
         ui.spinner();
         if l.stage.is_empty() {
-            ui.label("Starting the engine (the first run imports OpenMDAO and takes a few seconds)...");
+            ui.label(
+                "Starting the engine (the first run imports OpenMDAO and takes a few seconds)...",
+            );
         } else {
-            ui.label(RichText::new(format!("Stage {} of {}: {}", l.stage_index + 1, l.stage_total.max(1), l.stage)).strong());
+            ui.label(
+                RichText::new(format!(
+                    "Stage {} of {}: {}",
+                    l.stage_index + 1,
+                    l.stage_total.max(1),
+                    l.stage
+                ))
+                .strong(),
+            );
         }
     });
     if let Some((done, total)) = l.jobs {
-        ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).text(format!("{done} of {total} jobs")).animate(true));
+        ui.add(
+            egui::ProgressBar::new(done as f32 / total.max(1) as f32)
+                .text(format!("{done} of {total} jobs"))
+                .animate(true),
+        );
     }
     if let Some(o) = l.objective {
-        ui.label(format!("Evaluations: {}   current objective: {}", l.iterations, sci(o)));
+        ui.label(format!(
+            "Evaluations: {}   current objective: {}",
+            l.iterations,
+            sci(o)
+        ));
     }
     if let Some((ws, loading, w0, status)) = &l.design {
         let (wv, wu) = u.show(Dim::WingLoading, *ws);
@@ -590,35 +725,75 @@ fn live_panel(state: &State, ui: &mut egui::Ui, u: UnitSystem) {
     }
     if l.best.len() > 1 {
         use egui_plot::{Line, Plot, PlotPoints};
-        let pts: PlotPoints = l.best.iter().enumerate().map(|(i, v)| [i as f64, *v]).collect();
-        Plot::new("mdo_trace").height(120.0).allow_zoom(false).allow_drag(false).allow_scroll(false).show(ui, |p| p.line(Line::new("objective", pts)));
+        let pts: PlotPoints = l
+            .best
+            .iter()
+            .enumerate()
+            .map(|(i, v)| [i as f64, *v])
+            .collect();
+        Plot::new("mdo_trace")
+            .height(120.0)
+            .allow_zoom(false)
+            .allow_drag(false)
+            .allow_scroll(false)
+            .show(ui, |p| p.line(Line::new("objective", pts)));
     }
 }
 
 fn badge(ui: &mut egui::Ui, text: &str, ok: bool) {
     let c = if ok { GREEN } else { RED };
-    ui.label(RichText::new(format!(" {text} ")).color(Color32::WHITE).background_color(c).strong());
+    ui.label(
+        RichText::new(format!(" {text} "))
+            .color(Color32::WHITE)
+            .background_color(c)
+            .strong(),
+    );
 }
 
 fn result_view(r: &Value, state: &State, ui: &mut egui::Ui, u: UnitSystem) {
-    let axis = r.get("axis_label").and_then(Value::as_str).unwrap_or("T/W").to_string();
+    let axis = r
+        .get("axis_label")
+        .and_then(Value::as_str)
+        .unwrap_or("T/W")
+        .to_string();
     let status = r.get("status").and_then(Value::as_str).unwrap_or("?");
     ui.horizontal_wrapped(|ui| {
         ui.heading(&state.result_project);
         badge(ui, &status.to_uppercase(), status == "optimal");
         if let Some(k) = r.get("kkt") {
-            badge(ui, if k.get("satisfied").and_then(Value::as_bool) == Some(true) { "KKT satisfied" } else { "KKT not satisfied" }, k.get("satisfied").and_then(Value::as_bool) == Some(true));
+            badge(
+                ui,
+                if k.get("satisfied").and_then(Value::as_bool) == Some(true) {
+                    "KKT satisfied"
+                } else {
+                    "KKT not satisfied"
+                },
+                k.get("satisfied").and_then(Value::as_bool) == Some(true),
+            );
         }
         if let Some(d) = r.get("derivative_check") {
             let ok = d.get("ok").and_then(Value::as_bool) == Some(true);
-            badge(ui, if ok { "derivatives verified" } else { "derivative mismatch" }, ok);
+            badge(
+                ui,
+                if ok {
+                    "derivatives verified"
+                } else {
+                    "derivative mismatch"
+                },
+                ok,
+            );
         }
         ui.label(format!("{:.1} s wall", state.result_seconds));
     });
     if let Some(t) = r.get("summary_text").and_then(Value::as_str) {
-        egui::CollapsingHeader::new("Engine summary").default_open(true).show(ui, |ui| {
-            ui.add(egui::Label::new(RichText::new(t).monospace().size(12.0)).wrap_mode(egui::TextWrapMode::Wrap));
-        });
+        egui::CollapsingHeader::new("Engine summary")
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(t).monospace().size(12.0))
+                        .wrap_mode(egui::TextWrapMode::Wrap),
+                );
+            });
     }
     design_parity(r, ui, u, &axis);
     checks(r, ui);
@@ -634,43 +809,62 @@ fn design_parity(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
     ui.separator();
     ui.label(RichText::new("Optimum vs the Rust solution").strong());
     let rust = r.get("reference").and_then(|x| x.get("rust"));
-    let (obj_name, obj_val) = d.get("objective").and_then(Value::as_object).and_then(|m| m.iter().next()).map_or(("takeoff_weight", f64::NAN), |(k, v)| (k.as_str(), v.as_f64().unwrap_or(f64::NAN)));
+    let (obj_name, obj_val) = d
+        .get("objective")
+        .and_then(Value::as_object)
+        .and_then(|m| m.iter().next())
+        .map_or(("takeoff_weight", f64::NAN), |(k, v)| {
+            (k.as_str(), v.as_f64().unwrap_or(f64::NAN))
+        });
     let ws = num(d, "ws").unwrap_or(f64::NAN);
     let loading = num(d, "loading").unwrap_or(f64::NAN);
-    egui::Grid::new("parity").striped(true).num_columns(4).spacing([18.0, 4.0]).show(ui, |ui| {
-        for h in ["", "OpenMDAO", "Rust", "difference"] {
-            ui.label(RichText::new(h).strong());
-        }
-        ui.end_row();
-        let rust_obj = rust.and_then(|x| num(x, "objective"));
-        let rel = |a: f64, b: Option<f64>| b.map_or(String::new(), |b| format!("{:+.2e}", (a - b) / b.abs().max(1e-30)));
-        ui.label(format!("Minimum {}", objective_label(obj_name)));
-        ui.label(fmt_objective(obj_name, obj_val, u, axis));
-        ui.label(rust_obj.map_or("n/a".into(), |v| fmt_objective(obj_name, v, u, axis)));
-        ui.label(rel(obj_val, rust_obj));
-        ui.end_row();
-        let rust_ws = rust.and_then(|x| num(x, "ws"));
-        ui.label("Wing loading W/S");
-        ui.label(u.fmt(Dim::WingLoading, ws));
-        ui.label(rust_ws.map_or("n/a".into(), |v| u.fmt(Dim::WingLoading, v)));
-        ui.label(rel(ws, rust_ws));
-        ui.end_row();
-        let rust_l = rust.and_then(|x| num(x, "loading"));
-        ui.label(axis);
-        ui.label(format!("{loading:.4}"));
-        ui.label(rust_l.map_or("n/a".into(), |v| format!("{v:.4}")));
-        ui.label(rel(loading, rust_l));
-        ui.end_row();
-        for (label, key, dim) in [("Wing area", "wing_area", Dim::Area), ("Fuel", "fuel", Dim::Mass), ("Empty weight", "empty", Dim::Mass), ("Payload", "payload", Dim::Mass)] {
-            if let Some(v) = num(d, key) {
-                ui.label(label);
-                ui.label(u.fmt(dim, v));
-                ui.label("");
-                ui.label("");
-                ui.end_row();
+    egui::Grid::new("parity")
+        .striped(true)
+        .num_columns(4)
+        .spacing([18.0, 4.0])
+        .show(ui, |ui| {
+            for h in ["", "OpenMDAO", "Rust", "difference"] {
+                ui.label(RichText::new(h).strong());
             }
-        }
-    });
+            ui.end_row();
+            let rust_obj = rust.and_then(|x| num(x, "objective"));
+            let rel = |a: f64, b: Option<f64>| {
+                b.map_or(String::new(), |b| {
+                    format!("{:+.2e}", (a - b) / b.abs().max(1e-30))
+                })
+            };
+            ui.label(format!("Minimum {}", objective_label(obj_name)));
+            ui.label(fmt_objective(obj_name, obj_val, u, axis));
+            ui.label(rust_obj.map_or("n/a".into(), |v| fmt_objective(obj_name, v, u, axis)));
+            ui.label(rel(obj_val, rust_obj));
+            ui.end_row();
+            let rust_ws = rust.and_then(|x| num(x, "ws"));
+            ui.label("Wing loading W/S");
+            ui.label(u.fmt(Dim::WingLoading, ws));
+            ui.label(rust_ws.map_or("n/a".into(), |v| u.fmt(Dim::WingLoading, v)));
+            ui.label(rel(ws, rust_ws));
+            ui.end_row();
+            let rust_l = rust.and_then(|x| num(x, "loading"));
+            ui.label(axis);
+            ui.label(format!("{loading:.4}"));
+            ui.label(rust_l.map_or("n/a".into(), |v| format!("{v:.4}")));
+            ui.label(rel(loading, rust_l));
+            ui.end_row();
+            for (label, key, dim) in [
+                ("Wing area", "wing_area", Dim::Area),
+                ("Fuel", "fuel", Dim::Mass),
+                ("Empty weight", "empty", Dim::Mass),
+                ("Payload", "payload", Dim::Mass),
+            ] {
+                if let Some(v) = num(d, key) {
+                    ui.label(label);
+                    ui.label(u.fmt(dim, v));
+                    ui.label("");
+                    ui.label("");
+                    ui.end_row();
+                }
+            }
+        });
     if let Some(x) = r.get("reference") {
         if x.get("available").and_then(Value::as_bool) == Some(true) {
             let p = x.get("physics_parity");
@@ -684,7 +878,12 @@ fn design_parity(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
                 .small(),
             );
         } else {
-            ui.label(RichText::new("No Rust reference available (the project has no feasible Rust design point).").small());
+            ui.label(
+                RichText::new(
+                    "No Rust reference available (the project has no feasible Rust design point).",
+                )
+                .small(),
+            );
         }
     }
 }
@@ -703,52 +902,86 @@ fn checks(r: &Value, ui: &mut egui::Ui) {
         if let Some(d) = r.get("derivative_check") {
             ui.label(format!(
                 "Derivatives vs {}: max rel. error {} over {} pairs (worst: {})",
-                d.get("method").and_then(Value::as_str).unwrap_or("finite difference"),
+                d.get("method")
+                    .and_then(Value::as_str)
+                    .unwrap_or("finite difference"),
                 num(d, "max_relative_error").map_or("?".into(), sci),
                 d.get("pairs").and_then(Value::as_u64).unwrap_or(0),
                 d.get("worst").and_then(Value::as_str).unwrap_or("?")
             ));
         }
         if let Some(s) = r.get("solver") {
-            ui.label(format!("Solver: {} iterations, {}", s.get("iterations").and_then(Value::as_u64).unwrap_or(0), if s.get("success").and_then(Value::as_bool) == Some(true) { "converged" } else { "not converged" }));
+            ui.label(format!(
+                "Solver: {} iterations, {}",
+                s.get("iterations").and_then(Value::as_u64).unwrap_or(0),
+                if s.get("success").and_then(Value::as_bool) == Some(true) {
+                    "converged"
+                } else {
+                    "not converged"
+                }
+            ));
         }
     });
 }
 
 fn constraints_table(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
-    let Some(rows) = r.get("constraints").and_then(Value::as_array) else { return };
+    let Some(rows) = r.get("constraints").and_then(Value::as_array) else {
+        return;
+    };
     ui.separator();
     ui.label(RichText::new("Constraints, active set and Lagrange multipliers").strong());
-    egui::Grid::new("cons").striped(true).num_columns(5).spacing([16.0, 3.0]).show(ui, |ui| {
-        for h in ["Constraint", "Limit", "Margin", "Multiplier (lambda)", "Status"] {
-            ui.label(RichText::new(h).strong());
-        }
-        ui.end_row();
-        for c in rows {
-            let active = c.get("active").and_then(Value::as_bool) == Some(true);
-            let name = c.get("name").and_then(Value::as_str).unwrap_or("?");
-            let limit = if let Some(v) = num(c, "required") {
-                format!("{axis} >= {v:.4}")
-            } else if let Some(v) = num(c, "ws_max") {
-                format!("W/S <= {}", u.fmt(Dim::WingLoading, v))
-            } else if let Some(v) = num(c, "limit") {
-                format!("{v:.4}")
-            } else {
-                String::new()
-            };
-            let t = |s: String| if active { RichText::new(s).strong() } else { RichText::new(s) };
-            ui.label(t(name.to_string()));
-            ui.label(limit);
-            ui.label(num(c, "margin_percent").map_or(String::new(), |m| format!("{m:+.1} %")));
-            ui.label(num(c, "multiplier").map_or(String::new(), |m| if m == 0.0 { "0".into() } else { sci(m) }));
-            if active {
-                ui.colored_label(AMBER, "ACTIVE");
-            } else {
-                ui.label("slack");
+    egui::Grid::new("cons")
+        .striped(true)
+        .num_columns(5)
+        .spacing([16.0, 3.0])
+        .show(ui, |ui| {
+            for h in [
+                "Constraint",
+                "Limit",
+                "Margin",
+                "Multiplier (lambda)",
+                "Status",
+            ] {
+                ui.label(RichText::new(h).strong());
             }
             ui.end_row();
-        }
-    });
+            for c in rows {
+                let active = c.get("active").and_then(Value::as_bool) == Some(true);
+                let name = c.get("name").and_then(Value::as_str).unwrap_or("?");
+                let limit = if let Some(v) = num(c, "required") {
+                    format!("{axis} >= {v:.4}")
+                } else if let Some(v) = num(c, "ws_max") {
+                    format!("W/S <= {}", u.fmt(Dim::WingLoading, v))
+                } else if let Some(v) = num(c, "limit") {
+                    format!("{v:.4}")
+                } else {
+                    String::new()
+                };
+                let t = |s: String| {
+                    if active {
+                        RichText::new(s).strong()
+                    } else {
+                        RichText::new(s)
+                    }
+                };
+                ui.label(t(name.to_string()));
+                ui.label(limit);
+                ui.label(num(c, "margin_percent").map_or(String::new(), |m| format!("{m:+.1} %")));
+                ui.label(num(c, "multiplier").map_or(String::new(), |m| {
+                    if m == 0.0 {
+                        "0".into()
+                    } else {
+                        sci(m)
+                    }
+                }));
+                if active {
+                    ui.colored_label(AMBER, "ACTIVE");
+                } else {
+                    ui.label("slack");
+                }
+                ui.end_row();
+            }
+        });
 }
 
 fn sensitivity_chart(r: &Value, ui: &mut egui::Ui) {
@@ -770,10 +1003,34 @@ fn sensitivity_chart(r: &Value, ui: &mut egui::Ui) {
             let mid = rect.center().x;
             let half = rect.width() / 2.0;
             let len = (e.abs() / max) as f32 * half;
-            let bar = if *e >= 0.0 { egui::Rect::from_min_max(egui::pos2(mid, rect.top() + 2.0), egui::pos2(mid + len, rect.bottom() - 2.0)) } else { egui::Rect::from_min_max(egui::pos2(mid - len, rect.top() + 2.0), egui::pos2(mid, rect.bottom() - 2.0)) };
-            p.rect_filled(bar, 2.0, if *e >= 0.0 { BLUE } else { Color32::from_rgb(242, 142, 43) });
-            p.line_segment([egui::pos2(mid, rect.top()), egui::pos2(mid, rect.bottom())], egui::Stroke::new(1.0_f32, Color32::GRAY));
-            resp.on_hover_text(format!("{label}\nelasticity {e:+.4}\nd(objective)/d(input) = {}", sci(*d)));
+            let bar = if *e >= 0.0 {
+                egui::Rect::from_min_max(
+                    egui::pos2(mid, rect.top() + 2.0),
+                    egui::pos2(mid + len, rect.bottom() - 2.0),
+                )
+            } else {
+                egui::Rect::from_min_max(
+                    egui::pos2(mid - len, rect.top() + 2.0),
+                    egui::pos2(mid, rect.bottom() - 2.0),
+                )
+            };
+            p.rect_filled(
+                bar,
+                2.0,
+                if *e >= 0.0 {
+                    BLUE
+                } else {
+                    Color32::from_rgb(242, 142, 43)
+                },
+            );
+            p.line_segment(
+                [egui::pos2(mid, rect.top()), egui::pos2(mid, rect.bottom())],
+                egui::Stroke::new(1.0_f32, Color32::GRAY),
+            );
+            resp.on_hover_text(format!(
+                "{label}\nelasticity {e:+.4}\nd(objective)/d(input) = {}",
+                sci(*d)
+            ));
             ui.label(format!("{e:+.3}"));
         });
     }
@@ -796,8 +1053,18 @@ fn multistart_view(r: &Value, ui: &mut egui::Ui) {
 fn pareto_view(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
     let Some(front) = r.get("pareto") else { return };
     let rows = front.get("points").and_then(Value::as_array);
-    let Some(rows) = rows.filter(|a| !a.is_empty()) else { return };
-    let keys: Vec<String> = front.get("objectives").and_then(Value::as_array).map(|a| a.iter().filter_map(|k| k.as_str().map(String::from)).collect()).unwrap_or_default();
+    let Some(rows) = rows.filter(|a| !a.is_empty()) else {
+        return;
+    };
+    let keys: Vec<String> = front
+        .get("objectives")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|k| k.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
     ui.separator();
     ui.label(RichText::new("Pareto front").strong());
     if keys.len() == 2 {
@@ -808,55 +1075,111 @@ fn pareto_view(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
                 None => v / 1000.0,
             }
         };
-        let pts: Vec<[f64; 2]> = rows.iter().filter(|x| x.get("feasible").and_then(Value::as_bool) == Some(true)).filter_map(|x| Some([disp(&keys[0], num(x, &keys[0])?), disp(&keys[1], num(x, &keys[1])?)])).collect();
-        Plot::new("mdo_pareto_plot").height(220.0).x_axis_label(objective_label(&keys[0]).to_string()).y_axis_label(objective_label(&keys[1]).to_string()).show(ui, |pu| {
-            pu.line(Line::new("front", PlotPoints::from(pts.clone())).color(BLUE));
-            pu.points(Points::new("points", PlotPoints::from(pts)).radius(4.0_f32).color(BLUE));
-        });
+        let pts: Vec<[f64; 2]> = rows
+            .iter()
+            .filter(|x| x.get("feasible").and_then(Value::as_bool) == Some(true))
+            .filter_map(|x| {
+                Some([
+                    disp(&keys[0], num(x, &keys[0])?),
+                    disp(&keys[1], num(x, &keys[1])?),
+                ])
+            })
+            .collect();
+        Plot::new("mdo_pareto_plot")
+            .height(220.0)
+            .x_axis_label(objective_label(&keys[0]).to_string())
+            .y_axis_label(objective_label(&keys[1]).to_string())
+            .show(ui, |pu| {
+                pu.line(Line::new("front", PlotPoints::from(pts.clone())).color(BLUE));
+                pu.points(
+                    Points::new("points", PlotPoints::from(pts))
+                        .radius(4.0_f32)
+                        .color(BLUE),
+                );
+            });
     }
-    egui::Grid::new("pareto_tbl").striped(true).spacing([16.0, 3.0]).show(ui, |ui| {
-        for k in &keys {
-            ui.label(RichText::new(objective_label(k)).strong());
-        }
-        ui.label(RichText::new("W/S").strong());
-        ui.label(RichText::new(axis).strong());
-        ui.label(RichText::new("feasible").strong());
-        ui.end_row();
-        for x in rows {
+    egui::Grid::new("pareto_tbl")
+        .striped(true)
+        .spacing([16.0, 3.0])
+        .show(ui, |ui| {
             for k in &keys {
-                ui.label(num(x, k).map_or(String::new(), |v| fmt_objective(k, v, u, axis)));
+                ui.label(RichText::new(objective_label(k)).strong());
             }
-            ui.label(num(x, "ws").map_or(String::new(), |v| u.fmt(Dim::WingLoading, v)));
-            ui.label(num(x, "loading").map_or(String::new(), |v| format!("{v:.4}")));
-            ui.label(if x.get("feasible").and_then(Value::as_bool) == Some(true) { "yes" } else { "no" });
-            ui.end_row();
-        }
-    });
-}
-
-fn parametric_view(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
-    let Some(studies) = r.get("parametric").and_then(Value::as_array) else { return };
-    for (si, s) in studies.iter().enumerate() {
-        let label = s.get("label").and_then(Value::as_str).or_else(|| s.get("param").and_then(Value::as_str)).unwrap_or("parameter");
-        ui.separator();
-        ui.label(RichText::new(format!("Parametric study: {label}")).strong());
-        let Some(rows) = s.get("rows").and_then(Value::as_array) else { continue };
-        egui::Grid::new(("param_tbl", si)).striped(true).spacing([16.0, 3.0]).show(ui, |ui| {
-            for h in ["value", "optimum", "W/S", axis, "active constraints", "feasible"] {
-                ui.label(RichText::new(h).strong());
-            }
+            ui.label(RichText::new("W/S").strong());
+            ui.label(RichText::new(axis).strong());
+            ui.label(RichText::new("feasible").strong());
             ui.end_row();
             for x in rows {
-                ui.label(num(x, "value").map_or(String::new(), |v| format!("{v:.5}")));
-                let (k, v) = x.get("objective").and_then(Value::as_object).and_then(|m| m.iter().next()).map_or(("takeoff_weight", f64::NAN), |(k, v)| (k.as_str(), v.as_f64().unwrap_or(f64::NAN)));
-                ui.label(fmt_objective(k, v, u, axis));
+                for k in &keys {
+                    ui.label(num(x, k).map_or(String::new(), |v| fmt_objective(k, v, u, axis)));
+                }
                 ui.label(num(x, "ws").map_or(String::new(), |v| u.fmt(Dim::WingLoading, v)));
                 ui.label(num(x, "loading").map_or(String::new(), |v| format!("{v:.4}")));
-                ui.label(active_text(x.get("active")));
-                ui.label(if x.get("feasible").and_then(Value::as_bool) == Some(true) { "yes" } else { "no" });
+                ui.label(
+                    if x.get("feasible").and_then(Value::as_bool) == Some(true) {
+                        "yes"
+                    } else {
+                        "no"
+                    },
+                );
                 ui.end_row();
             }
         });
+}
+
+fn parametric_view(r: &Value, ui: &mut egui::Ui, u: UnitSystem, axis: &str) {
+    let Some(studies) = r.get("parametric").and_then(Value::as_array) else {
+        return;
+    };
+    for (si, s) in studies.iter().enumerate() {
+        let label = s
+            .get("label")
+            .and_then(Value::as_str)
+            .or_else(|| s.get("param").and_then(Value::as_str))
+            .unwrap_or("parameter");
+        ui.separator();
+        ui.label(RichText::new(format!("Parametric study: {label}")).strong());
+        let Some(rows) = s.get("rows").and_then(Value::as_array) else {
+            continue;
+        };
+        egui::Grid::new(("param_tbl", si))
+            .striped(true)
+            .spacing([16.0, 3.0])
+            .show(ui, |ui| {
+                for h in [
+                    "value",
+                    "optimum",
+                    "W/S",
+                    axis,
+                    "active constraints",
+                    "feasible",
+                ] {
+                    ui.label(RichText::new(h).strong());
+                }
+                ui.end_row();
+                for x in rows {
+                    ui.label(num(x, "value").map_or(String::new(), |v| format!("{v:.5}")));
+                    let (k, v) = x
+                        .get("objective")
+                        .and_then(Value::as_object)
+                        .and_then(|m| m.iter().next())
+                        .map_or(("takeoff_weight", f64::NAN), |(k, v)| {
+                            (k.as_str(), v.as_f64().unwrap_or(f64::NAN))
+                        });
+                    ui.label(fmt_objective(k, v, u, axis));
+                    ui.label(num(x, "ws").map_or(String::new(), |v| u.fmt(Dim::WingLoading, v)));
+                    ui.label(num(x, "loading").map_or(String::new(), |v| format!("{v:.4}")));
+                    ui.label(active_text(x.get("active")));
+                    ui.label(
+                        if x.get("feasible").and_then(Value::as_bool) == Some(true) {
+                            "yes"
+                        } else {
+                            "no"
+                        },
+                    );
+                    ui.end_row();
+                }
+            });
     }
 }
 
@@ -904,8 +1227,14 @@ mod tests {
         assert_eq!(sci(0.0), "0");
         assert_eq!(sci(1.5e-9), "1.50e-9");
         assert_eq!(sci(0.25), "0.2500");
-        assert_eq!(fmt_objective("takeoff_weight", 1000.0, UnitSystem::Si, "T/W"), "1000.0 kg");
-        assert_eq!(fmt_objective("installed", 20000.0, UnitSystem::Si, "P/W"), "20.0 kW");
+        assert_eq!(
+            fmt_objective("takeoff_weight", 1000.0, UnitSystem::Si, "T/W"),
+            "1000.0 kg"
+        );
+        assert_eq!(
+            fmt_objective("installed", 20000.0, UnitSystem::Si, "P/W"),
+            "20.0 kW"
+        );
         assert_eq!(active_text(Some(&json!(["a", "b"]))), "a, b");
         assert_eq!(active_text(None), "");
     }
@@ -913,11 +1242,25 @@ mod tests {
     #[test]
     fn stale_generations_are_dropped() {
         let ctx = egui::Context::default();
-        let mut s = State { generation: 2, running: true, ..State::default() };
-        s.tx.send(Msg::Run { generation: 1, result: Ok(json!({})), seconds: 1.0 }).unwrap();
+        let mut s = State {
+            generation: 2,
+            running: true,
+            ..State::default()
+        };
+        s.tx.send(Msg::Run {
+            generation: 1,
+            result: Ok(json!({})),
+            seconds: 1.0,
+        })
+        .unwrap();
         s.poll(&ctx);
         assert!(s.running && s.result.is_none());
-        s.tx.send(Msg::Run { generation: 2, result: Err("boom".into()), seconds: 1.0 }).unwrap();
+        s.tx.send(Msg::Run {
+            generation: 2,
+            result: Err("boom".into()),
+            seconds: 1.0,
+        })
+        .unwrap();
         s.poll(&ctx);
         assert!(!s.running && matches!(s.result, Some(Err(_))));
         s.cancel();

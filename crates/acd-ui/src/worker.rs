@@ -57,7 +57,14 @@ impl Worker {
                     }
                 }
                 let results = acd_core::solve::solve_methods(&req.project, &methods);
-                if tx.send(Response { generation: req.generation, results, elapsed: t0.elapsed() }).is_err() {
+                if tx
+                    .send(Response {
+                        generation: req.generation,
+                        results,
+                        elapsed: t0.elapsed(),
+                    })
+                    .is_err()
+                {
                     return;
                 }
                 ctx.request_repaint();

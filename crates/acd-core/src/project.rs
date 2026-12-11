@@ -1,12 +1,15 @@
 //! Project file (TOML) definition.
+//!
+//! Validation uses `!(x > 0.0)` on purpose: it also rejects NaN, which `x <= 0.0` would let through.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use crate::constraints::{Aero, Constraint};
 use crate::layout::{Layout, ResolvedLayout};
-use crate::weights::WeightModel;
 use crate::mission::Segment;
 use crate::propulsion::Propulsion;
 use crate::sizing::{Masses, Objective};
 use crate::units::{UnitSystem, WingLoading};
+use crate::weights::WeightModel;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -97,15 +100,27 @@ impl Project {
     /// Apply the layout to the aero model and constraint list.
     pub fn resolve(&self) -> Resolved {
         let layout = self.layout.resolve(&self.propulsion);
-        let mut constraints: Vec<Constraint> = self.constraints.iter().filter(|c| c.enabled).cloned().collect();
+        let mut constraints: Vec<Constraint> = self
+            .constraints
+            .iter()
+            .filter(|c| c.enabled)
+            .cloned()
+            .collect();
         constraints.extend(layout.extra_constraints.iter().cloned());
-        Resolved { aero: layout.apply_aero(&self.effective_aero()), constraints, layout }
+        Resolved {
+            aero: layout.apply_aero(&self.effective_aero()),
+            constraints,
+            layout,
+        }
     }
 
     /// Cost inputs from `[mdo.cost]` (defaults when absent).
     pub fn cost_inputs(&self) -> Result<crate::cost::CostInputs, ProjectError> {
         match self.mdo.as_ref().and_then(|m| m.get("cost")) {
-            Some(v) => v.clone().try_into().map_err(|e| ProjectError::Invalid(format!("[mdo.cost]: {e}"))),
+            Some(v) => v
+                .clone()
+                .try_into()
+                .map_err(|e| ProjectError::Invalid(format!("[mdo.cost]: {e}"))),
             None => Ok(Default::default()),
         }
     }
@@ -114,11 +129,28 @@ impl Project {
         // Top-level keys are checked by name; sections owned by other crates are allowed.
         if let Ok(toml::Value::Table(t)) = toml::from_str::<toml::Value>(text) {
             const KNOWN: &[&str] = &[
-                "name", "units", "objective", "method", "aero", "propulsion", "masses", "weight_model",
-                "layout", "mission", "constraints", "sweep", "mdo", "tools", "component_weights", "aero_buildup",
+                "name",
+                "units",
+                "objective",
+                "method",
+                "aero",
+                "propulsion",
+                "masses",
+                "weight_model",
+                "layout",
+                "mission",
+                "constraints",
+                "sweep",
+                "mdo",
+                "tools",
+                "component_weights",
+                "aero_buildup",
             ];
             if let Some(k) = t.keys().find(|k| !KNOWN.contains(&k.as_str())) {
-                return Err(ProjectError::Invalid(format!("unknown top-level key `{k}` (expected one of: {})", KNOWN.join(", "))));
+                return Err(ProjectError::Invalid(format!(
+                    "unknown top-level key `{k}` (expected one of: {})",
+                    KNOWN.join(", ")
+                )));
             }
         }
         let p: Project = toml::from_str(text)?;
@@ -153,7 +185,10 @@ impl Project {
         if !(self.masses.fixed_fraction >= 0.0 && self.masses.fixed_fraction < 1.0) {
             return bad("masses.fixed_fraction must be in [0, 1)");
         }
-        if !(self.aero.cl_max_clean > 0.0 && self.aero.cl_max_takeoff > 0.0 && self.aero.cl_max_landing > 0.0) {
+        if !(self.aero.cl_max_clean > 0.0
+            && self.aero.cl_max_takeoff > 0.0
+            && self.aero.cl_max_landing > 0.0)
+        {
             return bad("aero.cl_max_* values must be positive");
         }
         if !(self.masses.wing_mass_per_area > 0.0) {
@@ -162,7 +197,11 @@ impl Project {
         if !(self.masses.fuel_reserve_factor >= 1.0) {
             return bad("masses.fuel_reserve_factor must be at least 1 (1.06 = 6 % reserve)");
         }
-        for (k, v) in [("cl_max_clean", self.aero.cl_max_clean), ("cl_max_takeoff", self.aero.cl_max_takeoff), ("cl_max_landing", self.aero.cl_max_landing)] {
+        for (k, v) in [
+            ("cl_max_clean", self.aero.cl_max_clean),
+            ("cl_max_takeoff", self.aero.cl_max_takeoff),
+            ("cl_max_landing", self.aero.cl_max_landing),
+        ] {
             if v > MAX_PLAUSIBLE_CL_MAX {
                 return bad(&format!("aero.{k} = {v} is not physical (more than {MAX_PLAUSIBLE_CL_MAX}); powered lift is modelled through the layout lift system"));
             }
@@ -177,27 +216,45 @@ impl Project {
             match sg {
                 Segment::Fixed { name, fraction } => {
                     if !(*fraction > 0.0 && *fraction <= 1.0) {
-                        return bad(&format!("mission segment '{name}': fraction must be in (0, 1], got {fraction}"));
+                        return bad(&format!(
+                            "mission segment '{name}': fraction must be in (0, 1], got {fraction}"
+                        ));
                     }
                 }
-                Segment::Cruise { name, range, sfc, mach, .. } => {
+                Segment::Cruise {
+                    name,
+                    range,
+                    sfc,
+                    mach,
+                    ..
+                } => {
                     if let Some(m) = mach {
                         if !(*m > 0.0) {
                             return bad(&format!("mission segment '{name}' needs mach > 0"));
                         }
                     }
                     if !(range.0 >= 0.0) || !(sfc.0 > 0.0) {
-                        return bad(&format!("mission segment '{name}' needs range >= 0 and sfc > 0"));
+                        return bad(&format!(
+                            "mission segment '{name}' needs range >= 0 and sfc > 0"
+                        ));
                     }
                 }
-                Segment::Loiter { name, endurance, sfc } => {
+                Segment::Loiter {
+                    name,
+                    endurance,
+                    sfc,
+                } => {
                     if !(endurance.0 >= 0.0) || !(sfc.0 > 0.0) {
-                        return bad(&format!("mission segment '{name}' needs endurance >= 0 and sfc > 0"));
+                        return bad(&format!(
+                            "mission segment '{name}' needs endurance >= 0 and sfc > 0"
+                        ));
                     }
                 }
             }
         }
-        self.weight_model.validate().map_err(ProjectError::Invalid)?;
+        self.weight_model
+            .validate()
+            .map_err(ProjectError::Invalid)?;
         self.layout.validate().map_err(ProjectError::Invalid)?;
         for c in &self.constraints {
             if c.beta <= 0.0 || c.beta > 1.2 {

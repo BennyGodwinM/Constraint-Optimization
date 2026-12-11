@@ -22,7 +22,11 @@ pub enum Segment {
         sfc: Sfc,
     },
     /// Loiter at best endurance: `exp(-E c / (L/D)_max)`.
-    Loiter { name: String, endurance: Time, sfc: Sfc },
+    Loiter {
+        name: String,
+        endurance: Time,
+        sfc: Sfc,
+    },
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -48,7 +52,14 @@ pub fn fuel_fraction(segments: &[Segment], aero: &Aero, ws: f64, reserve: f64) -
     for s in segments {
         let (name, frac, ld) = match s {
             Segment::Fixed { name, fraction } => (name.clone(), *fraction, None),
-            Segment::Cruise { name, range, altitude, mach, speed, sfc } => {
+            Segment::Cruise {
+                name,
+                range,
+                altitude,
+                mach,
+                speed,
+                sfc,
+            } => {
                 let a = isa(altitude.0);
                 let v = match (mach, speed) {
                     (Some(m), _) => m * a.sound_speed,
@@ -61,15 +72,27 @@ pub fn fuel_fraction(segments: &[Segment], aero: &Aero, ws: f64, reserve: f64) -
                 let ld = cl / cd;
                 (name.clone(), (-range.0 * sfc.0 / (v * ld)).exp(), Some(ld))
             }
-            Segment::Loiter { name, endurance, sfc } => {
+            Segment::Loiter {
+                name,
+                endurance,
+                sfc,
+            } => {
                 let ld = 0.5 / (aero.cd0 * aero.k1).sqrt();
                 (name.clone(), (-endurance.0 * sfc.0 / ld).exp(), Some(ld))
             }
         };
         beta *= frac;
-        out.push(SegmentResult { name, fraction: frac, l_over_d: ld });
+        out.push(SegmentResult {
+            name,
+            fraction: frac,
+            l_over_d: ld,
+        });
     }
-    MissionResult { segments: out, end_fraction: beta, fuel_fraction: reserve * (1.0 - beta) }
+    MissionResult {
+        segments: out,
+        end_fraction: beta,
+        fuel_fraction: reserve * (1.0 - beta),
+    }
 }
 
 #[cfg(test)]
@@ -79,7 +102,15 @@ mod tests {
 
     #[test]
     fn breguet_matches_hand_calc() {
-        let aero = Aero { cd0: 0.02, k1: 0.1, k2: 0.0, cl_max_clean: 1.4, cl_max_takeoff: 1.8, cl_max_landing: 2.2, delta_cd0_takeoff: 0.0 };
+        let aero = Aero {
+            cd0: 0.02,
+            k1: 0.1,
+            k2: 0.0,
+            cl_max_clean: 1.4,
+            cl_max_takeoff: 1.8,
+            cl_max_landing: 2.2,
+            delta_cd0_takeoff: 0.0,
+        };
         let seg = vec![Segment::Cruise {
             name: "c".into(),
             range: Qty(1_000_000.0),
@@ -98,8 +129,20 @@ mod tests {
 
     #[test]
     fn loiter_uses_max_ld() {
-        let aero = Aero { cd0: 0.02, k1: 0.08, k2: 0.0, cl_max_clean: 1.4, cl_max_takeoff: 1.8, cl_max_landing: 2.2, delta_cd0_takeoff: 0.0 };
-        let seg = vec![Segment::Loiter { name: "l".into(), endurance: Qty(3600.0), sfc: Qty(0.8 / 3600.0) }];
+        let aero = Aero {
+            cd0: 0.02,
+            k1: 0.08,
+            k2: 0.0,
+            cl_max_clean: 1.4,
+            cl_max_takeoff: 1.8,
+            cl_max_landing: 2.2,
+            delta_cd0_takeoff: 0.0,
+        };
+        let seg = vec![Segment::Loiter {
+            name: "l".into(),
+            endurance: Qty(3600.0),
+            sfc: Qty(0.8 / 3600.0),
+        }];
         let r = fuel_fraction(&seg, &aero, 3000.0, 1.0);
         let ld = 0.5 / (0.02f64 * 0.08).sqrt();
         assert!((r.end_fraction - (-0.8 / ld).exp()).abs() < 1e-9);

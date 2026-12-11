@@ -5,7 +5,10 @@ use crate::{help, Ctx};
 use acd_core::solve::DesignPoint;
 use acd_core::units::{Dim, UnitSystem};
 use acd_core::Solution;
-use eframe::egui::{self, vec2, Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder};
+use eframe::egui::{
+    self, vec2, Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout, Pos2, Rect,
+    RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder,
+};
 
 /// Tab the dashboard wants the shell to switch to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -59,27 +62,51 @@ pub fn margin_rows(s: &Solution, d: &DesignPoint) -> Vec<MarginRow> {
         .collect();
     for (n, lim) in &s.wing_loading_limits {
         let pct = 100.0 * (lim - d.ws) / lim;
-        rows.push(MarginRow { name: n.clone(), pct: Some(pct), active: pct < 0.5, ws_limit: true });
+        rows.push(MarginRow {
+            name: n.clone(),
+            pct: Some(pct),
+            active: pct < 0.5,
+            ws_limit: true,
+        });
     }
-    rows.sort_by(|a, b| a.pct.unwrap_or(f64::INFINITY).total_cmp(&b.pct.unwrap_or(f64::INFINITY)));
+    rows.sort_by(|a, b| {
+        a.pct
+            .unwrap_or(f64::INFINITY)
+            .total_cmp(&b.pct.unwrap_or(f64::INFINITY))
+    });
     rows
 }
 
 /// Smallest slack among requirements that are not binding (headroom before the next one binds).
 pub fn spare_margin(rows: &[MarginRow]) -> Option<&MarginRow> {
-    rows.iter().filter(|r| !r.active && r.pct.is_some()).min_by(|a, b| a.pct.unwrap().total_cmp(&b.pct.unwrap()))
+    rows.iter()
+        .filter(|r| !r.active && r.pct.is_some())
+        .min_by(|a, b| a.pct.unwrap().total_cmp(&b.pct.unwrap()))
 }
 
 /// Cruise L/D at the design point: the best lift-to-drag over the mission segments.
 pub fn cruise_ld(d: &DesignPoint) -> Option<f64> {
-    d.sized.mission.segments.iter().filter_map(|s| s.l_over_d).fold(None, |a: Option<f64>, v| Some(a.map_or(v, |x| x.max(v))))
+    d.sized
+        .mission
+        .segments
+        .iter()
+        .filter_map(|s| s.l_over_d)
+        .fold(None, |a: Option<f64>, v| Some(a.map_or(v, |x| x.max(v))))
 }
 
 pub fn kpis(s: &Solution) -> Kpis {
     let mut k = Kpis::default();
     if let Some(d) = &s.design {
         let rows = margin_rows(s, d);
-        k.vals = [Some(d.objective), Some(d.ws), Some(d.loading), Some(d.wing_area), Some(d.installed), cruise_ld(d), spare_margin(&rows).and_then(|r| r.pct)];
+        k.vals = [
+            Some(d.objective),
+            Some(d.ws),
+            Some(d.loading),
+            Some(d.wing_area),
+            Some(d.installed),
+            cruise_ld(d),
+            spare_margin(&rows).and_then(|r| r.pct),
+        ];
     }
     k
 }
@@ -138,7 +165,10 @@ pub fn delta(prev: f64, cur: f64) -> Option<Delta> {
         return None;
     }
     let pct = 100.0 * (cur - prev) / prev.abs();
-    (pct.abs() >= 0.05).then_some(Delta { pct: pct.abs(), up: pct > 0.0 })
+    (pct.abs() >= 0.05).then_some(Delta {
+        pct: pct.abs(),
+        up: pct > 0.0,
+    })
 }
 
 pub fn delta_text(d: Delta) -> String {
@@ -183,7 +213,13 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        State { cur: None, base: None, last_change: f64::NEG_INFINITY, tweens: [Tween::default(); N_KPI], dp: [Tween::default(); 2] }
+        State {
+            cur: None,
+            base: None,
+            last_change: f64::NEG_INFINITY,
+            tweens: [Tween::default(); N_KPI],
+            dp: [Tween::default(); 2],
+        }
     }
 }
 
@@ -242,16 +278,18 @@ fn kpi_meta(s: &Solution, propeller: bool) -> [KpiMeta; N_KPI] {
 pub fn show(state: &mut State, ui: &mut Ui, ctx: &Ctx) -> Option<TabRequest> {
     let p = theme::pal(ui.ctx());
     let mut goto = None;
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        header(ui, ctx, &p);
-        ui.add_space(6.0);
-        match ctx.solution {
-            None => skeleton(ui),
-            Some(s) => goto = dashboard(state, ui, ctx, s, &p),
-        }
-        ui.add_space(8.0);
-    });
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            header(ui, ctx, &p);
+            ui.add_space(6.0);
+            match ctx.solution {
+                None => skeleton(ui),
+                Some(s) => goto = dashboard(state, ui, ctx, s, &p),
+            }
+            ui.add_space(8.0);
+        });
     goto
 }
 
@@ -259,11 +297,24 @@ fn header(ui: &mut Ui, ctx: &Ctx, p: &Pal) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.label(RichText::new(&ctx.project.name).heading().strong());
-            ui.label(RichText::new(format!("{} · {} · {}", ctx.project.layout.kind.label(), ctx.project.method.label(), ctx.project.weight_model.label())).small().color(p.dim));
+            ui.label(
+                RichText::new(format!(
+                    "{} · {} · {}",
+                    ctx.project.layout.kind.label(),
+                    ctx.project.method.label(),
+                    ctx.project.weight_model.label()
+                ))
+                .small()
+                .color(p.dim),
+            );
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-            let txt = if ctx.solving { format!("solving on {threads} threads…") } else { format!("solved in {:.1} ms on {threads} threads", ctx.solve_ms) };
+            let txt = if ctx.solving {
+                format!("solving on {threads} threads…")
+            } else {
+                format!("solved in {:.1} ms on {threads} threads", ctx.solve_ms)
+            };
             let dot = if ctx.solving { p.warn } else { p.good };
             ui.label(RichText::new(txt).small().color(p.dim));
             let (r, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
@@ -295,7 +346,13 @@ fn skeleton(ui: &mut Ui) {
     theme::skeleton(ui, vec2(w, 140.0));
 }
 
-fn dashboard(state: &mut State, ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) -> Option<TabRequest> {
+fn dashboard(
+    state: &mut State,
+    ui: &mut Ui,
+    ctx: &Ctx,
+    s: &Solution,
+    p: &Pal,
+) -> Option<TabRequest> {
     let now = ui.input(|i| i.time);
     let k = kpis(s);
     state.observe(now, k);
@@ -327,7 +384,10 @@ fn dashboard(state: &mut State, ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) -
     #[allow(clippy::needless_range_loop)]
     for i in 0..N_KPI {
         let (r, c) = (i / cols, i % cols);
-        let rect = Rect::from_min_size(origin + vec2(c as f32 * (cw + GAP), r as f32 * (ch + GAP)), vec2(cw, ch));
+        let rect = Rect::from_min_size(
+            origin + vec2(c as f32 * (cw + GAP), r as f32 * (ch + GAP)),
+            vec2(cw, ch),
+        );
         let target = k.vals[i];
         let shown = target.map(|t| theme::animate(ui.ctx(), &mut state.tweens[i], t));
         let dlt = match (state.base.and_then(|b| b.vals[i]), target) {
@@ -335,7 +395,11 @@ fn dashboard(state: &mut State, ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) -
             _ => None,
         };
         let m = &meta[i];
-        let sub = if i == K_MARGIN { spare.clone().map(|n| format!("before {n} binds")) } else { None };
+        let sub = if i == K_MARGIN {
+            spare.clone().map(|n| format!("before {n} binds"))
+        } else {
+            None
+        };
         let resp = card(ui, rect, Id::new(("kpi", i)), p, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -368,7 +432,11 @@ fn dashboard(state: &mut State, ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) -
                     ui.label(RichText::new(delta_text(dl)).small().strong().color(col));
                     ui.label(RichText::new("vs before").small().color(p.dim));
                 } else if let Some(sub) = &sub {
-                    ui.label(RichText::new(ellipsize(sub, cw - 28.0, 11.5)).small().color(p.dim));
+                    ui.label(
+                        RichText::new(ellipsize(sub, cw - 28.0, 11.5))
+                            .small()
+                            .color(p.dim),
+                    );
                 } else {
                     ui.label(RichText::new("no change").small().color(p.dim));
                 }
@@ -389,7 +457,9 @@ fn dashboard(state: &mut State, ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) -
     let resp = card(ui, rect_a, Id::new("thumb"), p, |ui| {
         ui.horizontal(|ui| {
             theme::card_title(ui, "Constraint diagram");
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new("open").small().color(p.accent)));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new("open").small().color(p.accent))
+            });
         });
         thumbnail(state, ui, s, d, units, p);
     });
@@ -400,7 +470,9 @@ fn dashboard(state: &mut State, ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) -
     let resp = card(ui, rect_b, Id::new("stack"), p, |ui| {
         ui.horizontal(|ui| {
             theme::card_title(ui, "Weight buildup");
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new("open").small().color(p.accent)));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new("open").small().color(p.accent))
+            });
         });
         weight_bar(ui, d, units, p);
     });
@@ -412,8 +484,24 @@ fn dashboard(state: &mut State, ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) -
 
     // ----- margins + notes/methods -----
     let mh = 56.0 + rows.len() as f32 * 26.0;
-    let side_h = 40.0 + s.notes.len() as f32 * 44.0 + if ctx.results.len() > 1 { 70.0 + ctx.results.len() as f32 * 26.0 } else { 0.0 } + if s.notes.is_empty() && ctx.results.len() <= 1 { 60.0 } else { 0.0 };
-    let (rect_a, rect_b) = split_row(ui, w, mh.max(120.0).max(if two { side_h } else { 0.0 }), two);
+    let side_h = 40.0
+        + s.notes.len() as f32 * 44.0
+        + if ctx.results.len() > 1 {
+            70.0 + ctx.results.len() as f32 * 26.0
+        } else {
+            0.0
+        }
+        + if s.notes.is_empty() && ctx.results.len() <= 1 {
+            60.0
+        } else {
+            0.0
+        };
+    let (rect_a, rect_b) = split_row(
+        ui,
+        w,
+        mh.max(120.0).max(if two { side_h } else { 0.0 }),
+        two,
+    );
     let resp = card(ui, rect_a, Id::new("margins"), p, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -424,9 +512,15 @@ fn dashboard(state: &mut State, ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) -
     if resp.clicked() {
         goto = Some(TabRequest::Diagram);
     }
-    resp.on_hover_text("Slack of each requirement against the envelope. The highlighted ones set the design.");
+    resp.on_hover_text(
+        "Slack of each requirement against the envelope. The highlighted ones set the design.",
+    );
     if two {
-        let mut ui2 = ui.new_child(UiBuilder::new().max_rect(rect_b).layout(Layout::top_down(Align::Min)));
+        let mut ui2 = ui.new_child(
+            UiBuilder::new()
+                .max_rect(rect_b)
+                .layout(Layout::top_down(Align::Min)),
+        );
         side_cards(&mut ui2, ctx, s, p);
     }
     if !two {
@@ -441,7 +535,10 @@ fn split_row(ui: &mut Ui, w: f32, h: f32, two: bool) -> (Rect, Rect) {
     if two {
         let (r, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
         let half = (w - GAP) / 2.0;
-        (Rect::from_min_size(r.min, vec2(half, h)), Rect::from_min_size(r.min + vec2(half + GAP, 0.0), vec2(half, h)))
+        (
+            Rect::from_min_size(r.min, vec2(half, h)),
+            Rect::from_min_size(r.min + vec2(half + GAP, 0.0), vec2(half, h)),
+        )
     } else {
         let (a, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
         ui.add_space(GAP - ui.spacing().item_spacing.y);
@@ -453,35 +550,77 @@ fn split_row(ui: &mut Ui, w: f32, h: f32, two: bool) -> (Rect, Rect) {
 /// Card with a hover highlight; the response is created before the content so inner widgets win clicks.
 fn card(ui: &mut Ui, rect: Rect, id: Id, p: &Pal, add: impl FnOnce(&mut Ui)) -> egui::Response {
     let resp = ui.interact(rect, id, Sense::click());
-    let a = ui.ctx().animate_bool_with_time(id.with("hover"), resp.hovered(), 0.12);
+    let a = ui
+        .ctx()
+        .animate_bool_with_time(id.with("hover"), resp.hovered(), 0.12);
     ui.painter().rect(
         rect,
         CornerRadius::same(theme::RADIUS),
         p.card.lerp_to_gamma(p.card_hover, a),
-        Stroke::new(1.0_f32, p.border.lerp_to_gamma(p.accent.gamma_multiply(0.65), a)),
+        Stroke::new(
+            1.0_f32,
+            p.border.lerp_to_gamma(p.accent.gamma_multiply(0.65), a),
+        ),
         StrokeKind::Inside,
     );
-    let mut child = ui.new_child(UiBuilder::new().max_rect(rect.shrink(12.0)).layout(Layout::top_down(Align::Min)));
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect.shrink(12.0))
+            .layout(Layout::top_down(Align::Min)),
+    );
     child.set_clip_rect(rect.shrink(1.0).intersect(ui.clip_rect()));
     add(&mut child);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-fn thumbnail(state: &mut State, ui: &mut Ui, s: &Solution, d: &DesignPoint, units: UnitSystem, p: &Pal) {
-    let size = vec2(ui.available_width(), (ui.available_height() - 4.0).max(60.0));
+fn thumbnail(
+    state: &mut State,
+    ui: &mut Ui,
+    s: &Solution,
+    d: &DesignPoint,
+    units: UnitSystem,
+    p: &Pal,
+) {
+    let size = vec2(
+        ui.available_width(),
+        (ui.available_height() - 4.0).max(60.0),
+    );
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter_at(rect);
     let plot = rect.shrink2(vec2(2.0, 4.0));
-    let (Some(first), Some(last)) = (s.curve.first(), s.curve.last()) else { return };
+    let (Some(first), Some(last)) = (s.curve.first(), s.curve.last()) else {
+        return;
+    };
     let (x0, x1) = (first.ws, last.ws);
-    let env_max = s.curve.iter().filter_map(|c| c.required).fold(0.0_f64, f64::max);
-    let ymax = s.surface.loading.last().copied().unwrap_or(env_max * 1.4).max(env_max * 1.05).max(1e-9);
+    let env_max = s
+        .curve
+        .iter()
+        .filter_map(|c| c.required)
+        .fold(0.0_f64, f64::max);
+    let ymax = s
+        .surface
+        .loading
+        .last()
+        .copied()
+        .unwrap_or(env_max * 1.4)
+        .max(env_max * 1.05)
+        .max(1e-9);
     let fx = |ws: f64| plot.left() + ((ws - x0) / (x1 - x0).max(1e-12)) as f32 * plot.width();
     let fy = |l: f64| plot.bottom() - (l / ymax).clamp(0.0, 1.0) as f32 * plot.height();
-    painter.rect_stroke(plot, CornerRadius::same(4), Stroke::new(1.0_f32, p.border), StrokeKind::Inside);
+    painter.rect_stroke(
+        plot,
+        CornerRadius::same(4),
+        Stroke::new(1.0_f32, p.border),
+        StrokeKind::Inside,
+    );
 
     // Wing-loading ceilings: shade what is excluded to the right.
-    if let Some((_, lim)) = s.wing_loading_limits.iter().filter(|(_, l)| *l < x1 * 1.0001).min_by(|a, b| a.1.total_cmp(&b.1)) {
+    if let Some((_, lim)) = s
+        .wing_loading_limits
+        .iter()
+        .filter(|(_, l)| *l < x1 * 1.0001)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+    {
         let r = Rect::from_min_max(Pos2::new(fx(*lim), plot.top()), plot.right_bottom());
         painter.rect_filled(r, 0.0, p.dim.gamma_multiply(0.14));
         painter.line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0_f32, p.dim));
@@ -512,7 +651,10 @@ fn thumbnail(state: &mut State, ui: &mut Ui, s: &Solution, d: &DesignPoint, unit
         let col = theme::series_color(ci).gamma_multiply(0.9);
         let flush = |run: &mut Vec<Pos2>| {
             if run.len() > 1 {
-                painter.add(egui::Shape::line(std::mem::take(run), Stroke::new(1.3_f32, col)));
+                painter.add(egui::Shape::line(
+                    std::mem::take(run),
+                    Stroke::new(1.3_f32, col),
+                ));
             }
             run.clear();
         };
@@ -524,7 +666,11 @@ fn thumbnail(state: &mut State, ui: &mut Ui, s: &Solution, d: &DesignPoint, unit
         }
         flush(&mut run);
     }
-    let env: Vec<Pos2> = s.curve.iter().filter_map(|c| c.required.map(|r| Pos2::new(fx(c.ws), fy(r)))).collect();
+    let env: Vec<Pos2> = s
+        .curve
+        .iter()
+        .filter_map(|c| c.required.map(|r| Pos2::new(fx(c.ws), fy(r))))
+        .collect();
     if env.len() > 1 {
         painter.add(egui::Shape::line(env, Stroke::new(2.4_f32, p.good)));
     }
@@ -536,14 +682,23 @@ fn thumbnail(state: &mut State, ui: &mut Ui, s: &Solution, d: &DesignPoint, unit
     if state.dp[0].running(now, theme::DUR) || state.dp[1].running(now, theme::DUR) {
         ui.ctx().request_repaint();
     }
-    let c = Pos2::new(state.dp[0].value(now, theme::DUR) as f32, state.dp[1].value(now, theme::DUR) as f32);
+    let c = Pos2::new(
+        state.dp[0].value(now, theme::DUR) as f32,
+        state.dp[1].value(now, theme::DUR) as f32,
+    );
     painter.circle_stroke(c, 8.0, Stroke::new(1.5_f32, p.warn.gamma_multiply(0.6)));
     painter.circle_filled(c, 4.5, p.warn);
     let (ws, wu) = units.show(Dim::WingLoading, d.ws);
     painter.text(
         Pos2::new(plot.left() + 8.0, plot.top() + 6.0),
         Align2::LEFT_TOP,
-        format!("{} {:.2} at W/S {} {}", s.axis_label.split(' ').next().unwrap_or(""), d.loading, theme::fmt_num(ws), wu),
+        format!(
+            "{} {:.2} at W/S {} {}",
+            s.axis_label.split(' ').next().unwrap_or(""),
+            d.loading,
+            theme::fmt_num(ws),
+            wu
+        ),
         FontId::proportional(11.5),
         p.dim,
     );
@@ -551,7 +706,13 @@ fn thumbnail(state: &mut State, ui: &mut Ui, s: &Solution, d: &DesignPoint, unit
 
 fn weight_parts(d: &DesignPoint) -> Vec<(&'static str, f64)> {
     let z = &d.sized;
-    let mut v = vec![("Payload", z.payload), ("Fuel", z.fuel), ("Wing", z.wing), ("Engines", z.engine), ("Other empty", z.fixed)];
+    let mut v = vec![
+        ("Payload", z.payload),
+        ("Fuel", z.fuel),
+        ("Wing", z.wing),
+        ("Engines", z.engine),
+        ("Other empty", z.fixed),
+    ];
     if z.lift_system > 0.0 {
         v.push(("Lift system", z.lift_system));
     }
@@ -561,7 +722,10 @@ fn weight_parts(d: &DesignPoint) -> Vec<(&'static str, f64)> {
 /// Percentage shares of each part (sums to 100).
 pub fn shares(parts: &[f64]) -> Vec<f64> {
     let t: f64 = parts.iter().sum();
-    parts.iter().map(|x| if t > 0.0 { 100.0 * x / t } else { 0.0 }).collect()
+    parts
+        .iter()
+        .map(|x| if t > 0.0 { 100.0 * x / t } else { 0.0 })
+        .collect()
 }
 
 fn weight_bar(ui: &mut Ui, d: &DesignPoint, units: UnitSystem, p: &Pal) {
@@ -579,28 +743,49 @@ fn weight_bar(ui: &mut Ui, d: &DesignPoint, units: UnitSystem, p: &Pal) {
     for (i, (name, m)) in parts.iter().enumerate() {
         let f = theme::animate_f32(ui.ctx(), ("seg", i), (pct[i] / 100.0) as f32);
         let w = f * bar.width();
-        let r = Rect::from_min_size(Pos2::new(x, bar.top()), vec2((w - 1.5).max(0.0), bar.height()));
+        let r = Rect::from_min_size(
+            Pos2::new(x, bar.top()),
+            vec2((w - 1.5).max(0.0), bar.height()),
+        );
         let rad = |on: bool| if on { 7 } else { 1 };
-        let cr = CornerRadius { nw: rad(i == 0), sw: rad(i == 0), ne: rad(i == n - 1), se: rad(i == n - 1) };
+        let cr = CornerRadius {
+            nw: rad(i == 0),
+            sw: rad(i == 0),
+            ne: rad(i == n - 1),
+            se: rad(i == n - 1),
+        };
         ui.painter().rect_filled(r, cr, theme::series_color(i));
         if w > 38.0 {
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, format!("{:.0}%", pct[i]), FontId::proportional(11.5), Color32::WHITE);
+            ui.painter().text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                format!("{:.0}%", pct[i]),
+                FontId::proportional(11.5),
+                Color32::WHITE,
+            );
         }
         let hover = ui.interact(r, Id::new(("seg-hover", i)), Sense::hover());
-        hover.on_hover_text(format!("{name}: {} ({:.1}%)", units.fmt(Dim::Mass, *m), pct[i]));
+        hover.on_hover_text(format!(
+            "{name}: {} ({:.1}%)",
+            units.fmt(Dim::Mass, *m),
+            pct[i]
+        ));
         x += w;
     }
     ui.add_space(8.0);
-    egui::Grid::new("legend").num_columns(4).spacing([10.0, 3.0]).show(ui, |ui| {
-        for (i, (name, m)) in parts.iter().enumerate() {
-            let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-            ui.painter().rect_filled(r, 3, theme::series_color(i));
-            ui.label(*name);
-            ui.label(RichText::new(units.fmt(Dim::Mass, *m)).color(p.dim));
-            ui.label(RichText::new(format!("{:.1}%", pct[i])).strong());
-            ui.end_row();
-        }
-    });
+    egui::Grid::new("legend")
+        .num_columns(4)
+        .spacing([10.0, 3.0])
+        .show(ui, |ui| {
+            for (i, (name, m)) in parts.iter().enumerate() {
+                let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                ui.painter().rect_filled(r, 3, theme::series_color(i));
+                ui.label(*name);
+                ui.label(RichText::new(units.fmt(Dim::Mass, *m)).color(p.dim));
+                ui.label(RichText::new(format!("{:.1}%", pct[i])).strong());
+                ui.end_row();
+            }
+        });
 }
 
 fn margins_strip(ui: &mut Ui, rows: &[MarginRow], p: &Pal) {
@@ -610,24 +795,72 @@ fn margins_strip(ui: &mut Ui, rows: &[MarginRow], p: &Pal) {
     for (i, r) in rows.iter().enumerate() {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
         let painter = ui.painter_at(rect);
-        let name = if r.ws_limit { format!("{} (W/S)", r.name) } else { r.name.clone() };
+        let name = if r.ws_limit {
+            format!("{} (W/S)", r.name)
+        } else {
+            r.name.clone()
+        };
         let col = if r.active { p.text } else { p.dim };
-        painter.text(rect.left_center(), Align2::LEFT_CENTER, ellipsize(&name, label_w, 12.5), FontId::proportional(12.5), col);
-        let track = Rect::from_min_max(Pos2::new(rect.left() + label_w + 6.0, rect.center().y - 4.0), Pos2::new(rect.right() - 62.0, rect.center().y + 4.0));
+        painter.text(
+            rect.left_center(),
+            Align2::LEFT_CENTER,
+            ellipsize(&name, label_w, 12.5),
+            FontId::proportional(12.5),
+            col,
+        );
+        let track = Rect::from_min_max(
+            Pos2::new(rect.left() + label_w + 6.0, rect.center().y - 4.0),
+            Pos2::new(rect.right() - 62.0, rect.center().y + 4.0),
+        );
         painter.rect_filled(track, 4, p.border.gamma_multiply(0.7));
         match r.pct {
             Some(pct) => {
-                let f = theme::animate_f32(ui.ctx(), ("margin", i, r.name.as_str()), (pct / scale).clamp(0.0, 1.0) as f32);
-                let fill = Rect::from_min_size(track.min, vec2((track.width() * f).max(if r.active { 5.0 } else { 0.0 }), track.height()));
-                painter.rect_filled(fill, 4, if r.active { p.accent } else { p.good.gamma_multiply(0.75) });
-                painter.text(rect.right_center(), Align2::RIGHT_CENTER, format!("{pct:.1}%"), FontId::proportional(12.5), col);
+                let f = theme::animate_f32(
+                    ui.ctx(),
+                    ("margin", i, r.name.as_str()),
+                    (pct / scale).clamp(0.0, 1.0) as f32,
+                );
+                let fill = Rect::from_min_size(
+                    track.min,
+                    vec2(
+                        (track.width() * f).max(if r.active { 5.0 } else { 0.0 }),
+                        track.height(),
+                    ),
+                );
+                painter.rect_filled(
+                    fill,
+                    4,
+                    if r.active {
+                        p.accent
+                    } else {
+                        p.good.gamma_multiply(0.75)
+                    },
+                );
+                painter.text(
+                    rect.right_center(),
+                    Align2::RIGHT_CENTER,
+                    format!("{pct:.1}%"),
+                    FontId::proportional(12.5),
+                    col,
+                );
             }
             None => {
-                painter.text(rect.right_center(), Align2::RIGHT_CENTER, "unreachable", FontId::proportional(12.0), p.bad);
+                painter.text(
+                    rect.right_center(),
+                    Align2::RIGHT_CENTER,
+                    "unreachable",
+                    FontId::proportional(12.0),
+                    p.bad,
+                );
             }
         }
         if r.active {
-            ui.painter().rect_stroke(rect.expand2(vec2(4.0, 0.0)), 5, Stroke::new(1.0_f32, p.accent.gamma_multiply(0.5)), StrokeKind::Outside);
+            ui.painter().rect_stroke(
+                rect.expand2(vec2(4.0, 0.0)),
+                5,
+                Stroke::new(1.0_f32, p.accent.gamma_multiply(0.5)),
+                StrokeKind::Outside,
+            );
         }
     }
 }
@@ -647,17 +880,19 @@ fn side_cards(ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) {
     let u = ctx.units;
     let w = ui.available_width();
     if !s.notes.is_empty() {
-        theme::card_frame(ui.ctx()).stroke(Stroke::new(1.0_f32, p.warn.gamma_multiply(0.6))).show(ui, |ui| {
-            ui.set_width(w - 26.0);
-            theme::card_title(ui, "Notes and warnings");
-            for n in &s.notes {
-                ui.horizontal_top(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(8.0, 16.0), Sense::hover());
-                    ui.painter().circle_filled(r.center(), 3.0, p.warn);
-                    ui.add(egui::Label::new(RichText::new(n).color(p.text)).wrap());
-                });
-            }
-        });
+        theme::card_frame(ui.ctx())
+            .stroke(Stroke::new(1.0_f32, p.warn.gamma_multiply(0.6)))
+            .show(ui, |ui| {
+                ui.set_width(w - 26.0);
+                theme::card_title(ui, "Notes and warnings");
+                for n in &s.notes {
+                    ui.horizontal_top(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(8.0, 16.0), Sense::hover());
+                        ui.painter().circle_filled(r.center(), 3.0, p.warn);
+                        ui.add(egui::Label::new(RichText::new(n).color(p.text)).wrap());
+                    });
+                }
+            });
         ui.add_space(GAP - ui.spacing().item_spacing.y);
     }
     if ctx.results.len() > 1 {
@@ -665,39 +900,57 @@ fn side_cards(ui: &mut Ui, ctx: &Ctx, s: &Solution, p: &Pal) {
             ui.set_width(w - 26.0);
             theme::card_title(ui, "Methods compared");
             let base = ctx.results[0].1.design.as_ref().map(|d| d.objective);
-            egui::Grid::new("methods").striped(true).num_columns(4).spacing([14.0, 4.0]).show(ui, |ui| {
-                for h in ["Method", "Objective", "W/S", "vs primary"] {
-                    ui.label(RichText::new(h).small().color(p.dim));
-                }
-                ui.end_row();
-                for (i, (m, sol)) in ctx.results.iter().enumerate() {
-                    ui.label(RichText::new(m.label()).strong());
-                    match &sol.design {
-                        Some(d) => {
-                            ui.label(u.fmt(Dim::Mass, d.objective));
-                            ui.label(u.fmt(Dim::WingLoading, d.ws));
-                            match (i, base.and_then(|b| delta(b, d.objective))) {
-                                (0, _) => ui.label(RichText::new("primary").color(p.dim)),
-                                (_, Some(dl)) => ui.label(RichText::new(format!("{}{}", if dl.up { "+" } else { "-" }, delta_text(dl))).color(if dl.up { p.warn } else { p.good })),
-                                _ => ui.label(RichText::new("same").color(p.dim)),
-                            };
-                        }
-                        None => {
-                            ui.label(RichText::new("no feasible design").color(p.bad));
-                            ui.label("");
-                            ui.label("");
-                        }
+            egui::Grid::new("methods")
+                .striped(true)
+                .num_columns(4)
+                .spacing([14.0, 4.0])
+                .show(ui, |ui| {
+                    for h in ["Method", "Objective", "W/S", "vs primary"] {
+                        ui.label(RichText::new(h).small().color(p.dim));
                     }
                     ui.end_row();
-                }
-            });
+                    for (i, (m, sol)) in ctx.results.iter().enumerate() {
+                        ui.label(RichText::new(m.label()).strong());
+                        match &sol.design {
+                            Some(d) => {
+                                ui.label(u.fmt(Dim::Mass, d.objective));
+                                ui.label(u.fmt(Dim::WingLoading, d.ws));
+                                match (i, base.and_then(|b| delta(b, d.objective))) {
+                                    (0, _) => ui.label(RichText::new("primary").color(p.dim)),
+                                    (_, Some(dl)) => {
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "{}{}",
+                                                if dl.up { "+" } else { "-" },
+                                                delta_text(dl)
+                                            ))
+                                            .color(if dl.up { p.warn } else { p.good }),
+                                        )
+                                    }
+                                    _ => ui.label(RichText::new("same").color(p.dim)),
+                                };
+                            }
+                            None => {
+                                ui.label(RichText::new("no feasible design").color(p.bad));
+                                ui.label("");
+                                ui.label("");
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
         });
     }
     if s.notes.is_empty() && ctx.results.len() <= 1 {
         theme::card_frame(ui.ctx()).show(ui, |ui| {
             ui.set_width(w - 26.0);
             theme::card_title(ui, "Status");
-            ui.label(RichText::new("No warnings. Overlay more methods in the sidebar to compare them here.").color(p.dim));
+            ui.label(
+                RichText::new(
+                    "No warnings. Overlay more methods in the sidebar to compare them here.",
+                )
+                .color(p.dim),
+            );
         });
     }
 }
@@ -721,9 +974,27 @@ mod tests {
 
     #[test]
     fn delta_formatting_and_goodness() {
-        assert_eq!(delta_text(Delta { pct: 2.345, up: true }), "2.35%");
-        assert_eq!(delta_text(Delta { pct: 12.34, up: true }), "12.3%");
-        assert_eq!(delta_text(Delta { pct: 250.0, up: false }), "250%");
+        assert_eq!(
+            delta_text(Delta {
+                pct: 2.345,
+                up: true
+            }),
+            "2.35%"
+        );
+        assert_eq!(
+            delta_text(Delta {
+                pct: 12.34,
+                up: true
+            }),
+            "12.3%"
+        );
+        assert_eq!(
+            delta_text(Delta {
+                pct: 250.0,
+                up: false
+            }),
+            "250%"
+        );
         let up = Delta { pct: 1.0, up: true };
         assert_eq!(delta_good(Better::Lower, up), Some(false));
         assert_eq!(delta_good(Better::Higher, up), Some(true));
@@ -733,23 +1004,59 @@ mod tests {
     #[test]
     fn kpi_text_in_both_unit_systems() {
         // 20000 kg takeoff mass.
-        assert_eq!(kpi_text(K_WEIGHT, UnitSystem::Si, false, 20000.0), ("20,000".into(), "kg".into()));
+        assert_eq!(
+            kpi_text(K_WEIGHT, UnitSystem::Si, false, 20000.0),
+            ("20,000".into(), "kg".into())
+        );
         let (v, u) = kpi_text(K_WEIGHT, UnitSystem::Imperial, false, 20000.0);
         assert_eq!((v.as_str(), u.as_str()), ("44,092", "lb"));
         // 3000 N/m2 wing loading.
-        assert_eq!(kpi_text(K_WS, UnitSystem::Si, false, 3000.0), ("3,000".into(), "N/m²".into()));
-        assert_eq!(kpi_text(K_WS, UnitSystem::Imperial, false, 4788.0258).1, "psf");
+        assert_eq!(
+            kpi_text(K_WS, UnitSystem::Si, false, 3000.0),
+            ("3,000".into(), "N/m²".into())
+        );
+        assert_eq!(
+            kpi_text(K_WS, UnitSystem::Imperial, false, 4788.0258).1,
+            "psf"
+        );
         // Thrust 120 kN versus 26977 lbf; power 1.5 MW versus about 2011 hp.
-        assert_eq!(kpi_text(K_INSTALLED, UnitSystem::Si, false, 120_000.0), ("120.0".into(), "kN".into()));
-        assert_eq!(kpi_text(K_INSTALLED, UnitSystem::Imperial, false, 120_000.0), ("26,977".into(), "lbf".into()));
-        assert_eq!(kpi_text(K_INSTALLED, UnitSystem::Si, true, 1.5e6), ("1,500".into(), "kW".into()));
-        assert_eq!(kpi_text(K_INSTALLED, UnitSystem::Imperial, true, 1.5e6), ("2,012".into(), "hp".into()));
-        assert_eq!(kpi_text(K_LOAD, UnitSystem::Si, false, 0.851), ("0.851".into(), String::new()));
-        assert_eq!(kpi_text(K_LOAD, UnitSystem::Si, true, 0.1), ("0.100".into(), "W/N".into()));
-        assert_eq!(kpi_text(K_LD, UnitSystem::Si, false, 17.26), ("17.3".into(), String::new()));
-        assert_eq!(kpi_text(K_MARGIN, UnitSystem::Imperial, false, 12.34), ("12.3".into(), "%".into()));
+        assert_eq!(
+            kpi_text(K_INSTALLED, UnitSystem::Si, false, 120_000.0),
+            ("120.0".into(), "kN".into())
+        );
+        assert_eq!(
+            kpi_text(K_INSTALLED, UnitSystem::Imperial, false, 120_000.0),
+            ("26,977".into(), "lbf".into())
+        );
+        assert_eq!(
+            kpi_text(K_INSTALLED, UnitSystem::Si, true, 1.5e6),
+            ("1,500".into(), "kW".into())
+        );
+        assert_eq!(
+            kpi_text(K_INSTALLED, UnitSystem::Imperial, true, 1.5e6),
+            ("2,012".into(), "hp".into())
+        );
+        assert_eq!(
+            kpi_text(K_LOAD, UnitSystem::Si, false, 0.851),
+            ("0.851".into(), String::new())
+        );
+        assert_eq!(
+            kpi_text(K_LOAD, UnitSystem::Si, true, 0.1),
+            ("0.100".into(), "W/N".into())
+        );
+        assert_eq!(
+            kpi_text(K_LD, UnitSystem::Si, false, 17.26),
+            ("17.3".into(), String::new())
+        );
+        assert_eq!(
+            kpi_text(K_MARGIN, UnitSystem::Imperial, false, 12.34),
+            ("12.3".into(), "%".into())
+        );
         assert_eq!(kpi_text(K_AREA, UnitSystem::Si, false, 38.44).1, "m²");
-        assert_eq!(kpi_text(K_AREA, UnitSystem::Imperial, false, 38.44).1, "ft²");
+        assert_eq!(
+            kpi_text(K_AREA, UnitSystem::Imperial, false, 38.44).1,
+            "ft²"
+        );
     }
 
     #[test]
@@ -766,7 +1073,9 @@ mod tests {
 
     #[test]
     fn baseline_survives_drags_but_resets_after_settling() {
-        let k = |x: f64| Kpis { vals: [Some(x); N_KPI] };
+        let k = |x: f64| Kpis {
+            vals: [Some(x); N_KPI],
+        };
         let mut s = State::default();
         s.observe(0.0, k(1.0));
         assert!(s.base.is_none());

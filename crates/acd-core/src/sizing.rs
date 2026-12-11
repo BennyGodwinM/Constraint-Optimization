@@ -17,11 +17,10 @@
 //! simple-model, conventional-layout entry point.
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // `!(x > y)` is deliberate: NaN must fail.
 
-
 use crate::atmosphere::G0;
-use crate::mission::{fuel_fraction, MissionResult, Segment};
 use crate::constraints::Aero;
 use crate::layout::ResolvedLayout;
+use crate::mission::{fuel_fraction, MissionResult, Segment};
 use crate::weights::WeightModel;
 use serde::{Deserialize, Serialize};
 
@@ -98,8 +97,22 @@ impl Sized {
 
 /// Size the aircraft at `(ws [N/m2], loading)`; `None` if the weight closure diverges.
 /// Simple weight model, conventional layout.
-pub fn size(masses: &Masses, segments: &[Segment], aero: &Aero, ws: f64, loading: f64) -> Option<Sized> {
-    size_with(masses, &WeightModel::Simple, &ResolvedLayout::default(), segments, aero, ws, loading)
+pub fn size(
+    masses: &Masses,
+    segments: &[Segment],
+    aero: &Aero,
+    ws: f64,
+    loading: f64,
+) -> Option<Sized> {
+    size_with(
+        masses,
+        &WeightModel::Simple,
+        &ResolvedLayout::default(),
+        segments,
+        aero,
+        ws,
+        loading,
+    )
 }
 
 /// Size with a weight model and a resolved layout. `aero` must already include the layout
@@ -114,8 +127,26 @@ pub fn size_with(
     loading: f64,
 ) -> Option<Sized> {
     let mission = fuel_fraction(segments, aero, ws, masses.fuel_reserve_factor);
-    let c = size_core(masses, model, layout, mission.fuel_fraction, aero, ws, loading)?;
-    Some(Sized { w0: c.w0, payload: c.payload, fuel: c.fuel, wing: c.wing, engine: c.engine, fixed: c.fixed, lift_system: c.lift_system, empty: c.empty, mission })
+    let c = size_core(
+        masses,
+        model,
+        layout,
+        mission.fuel_fraction,
+        aero,
+        ws,
+        loading,
+    )?;
+    Some(Sized {
+        w0: c.w0,
+        payload: c.payload,
+        fuel: c.fuel,
+        wing: c.wing,
+        engine: c.engine,
+        fixed: c.fixed,
+        lift_system: c.lift_system,
+        empty: c.empty,
+        mission,
+    })
 }
 
 /// Weights without the mission table: allocation-free, used for the surface grid. The mission
@@ -176,8 +207,12 @@ pub fn size_core(
         // W0 = W_payload / (1 - f_fuel - f_lift - f_adj - We/W0(W0)) that converges to the
         // smallest root (the map is monotone for Roskam B < 1, contracting for Raymer C < 0).
         let adj = model.adjust();
-        let wing_adj = adj.reference_wing_loading.map_or(0.0, |r| masses.wing_mass_per_area * d.wing_mass_factor * G0 * (1.0 / ws - 1.0 / r));
-        let eng_adj = adj.reference_loading.map_or(0.0, |r| (loading - r) / masses.engine_specific);
+        let wing_adj = adj.reference_wing_loading.map_or(0.0, |r| {
+            masses.wing_mass_per_area * d.wing_mass_factor * G0 * (1.0 / ws - 1.0 / r)
+        });
+        let eng_adj = adj
+            .reference_loading
+            .map_or(0.0, |r| (loading - r) / masses.engine_specific);
         let base = 1.0 - mission.fuel_fraction - lift_frac - wing_adj - eng_adj;
         let frac = |w0: f64| model.empty_fraction(w0).map(|f| f * d.empty_weight_factor);
         if !(base > 0.02) {
@@ -224,7 +259,16 @@ pub fn size_core(
     let engine = w0 * engine_frac;
     let fixed = w0 * fixed_frac;
     let lift_system = w0 * lift_frac;
-    Some(Core { w0, payload, fuel, wing, engine, fixed, lift_system, empty: wing + engine + fixed + lift_system })
+    Some(Core {
+        w0,
+        payload,
+        fuel,
+        wing,
+        engine,
+        fixed,
+        lift_system,
+        empty: wing + engine + fixed + lift_system,
+    })
 }
 
 #[cfg(test)]
@@ -234,17 +278,48 @@ mod tests {
 
     #[test]
     fn weights_sum_to_takeoff() {
-        let m = Masses { payload: Qty(1500.0), fixed_fraction: 0.25, wing_mass_per_area: 35.0, engine_specific: 7.0, fuel_reserve_factor: 1.06 };
-        let aero = Aero { cd0: 0.02, k1: 0.1, k2: 0.0, cl_max_clean: 1.4, cl_max_takeoff: 1.8, cl_max_landing: 2.2, delta_cd0_takeoff: 0.0 };
-        let seg = vec![Segment::Fixed { name: "f".into(), fraction: 0.95 }];
+        let m = Masses {
+            payload: Qty(1500.0),
+            fixed_fraction: 0.25,
+            wing_mass_per_area: 35.0,
+            engine_specific: 7.0,
+            fuel_reserve_factor: 1.06,
+        };
+        let aero = Aero {
+            cd0: 0.02,
+            k1: 0.1,
+            k2: 0.0,
+            cl_max_clean: 1.4,
+            cl_max_takeoff: 1.8,
+            cl_max_landing: 2.2,
+            delta_cd0_takeoff: 0.0,
+        };
+        let seg = vec![Segment::Fixed {
+            name: "f".into(),
+            fraction: 0.95,
+        }];
         let s = size(&m, &seg, &aero, 3500.0, 0.8).unwrap();
         assert!((s.payload + s.fuel + s.empty - s.w0).abs() < 1e-6);
     }
 
     #[test]
     fn diverges_for_absurd_engine() {
-        let m = Masses { payload: Qty(1500.0), fixed_fraction: 0.25, wing_mass_per_area: 35.0, engine_specific: 7.0, fuel_reserve_factor: 1.06 };
-        let aero = Aero { cd0: 0.02, k1: 0.1, k2: 0.0, cl_max_clean: 1.4, cl_max_takeoff: 1.8, cl_max_landing: 2.2, delta_cd0_takeoff: 0.0 };
+        let m = Masses {
+            payload: Qty(1500.0),
+            fixed_fraction: 0.25,
+            wing_mass_per_area: 35.0,
+            engine_specific: 7.0,
+            fuel_reserve_factor: 1.06,
+        };
+        let aero = Aero {
+            cd0: 0.02,
+            k1: 0.1,
+            k2: 0.0,
+            cl_max_clean: 1.4,
+            cl_max_takeoff: 1.8,
+            cl_max_landing: 2.2,
+            delta_cd0_takeoff: 0.0,
+        };
         assert!(size(&m, &[], &aero, 3500.0, 10.0).is_none());
     }
 }

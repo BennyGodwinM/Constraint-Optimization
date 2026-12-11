@@ -26,7 +26,9 @@ fn cruise_fraction() -> f64 {
     let atm = isa(36_000.0 * FT);
     let v = 0.9 * atm.sound_speed;
     let ws = cl * 0.5 * atm.density * v * v;
-    let s = seg(json!({"type":"cruise","name":"cruise","range":"250 nmi","altitude":"36000 ft","mach":0.9,"sfc":"0.93 1/h"}));
+    let s = seg(
+        json!({"type":"cruise","name":"cruise","range":"250 nmi","altitude":"36000 ft","mach":0.9,"sfc":"0.93 1/h"}),
+    );
     fuel_fraction(&[s], &a, ws, 1.0).end_fraction
 }
 
@@ -34,7 +36,11 @@ fn cruise_fraction() -> f64 {
 fn loiter_fraction() -> f64 {
     let cd0: f64 = 0.016;
     let k1 = (0.5f64 / 8.7).powi(2) / cd0;
-    let a = Aero { cd0, k1, ..aero(cd0, k1, 1.6) };
+    let a = Aero {
+        cd0,
+        k1,
+        ..aero(cd0, k1, 1.6)
+    };
     let s = seg(json!({"type":"loiter","name":"loiter","endurance":"20 min","sfc":"0.84 1/h"}));
     fuel_fraction(&[s], &a, 4000.0, 1.0).end_fraction
 }
@@ -42,13 +48,24 @@ fn loiter_fraction() -> f64 {
 #[test]
 fn example_5_1_breguet_fractions() {
     assert_rel("cruise W4/W3 = 1/1.05", cruise_fraction(), 1.0 / 1.05, 3e-3);
-    assert_rel("loiter W8/W7 = 1/1.033", loiter_fraction(), 1.0 / 1.033, 2e-3);
+    assert_rel(
+        "loiter W8/W7 = 1/1.033",
+        loiter_fraction(),
+        1.0 / 1.033,
+        2e-3,
+    );
 }
 
 /// Statistical empty weight of the composite LWF: 0.84 x 1.2 W^0.947 (lb), p. 138.
 fn empty_required_lb(w_lb: f64) -> f64 {
     let a_kg = 0.84 * 1.2 * KG_TO_LB.powf(-0.053);
-    let m = WeightModel::RaymerCustom { a: a_kg, c: -0.053, composite: false, variable_sweep: false, adjust: Default::default() };
+    let m = WeightModel::RaymerCustom {
+        a: a_kg,
+        c: -0.053,
+        composite: false,
+        variable_sweep: false,
+        adjust: Default::default(),
+    };
     let w_kg = w_lb / KG_TO_LB;
     m.empty_fraction(w_kg).unwrap() * w_lb
 }
@@ -66,8 +83,18 @@ fn empty_available_lb(w: f64) -> f64 {
 
 #[test]
 fn example_5_1_at_13000_lb() {
-    assert_rel("available empty weight (7309 lb)", empty_available_lb(13_000.0), 7309.0, 6e-3);
-    assert_rel("required empty weight (7932 lb)", empty_required_lb(13_000.0), 7932.0, 2e-3);
+    assert_rel(
+        "available empty weight (7309 lb)",
+        empty_available_lb(13_000.0),
+        7309.0,
+        6e-3,
+    );
+    assert_rel(
+        "required empty weight (7932 lb)",
+        empty_required_lb(13_000.0),
+        7932.0,
+        2e-3,
+    );
 }
 
 /// Fig. 5.5: the two empty weights cross at about 15 400 lb (refined to 15 000 lb in the text).
@@ -89,12 +116,16 @@ fn example_5_1_converges_to_about_15400_lb() {
 /// The engine's Ps constraint must have its minimum thrust loading at that wing loading.
 fn argmin_ws_psf(n: f64) -> f64 {
     let a = aero(0.022, 0.169, 1.6);
-    let p = acd_core::propulsion::Propulsion::HighBypass { throttle_ratio: 1.07 };
+    let p = acd_core::propulsion::Propulsion::HighBypass {
+        throttle_ratio: 1.07,
+    };
     let c = constraint(&format!("name='ps'\ntype='specific_excess_power'\naltitude='25000 ft'\nmach=0.8\nn={n}\nps='0 ft/s'"));
     let (mut best, mut at) = (f64::INFINITY, 0.0);
     let mut ws = 5.0;
     while ws < 300.0 {
-        if let acd_core::constraints::Limit::Loading(t) = acd_core::methods::evaluate(acd_core::Method::Mattingly, &c, &a, &p, ws * PSF) {
+        if let acd_core::constraints::Limit::Loading(t) =
+            acd_core::methods::evaluate(acd_core::Method::Mattingly, &c, &a, &p, ws * PSF)
+        {
             if t < best {
                 best = t;
                 at = ws;
@@ -112,5 +143,8 @@ fn examples_6_5_and_6_6_best_wing_loading_for_ps() {
     let w5 = argmin_ws_psf(5.0);
     // Eq. (6.8) gives 25.4 psf; the book prints 27 psf for n = 5 (rounded in the text).
     assert_rel("Example 6.6, n = 5, Eq. 6.8", w5, 127.0 / 5.0, 1e-2);
-    assert!((w5 - 27.0).abs() / 27.0 < 0.08, "book prints 27 psf, engine {w5}");
+    assert!(
+        (w5 - 27.0).abs() / 27.0 < 0.08,
+        "book prints 27 psf, engine {w5}"
+    );
 }
