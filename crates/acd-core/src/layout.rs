@@ -443,6 +443,8 @@ impl Layout {
                     cdr: 0.0,
                     delta_isa: 0.0,
                     enabled: true,
+                    thrust_factor: 1.0,
+                    engines_total: None,
                 });
                 extra.push(Constraint {
                     name: format!("STOL landing roll {:.0} m (layout)", dist),
@@ -451,6 +453,8 @@ impl Layout {
                     cdr: 0.0,
                     delta_isa: 0.0,
                     enabled: true,
+                    thrust_factor: 1.0,
+                    engines_total: None,
                 });
             }
             LiftSystem::LiftPlusCruise => {

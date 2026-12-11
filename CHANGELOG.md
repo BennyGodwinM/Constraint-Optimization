@@ -10,6 +10,7 @@ Every pull request that changes behaviour a user can see adds a line under **Unr
 ## [Unreleased]
 
 ### Added
+- Per-constraint `thrust_factor` (part throttle, e.g. military vs maximum power) and `engines_total` (one engine inoperative: the surviving engines give (n-1)/n of the thrust), in Rust and the Python engine, with example `fighter_oei.toml` (v0.2.0).
 - UI: top-bar **Optimize** button starts the OpenMDAO optimizer in the background from any tab and shows
   progress; cancel stays on the Optimizer tab. (v0.3.0)
 - Tier 2 component weight buildups: new `component_weights` module with Raymer's
