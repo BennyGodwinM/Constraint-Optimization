@@ -3,15 +3,15 @@
 //! rendered book page (PDF p. 728 and 729).
 //!
 //! DAPCA assumes the engine and avionics costs are supplied. When they are not, this module uses
-//! Raymer's turbojet engine equation (jets) or a per-kW placeholder (propellers), and
-//! avionics at a per-kg rate from the same chapter. Treat the result as a trade-study ranking
+//! Raymer's turbojet engine equation (jets) or a per-kW placeholder (propellers). Treat the result as a trade-study ranking
 //! number, not a price quote.
 
 use crate::atmosphere::isa;
 use crate::constraints::{Constraint, ConstraintKind};
 use serde::{Deserialize, Serialize};
 
-/// `[cost]` project section. Every field has a default.
+/// `[mdo.cost]` project section, the same keys and defaults as the Python engine
+/// (`python/acd_mdo/physics.py`, `COST_DEFAULTS`). Every field has a default.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CostInputs {
@@ -21,52 +21,55 @@ pub struct CostInputs {
     /// Flight-test aircraft (Raymer: typically 2 to 6).
     #[serde(default = "d_fta")]
     pub flight_test_aircraft: f64,
+    /// Engines per aircraft.
+    #[serde(default = "one")]
+    pub engines: f64,
+    /// Maximum speed (kt). When absent, the fastest speed among the enabled constraints is used.
+    #[serde(default)]
+    pub max_speed_kt: Option<f64>,
     /// Cargo airplane: quality-control factor 0.076 instead of 0.133.
     #[serde(default)]
     pub cargo: bool,
     /// Hour multiplier for non-aluminium airframes (graphite-epoxy 1.1 to 1.8, titanium 1.1 to 1.8, steel 1.5 to 2).
     #[serde(default = "one")]
     pub material_factor: f64,
-    /// Extra multiplier for modern designs; Raymer suggests about 1.2 for stealth/composite-era aircraft.
+    /// Raymer suggests about 1.2 for modern (stealth/composite) designs.
     #[serde(default = "one")]
     pub modern_factor: f64,
-    /// Maximum speed (km/h). When absent, the fastest speed among the enabled constraints is used.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_speed_kmh: Option<f64>,
-    /// Number of engines per aircraft.
-    #[serde(default = "d_engines")]
-    pub engines: f64,
-    /// Turbine inlet temperature (K) for the engine cost equation (jets).
+    #[serde(default)]
+    pub wrap_rates: WrapRates,
+    /// USD per engine; absent uses Raymer's turbojet equation (jets) or 150 USD/kW (propellers, an assumption).
+    #[serde(default)]
+    pub engine_unit_cost: Option<f64>,
+    /// Turbine inlet temperature (K) for the jet engine equation.
     #[serde(default = "d_tit")]
     pub turbine_inlet_k: f64,
-    /// Cost per engine (USD). Overrides the built-in engine cost estimate.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub engine_cost: Option<f64>,
-    /// Propeller engines: USD per installed kW when `engine_cost` is absent (placeholder, 2012 USD).
-    #[serde(default = "d_prop_kw")]
-    pub engine_usd_per_kw: f64,
-    /// Avionics mass (kg) times USD per kg (Raymer: 9,000 to 18,000 per kg, 2012 USD).
+    /// Avionics cost per aircraft (USD; Raymer 4000 to 8000 USD/lb).
     #[serde(default)]
-    pub avionics_mass: f64,
-    #[serde(default = "d_av_rate")]
-    pub avionics_usd_per_kg: f64,
-    /// Interior allowance per passenger (USD; Raymer: 3500 jet, 1700 regional, 850 GA) and passengers.
-    #[serde(default)]
-    pub interior_usd_per_pax: f64,
-    #[serde(default)]
-    pub passengers: f64,
-    /// Wrap rates (USD/hour, 2012): engineering, tooling, quality control, manufacturing.
-    #[serde(default = "d_re")]
-    pub rate_engineering: f64,
-    #[serde(default = "d_rt")]
-    pub rate_tooling: f64,
-    #[serde(default = "d_rq")]
-    pub rate_quality: f64,
-    #[serde(default = "d_rm")]
-    pub rate_manufacturing: f64,
-    /// Escalation factor from 2012 dollars to the year of interest.
+    pub avionics_cost: f64,
+    /// Escalation factor from 2012 dollars to the year wanted.
     #[serde(default = "one")]
     pub escalation: f64,
+}
+
+/// Wrap rates (USD/hour, 2012 dollars).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WrapRates {
+    #[serde(default = "d_re")]
+    pub engineering: f64,
+    #[serde(default = "d_rt")]
+    pub tooling: f64,
+    #[serde(default = "d_rq")]
+    pub quality: f64,
+    #[serde(default = "d_rm")]
+    pub manufacturing: f64,
+}
+
+impl Default for WrapRates {
+    fn default() -> Self {
+        WrapRates { engineering: d_re(), tooling: d_rt(), quality: d_rq(), manufacturing: d_rm() }
+    }
 }
 
 fn one() -> f64 {
@@ -78,17 +81,8 @@ fn d_quantity() -> f64 {
 fn d_fta() -> f64 {
     4.0
 }
-fn d_engines() -> f64 {
-    1.0
-}
 fn d_tit() -> f64 {
-    1450.0
-}
-fn d_prop_kw() -> f64 {
-    250.0
-}
-fn d_av_rate() -> f64 {
-    13_500.0
+    1600.0
 }
 fn d_re() -> f64 {
     115.0
@@ -121,7 +115,6 @@ pub struct CostBreakdown {
     pub materials: f64,
     pub engines: f64,
     pub avionics: f64,
-    pub interiors: f64,
     /// RDT&E plus flyaway for the whole run (Eq. 18.9).
     pub total: f64,
     /// Total divided by the production quantity.
@@ -149,37 +142,52 @@ pub fn max_speed_kmh(constraints: &[Constraint]) -> f64 {
     best
 }
 
-/// DAPCA IV for an empty mass `we` (kg), maximum speed `v_kmh`, and total installed thrust (N) or
-/// power (W) `installed`. `v_kmh` is taken from the inputs when set.
-pub fn estimate(c: &CostInputs, we: f64, v_kmh: f64, installed: f64, propeller: bool) -> CostBreakdown {
-    let v = c.max_speed_kmh.unwrap_or(v_kmh).max(1.0);
+/// Highest Mach among enabled constraints that give one (0.9 when none do, as the Python engine).
+pub fn max_mach(constraints: &[Constraint]) -> f64 {
+    let m = constraints
+        .iter()
+        .filter(|c| c.enabled)
+        .filter_map(|c| match &c.kind {
+            ConstraintKind::Cruise { mach, .. }
+            | ConstraintKind::Turn { mach, .. }
+            | ConstraintKind::Climb { mach, .. }
+            | ConstraintKind::SpecificExcessPower { mach, .. } => *mach,
+            _ => None,
+        })
+        .fold(0.0_f64, f64::max);
+    if m > 0.0 { m } else { 0.9 }
+}
+
+/// DAPCA IV for an empty mass `we` (kg), fastest constraint speed `v_kmh`, maximum Mach `max_mach`
+/// and total installed thrust (N) or power (W) `installed`.
+pub fn estimate(c: &CostInputs, we: f64, v_kmh: f64, max_mach: f64, installed: f64, propeller: bool) -> CostBreakdown {
+    let v = c.max_speed_kt.map(|kt| kt * 1.852).unwrap_or(v_kmh).max(1.0);
     let q = c.quantity.max(1.0);
     let k = c.material_factor * c.modern_factor;
+    let r = &c.wrap_rates;
     let he = 5.18 * we.powf(0.777) * v.powf(0.894) * q.powf(0.163) * k;
     let ht = 7.22 * we.powf(0.777) * v.powf(0.696) * q.powf(0.263) * k;
     let hm = 10.5 * we.powf(0.82) * v.powf(0.484) * q.powf(0.641) * k;
     let hq = if c.cargo { 0.076 } else { 0.133 } * hm;
-    let cd = 67.4 * we.powf(0.630) * v.powf(1.3) * c.modern_factor;
-    let cf = 1947.0 * we.powf(0.325) * v.powf(0.822) * c.flight_test_aircraft.max(0.0).powf(1.21) * c.modern_factor;
-    let cm = 31.2 * we.powf(0.921) * v.powf(0.621) * q.powf(0.799) * c.modern_factor;
+    let cd = 67.4 * we.powf(0.630) * v.powf(1.3);
+    let cf = 1947.0 * we.powf(0.325) * v.powf(0.822) * c.flight_test_aircraft.max(0.0).powf(1.21);
+    let cm = 31.2 * we.powf(0.921) * v.powf(0.621) * q.powf(0.799);
     let n_eng = c.engines.max(1.0);
-    let per_engine = c.engine_cost.unwrap_or_else(|| {
+    let per_engine = c.engine_unit_cost.unwrap_or_else(|| {
         let each = installed / n_eng;
         if propeller {
-            each / 1000.0 * c.engine_usd_per_kw
+            each / 1000.0 * 150.0
         } else {
-            // Eq. 18.8 (mks): Tmax in kN, Mmax maximum Mach number at sea level standard speed of sound.
-            let mmax = v / 3.6 / isa(0.0).sound_speed;
-            3112.0 * (9.66 * each / 1000.0 + 243.25 * mmax + 1.74 * c.turbine_inlet_k - 2228.0)
+            // Eq. 18.8 (mks): Tmax in kN.
+            3112.0 * (9.66 * each / 1000.0 + 243.25 * max_mach + 1.74 * c.turbine_inlet_k - 2228.0)
         }
     });
     let eng_total = per_engine.max(0.0) * q * n_eng;
-    let av = c.avionics_mass * c.avionics_usd_per_kg * q;
-    let int = c.interior_usd_per_pax * c.passengers * q;
+    let av = c.avionics_cost * q * n_eng;
     let e = c.escalation;
-    let (eng_c, tool_c, mfg_c, qc_c) = (he * c.rate_engineering * e, ht * c.rate_tooling * e, hm * c.rate_manufacturing * e, hq * c.rate_quality * e);
-    let (cd, cf, cm, eng_total, av, int) = (cd * e, cf * e, cm * e, eng_total * e, av * e, int * e);
-    let total = eng_c + tool_c + mfg_c + qc_c + cd + cf + cm + eng_total + av + int;
+    let (eng_c, tool_c, mfg_c, qc_c) = (he * r.engineering * e, ht * r.tooling * e, hm * r.manufacturing * e, hq * r.quality * e);
+    let (cd, cf, cm, eng_total, av) = (cd * e, cf * e, cm * e, eng_total * e, av * e);
+    let total = eng_c + tool_c + mfg_c + qc_c + cd + cf + cm + eng_total + av;
     CostBreakdown {
         engineering: eng_c,
         tooling: tool_c,
@@ -190,7 +198,6 @@ pub fn estimate(c: &CostInputs, we: f64, v_kmh: f64, installed: f64, propeller: 
         materials: cm,
         engines: eng_total,
         avionics: av,
-        interiors: int,
         total,
         per_aircraft: total / q,
     }
@@ -202,8 +209,8 @@ mod tests {
 
     #[test]
     fn hand_check_eq_18_1_to_18_7() {
-        let c = CostInputs { quantity: 100.0, flight_test_aircraft: 4.0, engine_cost: Some(0.0), ..Default::default() };
-        let b = estimate(&c, 5000.0, 800.0, 0.0, true);
+        let c = CostInputs { quantity: 100.0, flight_test_aircraft: 4.0, engine_unit_cost: Some(0.0), ..Default::default() };
+        let b = estimate(&c, 5000.0, 800.0, 0.8, 0.0, true);
         let he = 5.18 * 5000f64.powf(0.777) * 800f64.powf(0.894) * 100f64.powf(0.163);
         assert!((b.engineering - he * 115.0).abs() < 1e-6 * b.engineering);
         let hm = 10.5 * 5000f64.powf(0.82) * 800f64.powf(0.484) * 100f64.powf(0.641);
@@ -215,11 +222,11 @@ mod tests {
     #[test]
     fn cost_grows_with_weight_and_quantity() {
         let c = CostInputs::default();
-        let a = estimate(&c, 3000.0, 600.0, 1e5, false);
-        assert!(estimate(&c, 4000.0, 600.0, 1e5, false).total > a.total);
+        let a = estimate(&c, 3000.0, 600.0, 0.8, 1e5, false);
+        assert!(estimate(&c, 4000.0, 600.0, 0.8, 1e5, false).total > a.total);
         let big = CostInputs { quantity: 400.0, ..c };
-        assert!(estimate(&big, 3000.0, 600.0, 1e5, false).total > a.total);
-        assert!(estimate(&big, 3000.0, 600.0, 1e5, false).per_aircraft < estimate(&CostInputs::default(), 3000.0, 600.0, 1e5, false).per_aircraft * 1.3);
+        assert!(estimate(&big, 3000.0, 600.0, 0.8, 1e5, false).total > a.total);
+        assert!(estimate(&big, 3000.0, 600.0, 0.8, 1e5, false).per_aircraft < estimate(&CostInputs::default(), 3000.0, 600.0, 0.8, 1e5, false).per_aircraft * 1.3);
     }
 
     #[test]
