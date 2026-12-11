@@ -172,11 +172,11 @@ class WeightComp(_ParamComp):
     closure are exact, not finite-difference approximations.
     """
 
-    OUTPUTS = ("denominator", "w0", "fuel", "wing", "engine", "fixed", "lift_system", "empty", "wing_area", "installed")
+    OUTPUTS = ("denominator", "w0", "fuel", "wing", "engine", "fixed", "lift_system", "empty", "wing_area", "installed", "cost")
 
     def initialize(self):
         super().initialize()
-        self.options["prefixes"] = ("masses.", "layout.", "weight_model.", "geometry.")
+        self.options["prefixes"] = ("masses.", "layout.", "weight_model.", "geometry.")  # cost options are fixed data on the project
 
     def setup(self):
         self.add_input("ws", val=3000.0, units="N/m**2")
@@ -224,6 +224,7 @@ OBJ_SOURCE = {
     "fuel_weight": "fuel",
     "wing_area": "wing_area",
     "installed": "installed",
+    "cost": "cost",
 }
 
 

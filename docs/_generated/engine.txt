@@ -1,0 +1,9 @@
+{
+  "acd_mdo": "0.1.0",
+  "engine_path": "C:\\Tools\\acd\\engine",
+  "numpy": "2.5.3",
+  "openmdao": "3.45.2",
+  "python": "3.13.18",
+  "python_path": "C:\\Tools\\acd\\runtime\\python.exe",
+  "scipy": "1.18.1"
+}

@@ -1,0 +1,115 @@
+# Medium tactical airlifter, four high-bypass turbofans, short semi-prepared fields.
+# Used by the user guide's full project example. Inputs may be plain SI numbers or unit strings.
+name = "Tactical airlifter (example)"
+units = "imperial"
+objective = "takeoff_weight"
+
+[aero]
+cd0 = 0.022
+k1 = 0.042                   # AR about 8, e about 0.95 equivalent
+cl_max_clean = 1.5
+cl_max_takeoff = 2.6         # externally blown / slotted flaps
+cl_max_landing = 3.0
+delta_cd0_takeoff = 0.020
+
+[propulsion]
+kind = "high_bypass"
+throttle_ratio = 1.07
+
+[masses]
+payload = "20000 kg"         # cargo + loadmaster + flight crew
+fixed_fraction = 0.30
+wing_mass_per_area = 55.0    # kg/m2
+engine_specific = 5.5        # installed T/W including nacelles and reversers
+fuel_reserve_factor = 1.08
+
+[[mission]]
+type = "fixed"
+name = "Start, taxi, takeoff"
+fraction = 0.98
+
+[[mission]]
+type = "fixed"
+name = "Climb"
+fraction = 0.985
+
+[[mission]]
+type = "cruise"
+name = "Cruise to theatre"
+range = "1500 nmi"
+altitude = "30000 ft"
+mach = 0.72
+sfc = "0.6 1/h"
+
+[[mission]]
+type = "loiter"
+name = "Hold"
+endurance = "30 min"
+sfc = "0.5 1/h"
+
+[[mission]]
+type = "fixed"
+name = "Descent, landing"
+fraction = 0.995
+
+[[constraints]]
+name = "Takeoff 4500 ft"
+type = "takeoff_roll"
+altitude = "0 ft"
+distance = "4500 ft"
+mu = 0.05                    # semi-prepared surface
+
+[[constraints]]
+name = "Landing 2500 ft"
+type = "landing_roll"
+altitude = "0 ft"
+distance = "2500 ft"
+beta = 0.80
+decel_g = 0.35
+
+[[constraints]]
+name = "Cruise M0.72 at 30k"
+type = "cruise"
+altitude = "30000 ft"
+mach = 0.72
+beta = 0.95
+
+[[constraints]]
+name = "Initial climb 2500 ft/min"
+type = "climb"
+altitude = "0 ft"
+speed = "180 kt"
+rate = "2500 ft/min"
+beta = 1.0
+cdr = 0.010
+
+[[constraints]]
+name = "Ceiling 35k (300 ft/min)"
+type = "climb"
+altitude = "35000 ft"
+mach = 0.70
+rate = "300 ft/min"
+beta = 0.90
+
+[[constraints]]
+name = "2.0 g turn at 250 kt, 10k"
+type = "turn"
+altitude = "10000 ft"
+speed = "250 kt"
+n = 2.0
+beta = 0.90
+
+[sweep]
+ws_min = "60 psf"
+ws_max = "160 psf"
+n_ws = 400
+n_loading = 100
+
+[mdo]
+optimizer = "SLSQP"
+objective = "takeoff_weight"
+multistart = 8
+pareto = { objectives = ["takeoff_weight", "installed"], points = 9 }
+parametric = [
+  { param = "constraints.0.distance", values = ["3000 ft", "3500 ft", "4000 ft", "4500 ft", "5500 ft", "6500 ft"] },
+]

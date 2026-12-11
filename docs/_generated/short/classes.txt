@@ -1,0 +1,18 @@
+fighter       Fighter / attack
+              Air-to-Air Fighter: takeoff, landing, supercruise, Mach 1.8, 5 g turns, acceleration; hi-lo-hi style combat mission.
+trainer       Military jet trainer
+              Jet trainer: field performance, stall, maximum speed, moderate turn and Ps, ceiling.
+transport     Transport / tanker / cargo
+              Jet transport / tanker / cargo: long cruise, field length, top-of-climb. One-engine-out not modelled.
+bomber        Bomber / strike
+              Bomber / strike: hi-lo-hi style mission with low-level dash.
+patrol        Maritime patrol / ASW
+              Maritime patrol / ASW turboprop: transit, long on-station loiter, low-level search.
+uas-tactical  UAS, tactical
+              Tactical UAS, piston propeller: long loiter, short field.
+uas-male      UAS, MALE
+              MALE UAS, turboprop: 24 h loiter at medium altitude.
+uas-hale      UAS, HALE
+              HALE UAS, high-bypass turbofan: very high altitude, 20 h loiter.
+light         Light aircraft / utility
+              Light utility, single piston engine: field length, stall, cruise, climb, ceiling.

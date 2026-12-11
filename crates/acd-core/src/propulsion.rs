@@ -12,6 +12,7 @@ use crate::atmosphere::isa;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Propulsion {
     /// High-bypass turbofan (thrust-based).

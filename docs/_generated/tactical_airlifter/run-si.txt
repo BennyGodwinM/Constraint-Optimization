@@ -1,0 +1,7 @@
+Tactical airlifter (example)  (solved in 1.3 ms on 4 threads)
+  objective      minimum takeoff weight = 56334.4 kg
+  W/S            6234.8 N/m²
+  T/W            0.397
+  wing area      88.6 m²
+  active         Takeoff 4500 ft
+  buildup        payload 20000.0 kg | fuel 10492.3 kg | wing 4873.5 kg | engine 4068.3 kg | other 16900.3 kg

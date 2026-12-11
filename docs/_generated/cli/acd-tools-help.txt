@@ -1,0 +1,11 @@
+Detect and run external analysis tools (ASWING, DUST, MBDyn, MYSTRAN, CalculiX)
+
+Usage: acd tools <COMMAND>
+
+Commands:
+  detect  Look for installed tools (configured paths first, then PATH) and probe versions
+  run     Size the project, build the tool's input deck and run it
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help

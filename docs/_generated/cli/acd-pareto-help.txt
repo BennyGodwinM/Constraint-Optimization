@@ -1,0 +1,15 @@
+Multi-objective trade study (Pareto front and weighted-sum sweep)
+
+Usage: acd pareto [OPTIONS] <PROJECT>
+
+Arguments:
+  <PROJECT>  
+
+Options:
+      --objectives <OBJECTIVES>  Comma-separated objectives to minimise: w0, empty, fuel, area, thrust (at least one) [default: w0,thrust]
+      --weights <WEIGHTS>        Optional weights (same count as objectives) for the weighted-sum score
+      --sweep <SWEEP>            Weighted-sum sweep resolution (divisions per axis); 0 disables the sweep [default: 10]
+      --si                       Use SI instead of the project's display units
+      --out <OUT>                Write pareto.csv, pareto.json and sweep.csv into this directory
+      --reports                  Also write PDF/XLSX reports including the trade study into `--out`
+  -h, --help                     Print help

@@ -1,0 +1,7 @@
+Tandem-wing fighter (layout example)  (solved in 1.0 ms on 4 threads)
+  objective      minimum takeoff weight = 9766.4 lb
+  W/S            71.9 psf
+  T/W            0.909
+  wing area      135.8 ft²
+  active         Takeoff 1500 ft
+  buildup        payload 3968.3 lb | fuel 1670.6 lb | wing 934.2 lb | engine 1109.1 lb | other 2084.2 lb
