@@ -12,4 +12,5 @@ Options:
       --python <PYTHON>  Python interpreter (default: ACD_PYTHON, bundled runtime, then PATH)
       --engine <ENGINE>  Folder containing the acd_mdo package (default: ACD_MDO_ENGINE, next to the exe, source tree)
       --json             Print the full result JSON instead of the summary
+      --dump-request     Print the JSON request that would be sent to the engine, and exit
   -h, --help             Print help

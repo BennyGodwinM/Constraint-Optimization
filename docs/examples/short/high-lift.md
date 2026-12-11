@@ -20,7 +20,7 @@ model does not count. Compare it with the extra mass of the devices before decid
 
 The change appears directly in the diagram as a lower takeoff line:
 
-:::{figure} /_static/screenshots/ui-diagram-fighter-clmax-to.png
+:::{figure} /_static/screenshots/ui-diagram-clmax-to.png
 :alt: Takeoff curve lowered by raising CLmax takeoff
 :class: screenshot
 

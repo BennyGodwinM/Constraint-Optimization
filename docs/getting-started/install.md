@@ -75,5 +75,4 @@ the `python\` folder of a source checkout.
 ## Uninstall
 
 Delete the folder. ACD writes nothing to the registry, and it only writes files where you ask
-it to (`--out`, or the *Export report* button, which writes to an `acd-report` folder in the
-current directory).
+it to (`--out`, or the **Write reports** button on the Reports tab, which writes to the folder you choose). The app stores its theme choice and your saved presets in an `acd` folder under `%APPDATA%`.

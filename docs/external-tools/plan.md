@@ -1,8 +1,8 @@
 # Plan for external tool hooks
 
-:::{admonition} Planned
+:::{admonition} Design intent
 :class: planned
-This is a design sketch, not a feature.
+The adapters described under [Using the tools](../external-tools.md) implement the *write, run, parse* steps below. Using them as components inside the OpenMDAO optimizer is a design sketch, not a feature.
 :::
 
 ## Mechanism

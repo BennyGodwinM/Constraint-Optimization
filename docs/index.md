@@ -17,7 +17,7 @@ page references into the textbooks the methods come from. It is written for airc
 and students who know what a constraint diagram is, and also for people meeting one for the
 first time.
 
-:::{figure} /_static/screenshots/ui-diagram-fighter.png
+:::{figure} /_static/screenshots/ui-diagram.png
 :alt: The ACD desktop app showing a constraint diagram of a lightweight fighter
 :class: screenshot
 :name: fig-hero
@@ -73,8 +73,8 @@ messages.
 :link: development/status
 :link-type: doc
 
-What works today, what is partly done, and what is planned: military requirement libraries,
-unconventional layouts, external analysis tools.
+What works today, what is partly done, and what is planned: more requirement libraries, component weights,
+and verification of the layout and external-tool hooks.
 :::
 ::::
 
@@ -93,7 +93,7 @@ unconventional layouts, external analysis tools.
 4. The OpenMDAO engine then **optimizes** with exact derivatives, tells you which constraints are
    active and how much each one costs, ranks every input by how strongly it drives the answer, and
    traces Pareto fronts and parametric studies.
-5. You get a **buildup report** in HTML (PDF and Excel are planned) plus JSON and CSV tables for
+5. You get a **buildup report** as PDF, Excel and HTML plus JSON and CSV tables for
    your own tooling.
 
 :::{note}

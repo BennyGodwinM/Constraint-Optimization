@@ -1,69 +1,122 @@
 # A tour of the window
 
-The desktop app, `acd-ui.exe`, has one window: a control panel on the left and three tabs on
-the right. It is built with [egui](https://github.com/emilk/egui), draws everything itself, and
-looks the same on every machine. Anything that changes re-solves the project on a background
-thread, so the window never freezes; if you drag a slider faster than the solver can follow,
-stale results are dropped and only the newest one is shown.
+The desktop app, `acd-ui.exe`, has one window: a **sidebar** on the left (the project and the
+inputs you change most often) and nine **tabs** across the top. It is built with
+[egui](https://github.com/emilk/egui), draws everything itself, and looks the same on every
+machine. Anything that changes re-solves the project on a background thread, so the window never
+freezes; if you drag a slider faster than the solver can follow, stale results are dropped and
+only the newest one is shown. Transitions (tab underline, sidebar, drop-downs, the busy
+indicator) are short, about 0.15 s, so the window feels immediate.
 
-:::{figure} /_static/screenshots/ui-diagram-fighter.png
-:alt: The app window, annotated by region in the text
+:::{figure} /_static/screenshots/ui-overview.png
+:alt: The Overview tab: key numbers, a small constraint diagram, the weight buildup and constraint margins
 :class: screenshot
 :name: fig-window
 
-The window: control panel on the left, tabs and plot on the right.
+The window on the **Overview** tab. Sidebar on the left, tabs on top, status bar at the bottom
+("solved in 1.2 ms on 4 threads").
 :::
 
-## The control panel
+Three things are always available:
 
-**Project.** The name of the loaded project, a path box with a **Load** button (type or paste the
-path of a `.toml` project), an **Open…** file picker (Windows), and **Reset to example**, which
-reloads the bundled fighter. Loading a project also sets the display units to the project's
-`units` setting.
+* **The menu button** (top left) shows or hides the sidebar, which gives the plots the whole window.
+* **? Guide** (top right) opens the searchable in-app guide: every equation, symbol and pitfall,
+  with a **Quick tour** of seven steps. Small **?** marks next to controls open the matching topic.
+  See [In-app help](#in-app-help) below.
+* **The moon icon** switches between the dark and the light theme and remembers your choice.
 
-**Units.** *SI* or *Imperial*. This changes only what is displayed; the project file and the
-engine always work in SI. Slider labels, axes and the buildup table all follow. See
-[Units](../reference/units.md).
+## The sidebar
 
-:::{figure} /_static/screenshots/ui-diagram-fighter-si.png
-:alt: The same diagram in SI units
+**Project.** The name of the loaded project; **Reset** (reloads the bundled fighter); a path box
+with **Load** (type or paste the path of a `.toml` project) and **Save** (writes the project as
+currently set, back to its own file or to the path in the box); and **New from class**, a
+drop-down of the aircraft-class presets (fighter, trainer, transport, bomber, patrol, tactical,
+MALE and HALE UAS, light). Picking one replaces the project with that preset; see
+[Aircraft-class presets](../requirements-library.md).
+
+:::{figure} /_static/screenshots/ui-class-menu.png
+:alt: The New from class drop-down open
 :class: screenshot
 
-The fighter again with *Units* set to SI: wing loading is in N/m² and the payload slider in kg.
+**New from class** lists the presets. Every value they load is an editable starting point.
 :::
 
-**Minimize.** The objective: takeoff weight, empty weight or fuel weight. Changing it re-solves
-and moves the design point to the minimum of the new objective along the same envelope.
+**Setup.** The choices that change *how* the project is evaluated:
+
+* **Units**: *SI* or *Imperial*. Display only; the project file and the engine work in SI. Axis
+  labels, slider labels and tables follow. See [Units](../reference/units.md).
+* **Minimize**: takeoff weight, empty weight or fuel weight. The design point moves to the
+  minimum of the chosen objective along the same envelope.
+* **Method**: the constraint formulation used for the main curves: Mattingly, Torenbeek or
+  Loftin / Scholz. **Overlay methods on the diagram** draws any combination of them at once.
+  See [Methods and perspectives](../theory/methods.md).
+* **Layout** and **Lift system**: conventional, canard, tandem wing, flying wing, blended wing
+  body, twin boom; and none, STOL, lift plus cruise, tiltrotor, vectored thrust. See
+  [Layouts and lift systems](../theory/layouts.md).
+* **Weight model**: the simple fractions model, Raymer or Roskam statistical empty weight, and
+  their custom variants (with a class picker for the book tables). See
+  [Weight models](../theory/weights.md).
 
 :::{figure} /_static/screenshots/ui-objective-menu.png
 :alt: The Minimize drop-down open
 :class: screenshot
 
-The *Minimize* drop-down. Wing area and installed power are available as objectives in the
-optimizer (`acd-mdo`); the app will add them with multi-objective selection.
+The **Minimize** drop-down. Wing area and installed thrust are also objectives in the
+**Trade study** and **OpenMDAO** tabs.
 :::
 
-**Aerodynamics.** Sliders for the drag polar and lift limits: **CD0** (zero-lift drag), **K1**
-(induced-drag factor), and **CLmax** for clean, takeoff and landing configurations.
+:::{figure} /_static/screenshots/ui-diagram-si.png
+:alt: The same diagram in SI units
+:class: screenshot
 
-**Weights.** **payload** (in the display unit), **fixed fraction** (everything else that scales
-with takeoff weight), **wing kg/m²** (wing structural mass per unit area), and **engine T/W**
-(installed engine thrust-to-weight, or W/N for propeller aircraft).
-
-**Export report (HTML, CSV).** Writes `report.html`, `curve.csv`, `surface.csv` and
-`project.toml` (the project as currently set by the sliders) into an `acd-report` folder in the
-current directory, and shows the full path in the status line underneath.
-
-:::{warning}
-The sliders have fixed ranges. Today, a project value outside a slider's range is clamped to
-the range the moment the panel is drawn, which changes the project. Check the slider values
-after loading a project with unusual numbers (for example a turboprop with
-`engine_specific = 450`), and use the CLI for such projects until the ranges adapt to the loaded
-values. This is tracked as a UI issue.
+The fighter again with *Units* set to SI: wing loading in N/m² and the payload slider in kg.
 :::
+
+**Aerodynamics.** Sliders for **CD0**, **K1**, and **CLmax** clean, takeoff and landing.
+**Weights.** **payload**, **fixed fraction**, **wing kg/m²** and **engine T/W** (W/N for propeller
+aircraft). Each value box beside a slider accepts typed numbers, and sliders **never clamp**: a
+value outside the slider's travel, such as a turboprop's `engine_specific = 450`, is kept as is.
+Everything else in the project (constraints, mission, lapse model, layout numbers) is edited on
+the **Editor** tab.
+
+(tab-overview)=
+## Tab: Overview
+
+The dashboard. Seven key numbers (minimum takeoff weight, wing loading, T/W, wing area, installed
+thrust, cruise L/D, spare margin), each with its change since the last edit, a small copy of the
+constraint diagram and of the weight buildup, and the constraint margins. The headline names the
+**driving constraint**, the one that sets the design point, and a **spare margin** says how much the
+next constraint has to spare. Click a card's *open* link to jump to its tab.
+
+(tab-editor)=
+## Tab: Editor
+
+:::{figure} /_static/screenshots/ui-editor.png
+:alt: The Editor tab with the aerodynamics section and the presets column
+:class: screenshot
+
+The **Editor**: every input of the project in collapsible sections, with presets and a change list on the right.
+:::
+
+The full project, section by section (project, aerodynamics, propulsion, masses, mission,
+constraints, sweep, layout, weights), with unit-aware fields, inline validation ("valid" or the
+reason an edit is rejected) and **?** help on every field. An invalid edit stays visible in the editor and
+is passed on to the solver as soon as it is valid again. **Undo**, **Redo** (Ctrl+Z, Ctrl+Y) and
+**Revert to preset** step through your edits. The right-hand column holds the **Presets**: pick a built-in
+preset, **save the current project as your own preset** (name and description; stored in the
+`acd/presets` folder of your user configuration), import or export a `.toml` file, and a live
+**Changes** list showing what differs from the loaded project, in SI. See
+[Editing and creating presets](../workflow/presets.md).
 
 (tab-constraint-diagram)=
-## Tab: Constraint diagram
+## Tab: Diagram
+
+:::{figure} /_static/screenshots/ui-diagram.png
+:alt: The constraint diagram tab
+:class: screenshot
+
+The **Diagram** tab for the lightweight fighter.
+:::
 
 Wing loading W/S on the horizontal axis; required T/W (or P/W) on the vertical axis.
 
@@ -77,12 +130,19 @@ Wing loading W/S on the horizontal axis; required T/W (or P/W) on the vertical a
 * Hover for coordinates, drag to pan, scroll to zoom, double-click to reset the view; click an
   entry in the legend to hide a line.
 
-Read the diagram like a map. The green line to the left of the design point falls as wing
-loading rises, then climbs again; the point sits where the weight benefit of a small wing balances
-the thrust the takeoff constraint demands.
+With **Overlay methods** ticked, each method draws its own family of curves and envelope in a
+distinct colour on the same axes, so you can see where the textbooks agree and where they do not.
+
+:::{figure} /_static/screenshots/ui-methods-overlay.png
+:alt: The diagram with Torenbeek and Loftin / Scholz overlays
+:class: screenshot
+
+Torenbeek and Loftin / Scholz overlaid on the Mattingly diagram. Cruise, turn, climb and Ps
+curves are the master equation in every method; takeoff and landing differ.
+:::
 
 (tab-3d-weight-surface)=
-## Tab: 3D weight surface
+## Tab: 3D surface
 
 :::{figure} /_static/screenshots/ui-surface-rotated.png
 :alt: The 3D surface of takeoff weight over wing loading and thrust-to-weight, rotated
@@ -93,35 +153,112 @@ The surface after dragging to rotate. The white curve is the constraint envelope
 surface; the dot is the minimum.
 :::
 
-The height of the surface is the chosen objective (takeoff weight by default) at every
-combination of wing loading and thrust loading. Only the **feasible region** is drawn: where the
-loading is high enough to meet every constraint. The envelope from the 2D diagram appears as the
+The height of the surface is the chosen objective at every combination of wing loading and thrust
+loading. Only the **feasible region** is drawn. The envelope from the 2D diagram appears as the
 white curve along the lower edge, because adding more thrust than required only adds weight. The
-dot marks the minimum, with its value.
-
-Drag to rotate, scroll to zoom. The height range is clipped at the 95th percentile so that a steep
-wall near an infeasible edge does not flatten the interesting region.
+dot marks the minimum, with its value. Drag to rotate, scroll to zoom, and **click a point** to pick
+it: the label then shows that design's wing loading, thrust loading and weight, so you can read off
+how much a non-optimal choice costs.
 
 (tab-buildup)=
 ## Tab: Buildup
 
-:::{figure} /_static/screenshots/ui-buildup-fighter.png
+:::{figure} /_static/screenshots/ui-buildup.png
 :alt: The Buildup tab
 :class: screenshot
 
-The Buildup tab: the design point, the weight breakdown, and each constraint's margin.
+The **Buildup** tab: the design point, the weight breakdown, and each constraint's margin.
 :::
 
 The design point (objective, W/S, T/W, wing area, active constraints), the weight breakdown
 (payload, fuel, wing, engines, other empty weight), and the **margin** of every constraint at the
 design point: how far above its requirement the aircraft sits. The active constraint shows
-`+0.0 %`. An entry reading *unreachable* means the condition cannot be flown at that wing loading
-(for example the lift coefficient needed exceeds CLmax).
+`+0.0 %`. An entry reading *unreachable* means the condition cannot be flown at that wing loading.
 
-## What the app does not do yet
+(tab-trade-study)=
+## Tab: Trade study
 
-The app currently exposes the Rust engine (constraint diagram, 3D surface, buildup). Running the
-OpenMDAO optimizer, Pareto fronts and parametric studies from the UI, editing constraints and
-the mission in the window, drag-to-pick on the surface, and the method overlays are
-{bdg-warning}`planned`; use `acd-mdo` and the project file for those today. See the
-[status page](../development/status.md).
+:::{figure} /_static/screenshots/ui-pareto-run.png
+:alt: The Trade study tab with a Pareto front
+:class: screenshot
+
+A two-objective trade study: takeoff weight against installed thrust. The star is the best
+weighted-sum design; click anywhere on the front to inspect another point.
+:::
+
+Pick two or three objectives from takeoff weight, empty weight, fuel weight, wing area and installed
+thrust or power; give each a weight; press **Run trade study** (or tick **live** to re-run on every
+edit). The app evaluates thousands of candidate designs in parallel, keeps the **non-dominated**
+ones (the Pareto front) and a weighted-sum sweep, and shows the numbers of the selected point. See
+[Optimizing](../workflow/optimizing.md) and [Optimization](../theory/optimization.md).
+
+(tab-openmdao)=
+## Tab: OpenMDAO
+
+:::{figure} /_static/screenshots/ui-mdo-run.png
+:alt: The OpenMDAO tab after a run
+:class: screenshot
+
+After **Run optimizer**: status chips (OPTIMAL, KKT satisfied, derivatives verified), the engine summary,
+the comparison with the Rust solution, and the Lagrange multipliers.
+:::
+
+Runs the Python/OpenMDAO engine on the current project: choose the optimizer (SLSQP, COBYLA,
+trust-constr), the objective, multistart count, tolerance, optional Pareto front and parametric study, and
+press **Run optimizer**. The result lists the optimum against the Rust solution, KKT status,
+derivative check, the active constraints with their multipliers, and the post-optimal sensitivities.
+**Engine** shows whether Python with OpenMDAO was found ("ready: Python 3.13, OpenMDAO 3.45") and
+**Engine location** lets you point to another. See [The `[mdo]` table](../reference/mdo-table.md).
+
+(tab-tools)=
+## Tab: Tools
+
+:::{figure} /_static/screenshots/ui-tools.png
+:alt: The Tools tab
+:class: screenshot
+
+The **Tools** tab: model inputs for the wing, a material, and one card per external program.
+:::
+
+Hooks to external analysis programs: ASWING, DUST, MBDyn, MYSTRAN and CalculiX. Each card shows
+whether the program is installed, its **verification status** ("template only" or "partly
+verified"), a **Write deck only** button that creates the input file without running anything, and a
+**Run** button. Nothing runs automatically. See [External tools](../external-tools/index.md).
+
+(tab-reports)=
+## Tab: Reports
+
+:::{figure} /_static/screenshots/ui-report.png
+:alt: The Reports tab
+:class: screenshot
+
+The **Reports** tab: formats, output folder and a preview of the headline numbers.
+:::
+
+Tick the formats (PDF summary, PDF full buildup, Excel workbook, HTML, JSON, CSV), choose an output
+folder, press **Write reports**. A trade study computed on the Trade study tab is included in the PDF
+and Excel files. See [Reports](../workflow/reports.md).
+
+(in-app-help)=
+## In-app help
+
+:::{figure} /_static/screenshots/ui-guide-window.png
+:alt: The in-app Guide window showing the takeoff roll constraint
+:class: screenshot
+
+The **Guide** window open on the takeoff roll constraint: equation, symbols, effect on the design and pitfalls.
+:::
+
+The in-app guide is a searchable, linked reference of short topics: for each input or constraint,
+the equation, what each symbol means, how it changes the design, and where it goes wrong. Every
+topic also links to the matching page of this manual (the `help-*` anchors in the
+[parameter glossary](../reference/parameters.md) and the [help map](../reference/help-map.md)). The first
+time you start the app a **Quick tour** walks through seven steps; tick *Don't show again* to
+dismiss it, or reopen it from the Guide window.
+
+:::{figure} /_static/screenshots/ui-overview-light.png
+:alt: The Overview tab in the light theme
+:class: screenshot
+
+The light theme, for printing or bright rooms.
+:::

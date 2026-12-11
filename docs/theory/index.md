@@ -9,6 +9,8 @@ constraints
 propulsion
 mission
 sizing
+weights
+layouts
 optimization
 methods
 verification
@@ -28,8 +30,10 @@ assumptions, the page says which one ACD implements today and which are
 | [Propulsion lapse](propulsion.md) | Thrust and power lapse models |
 | [Mission and fuel](mission.md) | Breguet range and endurance, coupled to wing loading |
 | [Sizing](sizing.md) | The weight closure and the design-point search |
+| [Weight models](weights.md) | Simple, Raymer and Roskam empty weight |
+| [Layouts and lift systems](layouts.md) | Canard, tandem, flying wing, BWB, twin boom, STOL and VTOL |
 | [Optimization](optimization.md) | OpenMDAO, exact derivatives, KKT, multipliers, sensitivities, Pareto |
-| [Methods and perspectives](methods.md) | Mattingly, Nicolai, Raymer, Torenbeek |
+| [Methods and perspectives](methods.md) | Mattingly, Torenbeek and Loftin / Scholz overlays; what the other books add |
 | [Verification](verification.md) | How each model is tested and against what |
 
 ## Notation

@@ -108,10 +108,14 @@ The cruise-speed study shows a **flat region**: below about 135 m/s (260 kt), th
 constant, because the 3 g turn is the active constraint there and cruise has a margin. From 270 kt up, cruise
 takes over and weight grows by about 2 % per 5 kt (2,021 kg at 270 kt, 2,274 kg at 300 kt).
 
-## Why not show the app?
+## In the app
 
-:::{note}
-The desktop app currently clamps the engine specific weight slider (`engine_specific` = 450 W/N is
-above its range), so the trainer is best explored with `acd` and `acd-mdo` for now. See the warning on
-the [tour page](../../getting-started/tour.md).
+Load the trainer with the **Load** box (`examples/turboprop_trainer.toml`). Its `engine_specific = 450` W/N is far above the slider's
+travel, and the sliders keep it unchanged.
+
+:::{figure} /_static/screenshots/ui-diagram-trainer.png
+:alt: The turboprop trainer in the app
+:class: screenshot
+
+The turboprop trainer in the desktop app. The vertical axis is P/W because the project is propeller-driven.
 :::

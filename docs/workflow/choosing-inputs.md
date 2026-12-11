@@ -24,8 +24,8 @@ $$C_D = C_{D0} + K_1 C_L^2 + K_2 C_L$$
 :::{tip}
 Because $K_1$ and $C_{D0}$ are inputs, aspect ratio and wetted area are not. If you are
 exploring wing aspect ratio, change `k1` by hand, or use a parametric study on `aero.k1`
-(see [the UAV example](../examples/full/male-uav.md)). The optimizer will treat geometry as design variables once
-the aero model depends on it. This is {bdg-warning}`planned`.
+(see [the UAV example](../examples/full/male-uav.md)). The optimizer can also treat wing geometry as design variables through an `[mdo.geometry]` table; see
+[Optimization](../theory/optimization.md).
 :::
 
 ## Propulsion: `[propulsion]`

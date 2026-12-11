@@ -126,8 +126,8 @@ Optimum takeoff weight against the induced-drag factor $K_1$ (a proxy for aspect
 Going from $K_1$ = 0.018 to 0.027 (a less slender wing) takes the aircraft from 5,679 lb to 13,088 lb, and at
 0.030 it does not close. Since $K_1 = 1/(\pi A e)$, this says
 **aspect ratio is worth more than almost anything else** for this mission, and it is the strongest argument for the
-planned geometry design variables: the model currently takes $K_1$ as an input but does not charge
-the wing for the weight of a longer span (the `wing_mass_per_area` stays 14 kg/m² regardless).
+[geometry design variables](../../theory/optimization.md): in this project $K_1$ is an input and the wing is not charged
+for the weight of a longer span (the `wing_mass_per_area` stays 14 kg/m² regardless).
 
 :::{warning}
 Because the wing weight does not grow with aspect ratio in this model, the aspect-ratio study

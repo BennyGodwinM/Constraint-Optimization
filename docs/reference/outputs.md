@@ -50,5 +50,5 @@
 
 ## From the desktop app
 
-*Export report (HTML, CSV)* writes `report.html`, `curve.csv`, `surface.csv` and `project.toml`
-to an `acd-report` folder in the working directory.
+The **Reports** tab writes the formats you tick (PDF summary, PDF full buildup, Excel workbook, HTML, JSON, CSV) into the output folder you choose.
+The file names are the same as for `acd run --format`; see [Reports](../workflow/reports.md).

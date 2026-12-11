@@ -14,6 +14,8 @@ The bundled projects (`examples\fighter.toml`, `turboprop_trainer.toml`, `tactic
 | `name` | string | required | Shown in reports and the app |
 | `units` | `"si"` or `"imperial"` | `"si"` | Display units |
 | `objective` | `"takeoff_weight"`, `"empty_weight"`, `"fuel_weight"` | `"takeoff_weight"` | What the Rust solver minimizes. (`acd-mdo` has more; see `[mdo]`.) |
+| `method` | `"mattingly"`, `"torenbeek"`, `"loftin"` | `"mattingly"` | Constraint formulation for takeoff and landing; see [Methods](../theory/methods.md) |
+| `layout` | `"conventional"`, `"canard"`, `"tandem_wing"`, `"flying_wing"`, `"blended_wing_body"`, `"twin_boom"`, or a `[layout]` table | `"conventional"` | Airframe arrangement; see [Layouts](../theory/layouts.md) |
 
 ## `[aero]`
 
@@ -82,6 +84,34 @@ Common keys: `name` (string), `type`, `beta` (default 1.0), `cdr` (default 0). T
 | `n_ws` | 400 | Grid points along W/S (at least 5) |
 | `n_loading` | 120 | Grid points along T/W for the surface (at least 5) |
 | `loading_max` | 1.4 × the largest requirement | Top of the surface's T/W axis |
+
+## `[layout]` (optional)
+
+A table form of `layout` that also selects a lift system and overrides individual factors:
+
+| Key | Meaning |
+|---|---|
+| `kind` | The layout names above |
+| `lift_system` | `"none"`, `"stol"`, `"lift_plus_cruise"`, `"tiltrotor"`, `"vectored_thrust"` |
+| `cd0_factor`, `k1_factor`, `cl_max_clean_factor`, `cl_max_takeoff_factor`, `cl_max_landing_factor`, `delta_cd0`, `fixed_fraction_factor`, `wing_mass_factor`, `empty_weight_factor`, `lift_system_fraction` | Overrides of the layout's multipliers (each defaults to the layout's own value; factors multiply your conventional baseline) |
+| `stol_distance`, `hover_margin`, `disk_loading`, `figure_of_merit`, `lift_power_specific` | Lift-system parameters |
+
+See [Layouts and lift systems](../theory/layouts.md) and `examples/layout_*.toml`.
+
+## `[weight_model]` (optional)
+
+| Key | Meaning |
+|---|---|
+| `kind` | `"simple"` (default), `"raymer"`, `"roskam"`, `"raymer_custom"`, `"roskam_custom"` |
+| `class` | Class name of the book table (for `raymer` and `roskam`) |
+| `reference_loading`, `reference_wing_loading` | Optional adjustments that tie a statistical regression to the design point |
+
+See [Weight models](../theory/weights.md) and `examples/weights_*.toml`. The custom kinds take your own regression constants.
+
+## `[tools]` (optional)
+
+Paths and inputs for the external analysis programs, in `[tools]`, `[tools.<tool>]` and `[tools.inputs]`. Ignored by the
+solver; used by `acd tools` and the Tools tab. See [Using the tools](../external-tools.md).
 
 ## `[mdo]` (optional)
 

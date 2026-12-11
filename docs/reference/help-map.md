@@ -10,13 +10,23 @@ them. The site lives at <https://bennygodwinm.github.io/Constraint-Optimization/
 | App element | Guide page |
 |---|---|
 | Whole window | `getting-started/tour.html` |
-| Constraint diagram tab | `getting-started/tour.html#tab-constraint-diagram` and `workflow/reading-results.html` |
+| Overview tab | `getting-started/tour.html#tab-overview` |
+| Editor tab | `getting-started/tour.html#tab-editor` and `workflow/presets.html` |
+| Constraint diagram (Diagram) tab | `getting-started/tour.html#tab-constraint-diagram` and `workflow/reading-results.html` |
 | 3D weight surface tab | `getting-started/tour.html#tab-3d-weight-surface` and `theory/sizing.html` |
 | Buildup tab | `getting-started/tour.html#tab-buildup` and `workflow/reading-results.html#the-buildup` |
 | Units drop-down | `reference/parameters.html#help-units` |
 | Minimize drop-down | `reference/parameters.html#help-objective` |
-| Export report | `workflow/reports.html` |
-| Load, Open…, Reset to example | `workflow/presets.html` |
+| Trade study tab | `getting-started/tour.html#tab-trade-study` and `workflow/optimizing.html` |
+| OpenMDAO tab | `getting-started/tour.html#tab-openmdao` and `workflow/optimizing.html` |
+| Tools tab | `getting-started/tour.html#tab-tools` and `external-tools/index.html` |
+| Reports tab | `getting-started/tour.html#tab-reports` and `workflow/reports.html` |
+| Guide window | `getting-started/tour.html#in-app-help` |
+| Method, Overlay methods | `theory/methods.html` |
+| Layout, Lift system | `theory/layouts.html` |
+| Weight model | `theory/weights.html` |
+| New from class | `requirements-library.html` |
+| Load, Save, Reset | `workflow/presets.html` |
 
 ## Sliders
 

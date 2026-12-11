@@ -44,7 +44,7 @@ $ acd run examples/fighter.toml --out out
 
 This writes four files into `out\`: `report.html` (open it in any browser), `solution.json`,
 `curve.csv` (the diagram) and `surface.csv` (the 3D surface). See
-[Output files](../reference/outputs.md).
+[Output files](../reference/outputs.md). Add `--format all` for the PDF summary, the full PDF buildup and an Excel workbook ([Reports](../workflow/reports.md)).
 
 :::{figure} /_static/screenshots/report-fighter-top.png
 :alt: The HTML report for the fighter project
@@ -56,16 +56,16 @@ The first screen of `report.html`: constraint diagram, design point and weight b
 
 ## 3. Open the desktop app
 
-Double-click `acd-ui.exe`, or run it from a terminal. It opens on the same fighter project with
-the diagram already solved. Drag the **CLmax takeoff** slider: the takeoff curve moves, the
+Double-click `acd-ui.exe`, or run it from a terminal. It opens on the same fighter project, on the Overview tab, with
+everything already solved (a short **Quick tour** appears the first time). Open the **Diagram** tab and drag the **CLmax takeoff** slider: the takeoff curve moves, the
 design point slides, and the buildup updates in a few milliseconds because every re-solve runs
 on a background thread.
 
-:::{figure} /_static/screenshots/ui-diagram-fighter-clmax-to.png
-:alt: The constraint diagram after raising CLmax takeoff to 3.0
+:::{figure} /_static/screenshots/ui-diagram-clmax-to.png
+:alt: The constraint diagram after raising CLmax takeoff to 2.7
 :class: screenshot
 
-Raising CLmax (takeoff) from 2.0 to 3.0 pulls the takeoff curve (red) down. The design point
+Raising CLmax (takeoff) from 2.0 to 2.7 pulls the takeoff curve (red) down. The design point
 moves to the wing-loading limit set by the stall and landing constraints (the dashed vertical
 line).
 :::

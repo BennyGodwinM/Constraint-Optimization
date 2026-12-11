@@ -14,6 +14,9 @@ tradeoff-curve
 parametric-study
 free-a-design-variable
 optimizer-choice
+compare-methods
+layouts-and-weights
+start-from-a-class
 ```
 
 All of these start from `examples\fighter.toml` (the baseline: minimum takeoff weight 9,760 lb at
@@ -32,3 +35,6 @@ All of these start from `examples\fighter.toml` (the baseline: minimum takeoff w
 | [A parametric study](parametric-study.md) | How does the optimum change as an input sweeps? |
 | [Free a design variable](free-a-design-variable.md) | What does letting CLmax vary buy, and where does it stop? |
 | [Optimizer choice](optimizer-choice.md) | Do different optimizers agree? |
+| [Compare constraint methods](compare-methods.md) | How much do Mattingly, Torenbeek and Loftin disagree? |
+| [Compare weight models and layouts](layouts-and-weights.md) | What do a canard, flying wing or statistical empty weight do? |
+| [Start from an aircraft class](start-from-a-class.md) | How do I get a first design from payload and range? |

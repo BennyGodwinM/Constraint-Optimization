@@ -1,0 +1,7 @@
+Blended wing body transport (layout example)  (solved in 9.8 ms on 4 threads)
+  objective      minimum takeoff weight = 65703.6 kg
+  W/S            4060.9 N/m²
+  T/W            0.253
+  wing area      158.7 m²
+  active         Takeoff 2200 m
+  buildup        payload 20000.0 kg | fuel 12626.3 kg | wing 1868.2 kg | engine -565.3 kg | other 31774.4 kg

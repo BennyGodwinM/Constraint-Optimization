@@ -40,12 +40,33 @@ All values in the files are **SI** regardless of the display units; see [Units](
 
 ## PDF and Excel reports
 
-:::{admonition} Planned
-:class: planned
-The final report will also be offered as PDF and Excel (`.xlsx`) with the same sections as the
-HTML report, as LaTeX source, and as Markdown, selectable by option. Today, open the
-HTML report and print it to PDF from your browser, and load the CSV files into Excel.
+```console
+$ acd run examples/fighter.toml --format all --pareto w0,thrust --out report
+```
+
+`--format` takes `pdf`, `xlsx`, `html`, `json`, `csv` or `all`. In the app, use the **Reports** tab.
+
+| File | Contents |
+|---|---|
+| `design_summary.pdf` | One page: headline numbers, the constraint diagram, design point, weight buildup bar, mission table, constraint margins |
+| `design_buildup.pdf` | The full buildup (5 pages for the fighter): weight table, weight surface over the design space, mission with weight at the end of each segment, margins, the model inputs and, with `--pareto`, the trade study |
+| `report.xlsx` | Workbook with sheets *Inputs*, *Constraint curves*, *Design point*, *Weight buildup*, *Mission*, *Surface grid* and (with `--pareto`) *Pareto* |
+
+:::{figure} /_static/screenshots/report-pdf-summary-1.png
+:alt: The one-page PDF design summary
+:class: screenshot
+
+`design_summary.pdf`: everything about the design point on one page.
 :::
+
+:::{figure} /_static/screenshots/report-pdf-buildup-2.png
+:alt: A page of the full PDF buildup report
+:class: screenshot
+
+A page of `design_buildup.pdf`: the weight table, the objective over the design space with the constraint boundary, the mission and the margins.
+:::
+
+LaTeX and Markdown output of the *project's own* reports are {bdg-warning}`planned`; this manual's LaTeX sources are on the [downloads page](../downloads.md).
 
 ## Plot your own figures
 

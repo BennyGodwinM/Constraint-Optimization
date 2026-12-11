@@ -12,7 +12,7 @@ move.
 | `tactical_airlifter.toml` | Four-engine high-bypass airlifter | Transports with demanding field performance |
 | `male_uav.toml` | Piston-powered long-endurance UAV | Endurance-driven aircraft; piston and propeller; low wing loading |
 
-## Edit a preset (today)
+## Edit a preset
 
 1. **Copy it.** Never edit the bundled file: copy it to your own folder.
 
@@ -25,16 +25,15 @@ move.
    input is in the [Parameter glossary](../reference/parameters.md).
 3. **Check it.** `acd check my-fighter.toml` catches syntax errors and bad unit strings in
    milliseconds.
-4. **Run it**: `acd run my-fighter.toml`, or load it in the app (*Open…* or paste its path and press *Load*).
+4. **Run it**: `acd run my-fighter.toml`, or load it in the app (paste its path into the sidebar and press *Load*).
 5. **Iterate.** In the app, move the sliders and watch; in the file, edit and re-run. When you like
-   the result, *Export report* writes `project.toml` with the slider values as they were (see
-   [the tour](../getting-started/tour.md)), which is how you save a preset from the app today.
+   the result, **Save** in the sidebar writes the project as it stands, and the Editor's **Save to my presets** keeps it in your preset library (see
+   [the tour](../getting-started/tour.md)).
 
-:::{warning}
-The app's sliders clamp to fixed ranges today; a value outside a slider's range is changed when the panel
-is drawn. Edit unusual values in the file and run them with `acd`, or check the slider values after
-loading (see [the tour](../getting-started/tour.md)).
-:::
+In the app, the **Editor** tab and the sidebar do the same without touching the file. **New from class** loads a class preset, the Editor's **Presets** column saves your current project under a
+name into your own preset folder (`acd/presets` in your user configuration folder), imports and exports `.toml` files, shows a live
+list of what you changed from the loaded project, and undoes edits (Ctrl+Z). Sliders never clamp, so unusual values
+(a turboprop's `engine_specific = 450`) load unchanged.
 
 ## Create a new preset from scratch
 
@@ -69,14 +68,7 @@ Put variants of a design in sibling files with a common prefix (`bizjet-baseline
 compare two presets, diff them: TOML is plain text, so `fc a.toml b.toml` (Windows) or any diff tool
 shows exactly what changed.
 
-## Planned: presets in the app
+## Presets in the app
 
-:::{admonition} Planned
-:class: planned
-The app will gain a preset library: a list of bundled and user presets (stored in your user folder),
-*Save as preset*, *Duplicate*, *Revert to preset*, a per-slider marker showing the preset's value and a
-"changed from preset" count, an in-window editor for constraints and the mission, and a diff view
-against the preset. Constraint and mission editing, and help links (every slider's `?` opens its entry in the
-[Parameter glossary](../reference/parameters.md); see the [help map](../reference/help-map.md)), come
-with it. Until then, project files and the sliders do the same job.
-:::
+See the Editor and the **Presets** column in the [tour](../getting-started/tour.md#tab-editor). Every field's **?** opens its entry in the
+[Parameter glossary](../reference/parameters.md); see the [help map](../reference/help-map.md).

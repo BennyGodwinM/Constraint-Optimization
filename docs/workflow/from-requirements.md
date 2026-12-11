@@ -85,12 +85,11 @@ The full project is in the [airlifter example](../examples/full/airlifter.md).
 
 ## Military and commercial requirements
 
-:::{admonition} Planned
-:class: planned
-Military performance and flying-qualities requirement libraries (for example the performance
-cases of {cite:p}`roskam7`, flying qualities per {cite:p}`milstd1797`, and mission definitions per
-{cite:p}`milstd3013`) will provide named constraint sets per aircraft class that you select instead of
-writing each table by hand. Commercial FAR/CS 23 and 25 sets follow ({cite:p}`far23`, {cite:p}`far25`,
-{cite:p}`cs25`). Until then, write the constraints as above, taking the numeric requirements from the
+:::{admonition} Class presets today, full requirement libraries planned
+**Aircraft-class presets** (`acd classes`, `acd new`, **New from class** in the app) give each class a starting set of
+constraint cases, mission and values; see [Aircraft-class presets](../requirements-library.md). Many of those numbers are
+placeholders. Full military performance and flying-qualities libraries (for example the cases of {cite:p}`roskam7`, flying
+qualities per {cite:p}`milstd1797`, mission definitions per {cite:p}`milstd3013`) and the commercial FAR/CS 23 and 25 sets
+({cite:p}`far23`, {cite:p}`far25`, {cite:p}`cs25`) are {bdg-warning}`planned`. Until then, take the numeric requirements from the
 relevant specification. See the [roadmap](../development/status.md).
 :::

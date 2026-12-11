@@ -50,11 +50,10 @@ Takeoff constraint for five distances, fighter aerodynamics, sea level. Shorter 
 thrust at every wing loading, and the requirement rises almost linearly with wing loading.
 :::
 
-:::{admonition} Not implemented yet
-:class: planned
-The obstacle-clearance (air-distance) phase of Mattingly's Case 6 (Eqs. 2.27 to 2.30), the
-balanced-field and one-engine-inoperative rules of FAR/CS 25, and Torenbeek's
-span-loading takeoff formulation ({cite:t}`torenbeek2013`, Eqs. 9.9 to 9.20) are
+:::{admonition} Other formulations and what is not implemented
+The obstacle-clearance (air-distance) phase of Mattingly's Case 6 is implemented, as is Torenbeek's
+span-loading takeoff formulation ({cite:t}`torenbeek2013`, Eqs. 9.9 to 9.20) as a method overlay: see
+[Methods and perspectives](methods.md). The balanced-field and one-engine-inoperative rules of FAR/CS 25 are
 {bdg-warning}`planned`.
 :::
 

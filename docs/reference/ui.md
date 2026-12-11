@@ -2,38 +2,68 @@
 
 The [tour](../getting-started/tour.md) explains the window; this page is the compact reference.
 
-## Controls
+## Window
+
+| Element | Effect |
+|---|---|
+| Menu button (top left) | Show or hide the sidebar |
+| **? Guide** (top right) | Open the in-app guide (search, topics, equations, **Quick tour**) |
+| Moon / sun icon | Switch dark and light theme (remembered) |
+| Tabs | Overview, Editor, Diagram, 3D surface, Buildup, Trade study, OpenMDAO, Tools, Reports |
+| Status bar | Messages and the solve time ("solved in 1.2 ms on 4 threads") |
+
+## Sidebar controls
 
 | Control | Effect |
 |---|---|
-| **Open…** (Windows) | File picker for a `.toml` project |
-| Path box and **Load** | Load the project at the typed path |
-| **Reset to example** | Reload the bundled fighter |
+| Path box, **Load**, **Save** | Load the project at the typed path; save the project as currently set |
+| **Reset** | Reload the bundled fighter |
+| **New from class** | Replace the project by an aircraft-class preset |
 | **Units** | SI or Imperial display |
 | **Minimize** | Objective: takeoff, empty or fuel weight |
+| **Method**, **Overlay methods** | Constraint formulation (Mattingly, Torenbeek, Loftin / Scholz) and overlays on the diagram |
+| **Layout**, **Lift system** | Airframe arrangement and powered-lift variant |
+| **Weight model** | Simple, Raymer, Roskam and custom variants (with class picker) |
 | Aerodynamics sliders | CD0, K1, CLmax clean, takeoff and landing ([glossary](parameters.md)) |
 | Weights sliders | payload, fixed fraction, wing kg/m², engine T/W |
-| **Export report (HTML, CSV)** | Write `acd-report\` in the current directory |
+
+Sliders never clamp: a typed value outside the travel is kept.
 
 ## Plot interactions
 
-| Gesture | Constraint diagram | 3D surface |
-|---|---|---|
-| Drag | Pan | Rotate |
-| Scroll | Zoom | Zoom (0.3× to 4×) |
-| Double-click | Reset view | |
-| Hover | Coordinates of the point under the cursor | |
-| Click a legend entry | Hide or show that line | |
+| Gesture | Diagram | 3D surface | Trade study |
+|---|---|---|---|
+| Drag | Pan | Rotate | |
+| Scroll | Zoom | Zoom | |
+| Click | Legend entry hides or shows a line | Pick a design point | Select a point on the front |
+| Double-click | Reset view | | |
+| Hover | Coordinates | | |
+
+## Keyboard (Editor tab)
+
+| Keys | Effect |
+|---|---|
+| Ctrl+Z, Ctrl+Y | Undo, redo an edit |
 
 ## Startup
 
-`acd-ui surface` and `acd-ui buildup` open on those tabs. (The first argument selects the tab; used by the
-guide's screenshot script.)
+The first argument selects the opening tab: `acd-ui overview|editor|diagram|surface|buildup|pareto|mdo|tools|report`.
+
+| Environment variable | Effect |
+|---|---|
+| `ACD_THEME` | `dark` or `light` for this run, overriding the saved choice |
+| `ACD_UI_SIZE` | Window size, for example `1360x820` |
+| `ACD_UI_GUIDE` | Open the guide on a topic key, or `tour` for the Quick tour |
+| `ACD_NO_SIDEBAR` | Start with the sidebar hidden |
+| `RAYON_NUM_THREADS` | Limit the number of solver threads |
+
+(Used by the guide's screenshot script, `docs/tools/capture_screenshots.sh`.)
 
 ## Behaviour
 
 * **Live solve.** Each change starts a re-solve on a worker thread. Results carry a generation number; any result
   older than the latest request is discarded, so fast slider drags never display stale data.
-* **Threads.** The solver uses all cores (Rayon); set `RAYON_NUM_THREADS` to limit it.
-* **What it solves.** The Rust engine only: constraint diagram, design point, surface, buildup. OpenMDAO
-  studies are run from `acd-mdo` today ({bdg-warning}`planned` for the app).
+* **Threads.** The solver uses all cores (Rayon).
+* **What each tab runs.** Diagram, 3D surface, Buildup and Overview use the Rust engine; Trade study uses the Rust solver in
+  parallel; OpenMDAO runs the Python engine on request; Tools runs external programs only when you press a button; Reports writes files only when you press **Write reports**.
+* **Preferences** (theme, the "tour done" marker, your presets) live in `acd` under `%APPDATA%` on Windows.

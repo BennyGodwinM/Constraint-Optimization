@@ -42,7 +42,7 @@ def main() -> int:
     GEN.mkdir(parents=True)
 
     run([acd, "--help"], GEN / "cli" / "acd-help.txt")
-    for sub in ("run", "check", "example"):
+    for sub in ("run", "check", "example", "pareto", "classes", "new", "tools", "mdo", "engine"):
         run([acd, sub, "--help"], GEN / "cli" / f"acd-{sub}-help.txt")
     run([mdo, "--help"], GEN / "cli" / "acd-mdo-help.txt")
     eng = run([mdo, "engine"])
@@ -95,6 +95,25 @@ def main() -> int:
     run([mdo, "run", "examples/fighter.toml", "--set", 'pareto={"objectives":["takeoff_weight","installed"],"points":5}', "--out", "docs/_generated/short/pareto-out"], GEN / "short" / "pareto.txt")
     run([mdo, "run", "examples/fighter.toml", "--set", 'parametric=[{"param":"aero.cd0","values":[0.018,0.02,0.022,0.026]}]', "--out", "docs/_generated/short/param-out"], GEN / "short" / "param.txt")
     run([mdo, "run", "examples/fighter.toml", "--set", 'design_variables=[{"param":"aero.cl_max_takeoff","lower":1.6,"upper":2.4}]'], GEN / "short" / "dv.txt")
+
+    # Methods, layouts, weight models, class presets, geometry design variables.
+    for m in ("mattingly", "torenbeek", "loftin"):
+        text = base.replace('objective = "takeoff_weight"', f'objective = "takeoff_weight"\nmethod = "{m}"')
+        f = vdir / f"method-{m}.toml"
+        f.write_text(text, encoding="utf-8")
+        run([acd, "run", str(f.relative_to(ROOT))], GEN / "short" / f"method-{m}.txt")
+    for name in ("layout_canard", "layout_tandem", "layout_flying_wing", "layout_twin_boom", "layout_blended_wing_body",
+                 "layout_stol", "layout_vtol_tiltrotor", "layout_vtol_lift_plus_cruise", "layout_vstol_vectored",
+                 "weights_raymer", "weights_roskam"):
+        run([acd, "run", f"examples/{name}.toml"], GEN / "short" / f"{name}.txt")
+    run([acd, "classes"], GEN / "short" / "classes.txt")
+    run([acd, "classes", "--sources"], GEN / "short" / "classes-sources.txt")
+    run([acd, "new", "--class", "trainer", "--payload", "400 kg", "--range", "500 nmi", "--name", "My trainer"], GEN / "short" / "new-trainer.txt")
+    run([acd, "new", "--class", "trainer", "--payload", "400 kg", "--range", "500 nmi", "--name", "My trainer", "--out", "docs/_generated/short/variants/my-trainer.toml"])
+    run([acd, "run", "docs/_generated/short/variants/my-trainer.toml"], GEN / "short" / "my-trainer.txt")
+    run([acd, "pareto", "examples/fighter.toml", "--objectives", "w0,thrust", "--sweep", "0"], GEN / "short" / "pareto-rust.txt")
+    run([mdo, "run", "examples/mdo_geometry_fighter.toml"], GEN / "short" / "geometry.txt")
+    run([acd, "tools", "detect"], GEN / "short" / "tools-detect.txt")
 
     # Compact tables (imperial) for the pages that show study results.
     import csv

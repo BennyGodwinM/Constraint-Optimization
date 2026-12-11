@@ -50,8 +50,8 @@ the three weight objectives.
 **A multistart run says "6/8 feasible".** Some random starting points were in a region where the
 closure fails or a condition is unreachable. That is normal; what matters is *distinct optima*.
 
-**The app shows a slider value different from my project.** See the warning on the
-[tour page](../getting-started/tour.md): sliders clamp to a fixed range today.
+**The app shows a slider value different from my project.** Sliders do not clamp; if a value looks different, check the units
+(*Units* in the sidebar) and that the project you loaded is the file you edited.
 
 **Text in the Windows console shows `?` for `²` or `λ`.** Use Windows Terminal, or set the
 console code page to UTF-8 (`chcp 65001`).

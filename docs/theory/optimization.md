@@ -97,13 +97,25 @@ costs about a second, so with fewer than 48 runs a single process is faster; the
 | `trust-constr` | Gradient, trust region | Driven directly through SciPy with the model's analytic totals (a workaround for OpenMDAO's wrapper) |
 | `IPOPT`, `SNOPT`, `PSQP`, `NSGA2`, `ALPSO` | pyOptSparse | Wired up; install pyOptSparse yourself; not exercised in CI |
 
-## Planned: geometry and multidisciplinary design variables
+## Wing geometry as design variables
 
-:::{admonition} Planned
-:class: planned
-Today the optimizer's design variables are wing loading and thrust loading, plus any project
-input you free. When the aerodynamics and weight models depend on geometry, aspect ratio, sweep,
-taper and thickness become design variables, and the OpenMDAO model grows disciplines for
-aerodynamics, structures, propulsion and mission, coupled through the weight closure. External
-tools (see [External tools](../external-tools/index.md)) plug in as components.
+With a `[mdo.geometry]` table (a reference planform: aspect ratio, sweep, thickness) the optimizer can treat
+`geometry.aspect_ratio`, `geometry.sweep` and `geometry.thickness` as design variables, with exact derivatives. The engine
+then rescales the project's polar and weights with geometry: $K_1 \propto 1/\text{AR}$, $C_{D0}$ with the wing form
+factor, $C_{L\max}$ with $\cos\Lambda$, wing mass with aspect ratio, thickness and sweep, and it adds Korn wave drag.
+The bundled `examples/mdo_geometry_fighter.toml` frees all three:
+
+```{literalinclude} /_generated/short/geometry.txt
+:language: text
+```
+
+:::{admonition} Treat the geometry scalings as unverified
+:class: warning
+The weight scalings are flagged in the code for verification against {cite:t}`raymer2018`, and the lower bound of aspect ratio
+1.0 lets the optimizer choose a stubby delta-like wing (here AR 1.8 with 45° sweep and 5.7 % thickness). The result shows
+the machinery working (optimal, KKT satisfied, derivatives verified to 1e-8), not that this is a good fighter. Narrow the
+bounds to the range you believe, and compare against a design you trust. The Rust solver ignores the table.
 :::
+
+Coupling further disciplines (aerodynamics, structures, propulsion) through the weight closure, with external tools as components
+(see [External tools](../external-tools/index.md)), is {bdg-warning}`planned`.

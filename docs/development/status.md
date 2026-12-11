@@ -1,35 +1,39 @@
 # Status and roadmap
 
-Version {{ version }}. Badges: {bdg-success}`available` works today; {bdg-info}`partial` partly built;
-{bdg-warning}`planned` not built yet, and any page that describes it is describing intent.
+Version {{ version }}. Badges: {bdg-success}`available` works today; {bdg-info}`partial` partly built or partly
+verified; {bdg-warning}`planned` not built yet, and any page that describes it is describing intent.
 
 ## Engine
 
 | Feature | Status |
 |---|---|
 | Constraint library: cruise, turn, climb, specific excess power, ceiling | {bdg-success}`available` |
-| Takeoff ground roll (Mattingly Case 6, integrated) | {bdg-success}`available` |
-| Takeoff obstacle clearance (air distance), balanced field, OEI | {bdg-warning}`planned` |
+| Takeoff ground roll (Mattingly Case 6, integrated) and obstacle-clearance takeoff | {bdg-success}`available` |
+| Hot-day (ISA offset) evaluation | {bdg-success}`available` |
+| Balanced field, one engine inoperative | {bdg-warning}`planned` |
 | Landing roll and stall | {bdg-success}`available` |
 | Jet lapse models (high-bypass, low-bypass, turbojet) | {bdg-success}`available` |
 | Propeller power lapse (piston, pressure ratio) | {bdg-info}`partial` piston model still to verify |
-| Turbocharged / flat-rated engines, hot-day offsets, engine decks | {bdg-warning}`planned` |
+| Turbocharged / flat-rated engines, engine decks | {bdg-warning}`planned` |
 | Mission (fixed, cruise, loiter, with reserve factor) | {bdg-success}`available` |
-| Weight closure (parametric placeholder) | {bdg-info}`partial` |
-| Component weight methods (Raymer, Roskam, Torenbeek) | {bdg-warning}`planned` |
-| 3D weight surface and minimum search | {bdg-success}`available` |
+| Weight closure, simple parametric model | {bdg-success}`available` |
+| Statistical empty weight: Raymer (Table 3.1), Roskam (Part I) and custom variants | {bdg-success}`available` some Roskam rows missing |
+| Component weight buildups (Raymer advanced, Torenbeek, Roskam Part V) | {bdg-warning}`planned` |
+| 3D weight surface, minimum search, point picking | {bdg-success}`available` |
 | Units (SI and imperial display, unit strings) | {bdg-success}`available` |
 
-## Methods and requirements
+## Methods, requirements and layouts
 
 | Feature | Status |
 |---|---|
 | Mattingly / Nicolai master equation | {bdg-success}`available` |
-| Raymer, Torenbeek, Gudmundsson overlays on one diagram | {bdg-warning}`planned` |
-| Military requirement libraries (MIL-STD-1797 style) by aircraft class | {bdg-warning}`planned` |
+| Torenbeek (Eq. 9.19, 9.25, 9.26) and Loftin / Scholz takeoff and landing, with overlays on one diagram | {bdg-success}`available` jets only |
+| Raymer, Nicolai and Roskam Part I constraint sets as overlays | {bdg-warning}`planned` |
+| Aircraft-class presets (fighter, trainer, transport, bomber, patrol, tactical, MALE and HALE UAS, light) | {bdg-info}`partial` many values are placeholders |
+| Military requirement libraries (MIL-STD-1797 style) by aircraft class | {bdg-warning}`planned` one class at a time |
 | Commercial FAR/CS 23 and 25 requirement sets | {bdg-warning}`planned` |
-| All fixed-wing classes with preset requirement sets | {bdg-warning}`planned` one class at a time |
-| Unconventional layouts (canard, flying wing, blended wing body, tandem, twin boom, V/STOL) | {bdg-warning}`planned` one at a time |
+| Layouts: canard, tandem wing, flying wing, blended wing body, twin boom | {bdg-info}`partial` coefficients are mostly placeholders |
+| Lift systems: STOL, lift plus cruise, tiltrotor, vectored thrust | {bdg-info}`partial` placeholders |
 
 ## Optimization
 
@@ -37,28 +41,30 @@ Version {{ version }}. Badges: {bdg-success}`available` works today; {bdg-info}`
 |---|---|
 | OpenMDAO optimizer with exact derivatives, KKT, multipliers | {bdg-success}`available` |
 | Sensitivities, multistart, parametric, Pareto, extra design variables | {bdg-success}`available` |
-| Optimizer in the desktop app | {bdg-warning}`planned` |
-| Geometry design variables (aspect ratio, sweep, taper) | {bdg-warning}`planned` |
-| Multi-objective selection in the app; drag-to-pick on the surface | {bdg-warning}`planned` |
+| Wing geometry design variables (aspect ratio, sweep, thickness) with Korn wave drag | {bdg-info}`partial` weight scalings flagged for verification |
+| Optimizer in the desktop app | {bdg-success}`available` |
+| Multi-objective trade study (Rust solver) in the app and CLI | {bdg-success}`available` |
 
 ## Interfaces and output
 
 | Feature | Status |
 |---|---|
-| `acd` CLI | {bdg-success}`available` |
+| `acd` CLI (run, pareto, check, example, classes, new, tools, mdo, engine) | {bdg-success}`available` |
 | `acd-mdo` CLI | {bdg-success}`available` |
-| Desktop app: diagram, surface, buildup, sliders | {bdg-success}`available` |
-| App: constraint and mission editing, preset library, in-app help | {bdg-warning}`planned` |
-| HTML, JSON, CSV reports | {bdg-success}`available` |
-| PDF, Excel, LaTeX, Markdown reports | {bdg-warning}`planned` |
-| External tools: ASWING, DUST, MBDyn, MYSTRAN, CalculiX | {bdg-warning}`planned` |
+| Desktop app: Overview, Editor, Diagram, 3D surface, Buildup, Trade study, OpenMDAO, Tools, Reports | {bdg-success}`available` |
+| In-app guide, Quick tour, themes, preset library with undo | {bdg-success}`available` |
+| HTML, JSON, CSV, PDF and Excel reports | {bdg-success}`available` |
+| LaTeX and Markdown reports of a project | {bdg-warning}`planned` |
+| External tools: CalculiX, MYSTRAN | {bdg-info}`partial` partly verified formats |
+| External tools: ASWING, DUST, MBDyn | {bdg-info}`partial` template decks only |
 | Windows release (exe, bundled Python) | {bdg-success}`available` |
 | Other platforms | {bdg-warning}`planned` not a goal for now |
 
 ## Known issues
 
-* The app's sliders clamp the project to their range when the panel is drawn ([tour](../getting-started/tour.md)).
-* The Rust engine's one-dimensional search handles only the three weight objectives.
+* The Rust engine's one-dimensional search handles only the three weight objectives; wing area and installed thrust are
+  objectives of the trade study and of `acd-mdo`.
+* Torenbeek's and Loftin's formulations apply to jets; for propeller aircraft they fall back to the master equation.
 
 ## How this guide stays honest
 

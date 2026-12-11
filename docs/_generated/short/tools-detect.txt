@@ -1,0 +1,5 @@
+aswing missing [template only]
+dust missing [template only]
+mbdyn missing [template only]
+mystran missing [partly verified format]
+calculix missing [partly verified format]
