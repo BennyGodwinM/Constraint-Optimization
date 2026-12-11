@@ -161,7 +161,15 @@ def _mach_speed(a, mach, speed):
 
 
 def wave_drag(aero: dict, m, cl):
-    """Korn-equation wave-drag coefficient (VERIFY against Raymer 6th ed. Sec 12.5); zero without geometry."""
+    """Wave-drag coefficient for the geometry model; zero without geometry.
+
+    ``Mdd`` is Korn's equation with simple sweep theory, ``Mdd = kappa/cos - (t/c)/cos^2 - 0.1 CL/cos^3``:
+    Torenbeek, Advanced Aircraft Design (2013), Eqs. (10.46)-(10.48), pp. 301-302 (kappa ~ 0.95 for
+    supercritical sections; the default 0.87 for conventional sections is Mason's value and is NOT in
+    the library). Raymer 6th ed. gives only charts (Figs. 12.29-12.30, pp. 436-437). The ramp
+    ``CDw = 20 (M - Mcrit)^4`` with ``Mcrit = Mdd - (0.1/80)^(1/3)`` is Malone and Mason (1995) and is
+    also not in the library: still VERIFY. Torenbeek notes no analytic wave-drag expression is reliable (p. 87).
+    """
     wv = aero.get("wave")
     if wv is None or m is None:
         return 0.0
@@ -495,30 +503,52 @@ def effective_aero(p: dict) -> dict:
     return out
 
 
-XCM = 0.3  # chordwise location of maximum thickness
+def oswald_efficiency(ar, sweep_deg):
+    """Raymer 6th ed. Eqs. (12.48) and (12.49), p. 444: empirical Oswald efficiency.
+
+    Straight wing: ``1.78 (1 - 0.045 A^0.68) - 0.64``; swept (LE sweep >= 30 deg):
+    ``4.61 (1 - 0.045 A^0.68) cos(LE)^0.15 - 3.1``; linear interpolation in sweep between 0 and 30.
+    The single ``sweep`` input is used as the leading-edge sweep. Valid for "normal" AR (not sailplanes).
+    """
+    lam = sweep_deg if _re(sweep_deg) >= 0.0 else -sweep_deg
+    x = 1.0 - 0.045 * ar**0.68
+    e_straight = 1.78 * x - 0.64
+    e_swept = 4.61 * x * np.cos(lam * (np.pi / 180.0)) ** 0.15 - 3.1
+    if _re(lam) >= 30.0:
+        return e_swept
+    t = lam / 30.0
+    return (1.0 - t) * e_straight + t * e_swept
 
 
 def geometry_scales(g: dict) -> dict:
-    """Scale factors relative to the reference planform (all VERIFY: Raymer 6th ed. form-factor
-    and sweep-lift relations, Oswald e held constant, transport-style wing-weight exponents).
+    """Scale factors relative to the reference planform.
 
-    ``K1 ~ 1/AR``; wing CD0 share scales with the Raymer wing form factor; CLmax with cos(sweep);
-    wing mass with AR^x, (t/c)^-0.4 and 1/cos(sweep).
+    Verified against the library (chapter, equation, page):
+
+    * ``K1 = 1/(pi A e)`` with Raymer's empirical Oswald ``e(A, sweep)``: Raymer 6th ed. Eqs. (12.47)-(12.49), p. 444.
+    * Wing CD0: the wing's share scales with Raymer's wing form factor
+      ``[1 + 0.6/(x/c)m (t/c) + 100 (t/c)^4] [1.34 M^0.18 cos(sweep)^0.28]``, Eq. (12.30), pp. 422-423
+      (the Mach term cancels against the reference at the same Mach).
+    * CLmax scales with ``cos(sweep)``: Raymer Eq. (12.15), p. 405 (quarter-chord sweep, moderate sweep).
+    * Wing mass: Raymer's statistical wing weights, Eq. (15.1) fighter p. 572 (``A^0.785 (t/c)^-0.4 / cos(sweep)``)
+      and Eq. (15.25) transport p. 574 (``A^0.5 (t/c)^-0.4 / cos(sweep)``); set ``ar_exponent`` to match the class.
     """
     cs = np.cos(g["sweep"] * (np.pi / 180.0))
     cs0 = np.cos(g["ref_sweep"] * (np.pi / 180.0))
     tc, tc0 = g["thickness"], g["ref_thickness"]
+    xcm = g["xcm"]
 
     def ff(t, c):
-        return (1.0 + 0.6 / XCM * t + 100.0 * t**4) * c**0.28
+        return (1.0 + 0.6 / xcm * t + 100.0 * t**4) * c**0.28
 
     sh = g["wing_cd0_share"]
+    ar, ar0 = g["aspect_ratio"], g["ref_aspect_ratio"]
     return {
         "cos": cs,
-        "k1": g["ref_aspect_ratio"] / g["aspect_ratio"],
+        "k1": ar0 * oswald_efficiency(ar0, g["ref_sweep"]) / (ar * oswald_efficiency(ar, g["sweep"])),
         "cd0": (1.0 - sh) + sh * ff(tc, cs) / ff(tc0, cs0),
         "cl_max": cs / cs0,
-        "wing_mass": (g["aspect_ratio"] / g["ref_aspect_ratio"]) ** g["ar_exponent"] * (tc / tc0) ** -0.4 * cs0 / cs,
+        "wing_mass": (ar / ar0) ** g["ar_exponent"] * (tc / tc0) ** -0.4 * cs0 / cs,
     }
 
 
